@@ -1,0 +1,114 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from futatsuzuka import roadside, signboards, structures, verge
+from futatsuzuka.road import Road
+from futatsuzuka.roadside import Row
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+FONT = DATA.parent / "cache" / "fonts" / "ZenMaruGothic-Bold.ttf"
+
+
+class Bank:
+    def __init__(self, slope=0.0):
+        self.slope = slope
+
+    def sample(self, x, y):
+        return np.maximum(np.abs(np.asarray(x, float)) - 4.5, 0) * self.slope
+
+
+def straight(length=200.0):
+    s = np.arange(0, length + 0.1, 0.5)
+    centre = np.c_[np.zeros(len(s)), -s]
+    return Road(centre, centre + [4, 0], centre - [4, 0], np.zeros((len(s), 17)), np.zeros(len(s), bool))
+
+
+def row(kind, start, end, side, offsets, style=""):
+    return Row(kind, start, end, side, np.array(offsets, float), style)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_the_gutter_lies_just_outside_the_pavement(side):
+    p, _, n, t = verge.gutter(straight(), row("gutter", 20, 60, side, [0], "lid"), Bank(), (0, 0))["gutter_lid"][0]
+    away = np.abs(p[:, 0])
+    assert away.min() == pytest.approx(4.0, abs=1e-6) and away.max() == pytest.approx(4.4, abs=1e-6)
+    assert p[:, 1].max() == pytest.approx(verge.PROUD, abs=1e-6)
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    assert ((face * n[t[:, 0]]).sum(1) > 0).all()
+
+
+def test_a_wall_stands_in_front_of_the_bank():
+    p, _, _, _ = verge.wall(straight(), row("wall", 20, 60, "left", [1, 4], "stone"), Bank(2.0), (0, 0))["face_stone"][0]
+    front = p.reshape(-1, 9, 3)[:, 1:-1].reshape(-1, 3)
+    assert (front[:, 1] > Bank(2.0).sample(front[:, 0], 0)).all()
+
+
+class Lumpy(Bank):
+    def sample(self, east, north, order=1):
+        east, north = np.broadcast_arrays(np.asarray(east, float), np.asarray(north, float))
+        lump = 0.8 * np.exp(-((np.abs(north) - 40.0) ** 2) / 0.8) * (np.abs(east) > 4.2)
+        return super().sample(east, north) + lump
+
+
+def test_no_lump_of_the_bank_sticks_out_of_a_wall():
+    ground = Lumpy(2.0)
+    p = verge.wall(straight(), row("wall", 20, 60, "left", [1, 4], "stone"), ground, (0, 0))["face_stone"][0][0]
+    front = p.reshape(-1, 9, 3)[:, 1:-1].reshape(-1, 3)
+    assert (front[:, 1] > ground.sample(front[:, 0], -front[:, 2])).all()
+
+
+def test_ribs_follow_the_bank():
+    parts = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 3.4]), Bank(1.0), (0, 0))["gutter_plain"]
+    p = np.concatenate([part[0] for part in parts])
+    assert np.abs(p[:, 1] - Bank(1.0).sample(p[:, 0], 0)).max() < 0.6
+    assert np.abs(p[:, 0]).min() > 4.4
+
+
+def test_flags_hang_clear_above_the_road():
+    p = np.concatenate([part[0] for part in verge.flags(straight(), row("flags", 50, 50, "left", [0]), Bank(), (0, 0))["flag"]])
+    assert p[:, 1].min() > 4.7 and np.ptp(p[:, 0]) > 6
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_a_banner_reads_the_right_way_from_the_road(side):
+    p, uv, n, _ = verge.banner(straight(), row("banner", 20, 24, side, [0.3], "banner"), Bank(), (0, 0))["sign_banner"][0]
+    seen_from = n[0]
+    assert seen_from[0] * p[0, 0] < 0
+    start, end = p[uv[:, 0] == 0].mean(0), p[uv[:, 0] == 1].mean(0)
+    assert np.cross([0, 1, 0], seen_from) @ (end - start) > 0
+
+
+def test_marks_sit_on_the_pavement_at_the_place_listed():
+    marks = [("manhole", np.array([[50.0, 2.0]]), 0.0, ""), ("chevron", np.array([[80.0, 2.0]]), 0.3, "white"), ("crosswalk", np.array([[-3.0, -100.0], [3.0, -100.0]]), 4.0, "white")]
+    made = verge.painted(straight(), marks, Bank(), (0, 0))
+    lid = made["manhole"][0][0]
+    assert lid.mean(0) == pytest.approx([2.0, verge.PAINTED, 50.0], abs=0.02)
+    tip = made["white"][0][0]
+    assert tip[:, 2].max() > 79.9 and abs(tip[tip[:, 2].argmax(), 0] - 2) < 0.2
+    bars = made["white"][1:]
+    assert len(bars) == 8 and all(np.ptp(bar[0][:, 2]) == pytest.approx(4.0, abs=0.01) for bar in bars)
+
+
+def test_every_listed_mark_can_be_painted():
+    marks = verge.load_marks(DATA / "marks.csv")
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "arrow"}
+    for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
+        for p, uv, n, t in parts:
+            assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
+
+
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_every_board_named_has_a_picture_and_no_facility_is_named():
+    boards = signboards.boards(FONT)
+    used = {plate[3] for plates in roadside.PLATES.values() for plate in plates} | {r.style for r in roadside.load(DATA / "roadside.csv") if r.kind == "banner"}
+    assert used <= set(boards)
+    assert all(np.log2(side) % 1 == 0 for image in boards.values() for side in image.size)
+    text = Path(signboards.__file__).read_text(encoding="utf-8")
+    assert not any(word in text for word in ("斎場", "山の子", "霊園", "グランド", "042"))
+
+
+def test_flexible_posts_stand_upright():
+    made = structures.delineator(np.array([[0.0, 0.0, 0.0]]), 0.8)
+    assert made["flag"][0][0][:, 1].max() == pytest.approx(0.81)

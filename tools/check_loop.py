@@ -32,7 +32,7 @@ def main():
     radius = turning(ring)[0][1:-1]
     room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
     fine_line, spare = loop.spare_room(line, room, Car())
-    in_lane = loop.lane_room(road, paint, line)[2]
+    in_lane = loop.on_lane(road, line)[1]
     middle = loop.paint_on(road, paint)[np.hypot(*(line[:, None] - road.centre[None, ::4]).transpose(2, 0, 1)).argmin(1) * 4]
     print(f"1 周 {np.linalg.norm(np.diff(np.r_[p, p[:1]], axis=0), axis=1).sum():.0f} m、最小の曲がり {radius.min():.2f} m（5.5 m の車の限界 {loop.tightest(Car()):.2f} m）、舗装の端までの余裕 最小 {spare.min():.2f} m（s={road.s[np.hypot(*(road.centre - fine_line[spare.argmin()]).T).argmin()]:.0f}）")
     print(f"車線の中心からセンターラインまで 最小 {np.hypot(*(line - middle)[in_lane].T).min():.2f} m")

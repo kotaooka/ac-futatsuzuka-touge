@@ -3,7 +3,7 @@ import numpy as np
 from .kn5 import LIMIT, Mesh
 
 
-def merge(name, material, parts, **options):
+def merge(name, material, parts, limit=LIMIT, **options):
     out, group, count = [], [], 0
 
     def flush():
@@ -16,7 +16,7 @@ def merge(name, material, parts, **options):
         group.clear()
 
     for part in parts:
-        if count + len(part[0]) > LIMIT:
+        if count + len(part[0]) > limit:
             flush()
             count = 0
         group.append(part)

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from futatsuzuka import build, paint, roadside
+from futatsuzuka import build, kit, paint, roadside, structures, verge
 from futatsuzuka.road import Road
 from futatsuzuka.roadside import Row
 
@@ -67,18 +67,18 @@ def test_red_and_repairs_lie_where_they_are_listed():
 
 def test_the_lists_are_complete():
     rows = roadside.load(DATA / "roadside.csv")
-    assert all(r.start <= r.end and (r.offsets > 0).all() for r in rows)
-    assert {r.style for r in rows if r.kind == "sign"} <= {"curve_left", "curve_right", "arrow", *roadside.PLATES}
+    assert all(r.start <= r.end and (r.offsets >= 0).all() for r in rows)
+    assert {r.style for r in rows if r.kind == "sign"} <= set(roadside.PLATES)
     assert all(r.offsets[0] >= 0.5 for r in rows if r.kind in ("pole", "sign", "mirror"))
 
 
 def test_every_part_has_a_material_and_the_walls_are_unseen():
     rows = [
-        row("rail", 20, 60, "left", [0.2]), row("fence", 20, 60, "left", [0.2]), row("panel", 70, 90, "left", [1]),
+        row("rail", 20, 60, "left", [0.2]), row("fence", 20, 60, "left", [0.2]), row("tallnet", 70, 90, "left", [1]),
         row("hedge", 100, 120, "left", [0.3, 1.3]), row("pole", 30, 30, "right", [0.6], "lamp"), row("pole", 70, 70, "right", [0.6], "lamp"),
-        row("sign", 50, 50, "left", [1.5], "limit"), row("mirror", 90, 90, "right", [1.5], "down"),
+        row("sign", 50, 50, "left", [1.5], "pair"), row("mirror", 90, 90, "right", [1.5], "down"),
     ]
-    materials, meshes = build.furnished(straight(), rows, Flat(), [], (0, 0))
+    materials, meshes = build.furnished(straight(), rows, [], [], Flat(), [], (0, 0))
     assert {m.material for m in meshes} <= {m.name for m in materials}
     assert all(not m.renderable for m in meshes if m.name.startswith("1WALL"))
     assert all(np.isfinite(m.points).all() and m.triangles.max() < len(m.points) for m in meshes)
@@ -104,5 +104,5 @@ def test_grass_keeps_off_the_road_and_out_of_the_hedge():
 @pytest.mark.skipif(not (DATA.parent / "cache" / "cc0").exists(), reason="素材が無い")
 def test_every_texture_is_made():
     names = {name.removesuffix(".dds") for name in build.textures(DATA.parent / "cache")}
-    used = {m.name for m in build.furnished(straight(1366.0), roadside.load(DATA / "roadside.csv"), Flat(), [], (0, 0))[0]}
+    used = {m.name for m in build.furnished(straight(1366.0), roadside.load(DATA / "roadside.csv"), structures.load(DATA / "structures.csv"), verge.load_marks(DATA / "marks.csv"), Flat(), [], (0, 0), kit.load(DATA.parent / "cache"))[0]}
     assert used <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names

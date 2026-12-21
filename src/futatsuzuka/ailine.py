@@ -270,9 +270,9 @@ def fast_lane(road, layout, origin=ORIGIN, margin=MARGIN, hard=()):
     return spline(position, sides, up)
 
 
-def closed(position, sides, up, grip=GRIP, neighbours=40):
+def closed(position, sides, up, grip=GRIP, brake=BRAKE, neighbours=40):
     n = len(position)
-    three = spline(np.tile(position, (3, 1)), np.tile(sides, (3, 1)), np.tile(up, (3, 1)), grip=grip)
+    three = spline(np.tile(position, (3, 1)), np.tile(sides, (3, 1)), np.tile(up, (3, 1)), grip=grip, brake=brake)
     points, extra = three.points[n : 2 * n].copy(), three.extra[n : 2 * n].copy()
     points["length"] -= points["length"][0]
     points["id"] = np.arange(n)
@@ -351,14 +351,15 @@ def ideal_line(made, tail=None, depth=UNDER, count=RAMP, step=STEP):
     return Spline(points, extra, nearest_grid(points["position"][:n]))
 
 
-def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, lead=30.0):
+def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, lead=30.0, approach=0.0):
     length = made.points["length"].astype(float)
     total = length[-1]
     kmh = made.extra["speed"].astype(float) * 3.6
     step = np.r_[STEP, np.diff(length)]
     cap = heave(np.r_[0, made.extra["grade"][1:]].astype(float), step) * 3.6
     sharp = np.r_[False, made.extra["radius"][1:-1] < SHARP, False]
-    risky = sharp | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
+    ahead = (length[sharp] - length[:, None]) % total if sharp.any() else np.full((len(length), 1), np.inf)
+    risky = sharp | (ahead.min(1) < approach) | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
     out = [f"[DANGER_0]\nSTART=0\nEND=1\nLEFT={danger}\nRIGHT={danger}\n"]
     runs = np.flatnonzero(np.diff(np.r_[False, sharp, False].astype(int)))
     marks = [0.0]

@@ -1,0 +1,247 @@
+import csv
+from itertools import pairwise
+
+import numpy as np
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
+
+from . import hardware, roadside
+from .ailine import draped
+from .hardware import UP
+from .mesh import to_track
+from .parts import join
+
+GUTTER = 0.4
+PROUD = 0.012
+SUNK = 0.35
+PAINTED = 0.016
+FACED = 0.14
+RIB = 0.22
+RIB_GAP = 2.0
+RIB_ROWS = 1.2
+TALL = 2.6
+BEND = 0.45
+SHEET_HIGH = 2.0
+FLAG_HIGH = 6.6
+BAR = 0.45
+LID = 0.36
+
+
+def slab(inner, outer, tile, deep=SUNK):
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(inner, axis=0), axis=1))] / tile
+    out = []
+    n = hardware.unit(np.cross(np.gradient(inner, axis=0), outer - inner))
+    n *= np.sign(n[:, 1:2])
+    side = hardware.unit((outer - inner) * [1, 0, 1])
+    for low, high, normal, u in ((inner, outer, n, (0, 1)), (inner - UP * deep, inner, -side, (0.0, 0.02)), (outer - UP * deep, outer, side, (0.98, 1.0))):
+        p = np.stack([low, high], 1).reshape(-1, 3)
+        uv = np.stack([np.tile(u, len(low)), np.repeat(along, 2)], -1)
+        out.append(hardware.wound(p, uv, np.repeat(normal, 2, 0), hardware.lattice(len(low), 2)))
+    return join(out)
+
+
+def border(road, row, dem, origin, wide, high, tile, follow=0.0):
+    s, offset = roadside.spread(row, 1.0)
+    a, _, z = roadside.beside(road, row.side, s, offset)
+    b, _, _ = roadside.beside(road, row.side, s, offset + wide)
+    rise = np.clip(roadside.level(dem, b, z) - z, 0, follow) if follow else np.zeros(len(s))
+    rise = gaussian_filter1d(rise, 2.0, mode="nearest")
+    return slab(to_track(np.c_[a, z + high], origin), to_track(np.c_[b, z + high + rise], origin), tile)
+
+
+def gutter(road, row, dem, origin):
+    tile = {"plain": 4.0, "lid": 2.4, "grate": 1.0}[row.style]
+    return {f"gutter_{row.style}": [border(road, row, dem, origin, GUTTER, PROUD, tile, 0.06)]}
+
+
+def kerb(road, row, dem, origin):
+    return {"gutter_plain": [border(road, row, dem, origin, 0.18, float(row.style), 4.0)]}
+
+
+def slope(road, row, dem, origin, step=1.0, across=0.5):
+    toe, top = row.offsets
+    s = np.linspace(row.start, row.end, max(round((row.end - row.start) / step), 1) + 1)
+    away = np.linspace(toe, top, max(round((top - toe) / across), 1) + 1)
+    grid = []
+    for k in away:
+        at, _, z = roadside.beside(road, row.side, s, np.full(len(s), k))
+        level = gaussian_filter1d(roadside.level(dem, at, z), 1.0 / step, mode="nearest")
+        grid.append(to_track(np.c_[at, level], origin))
+    p = np.stack(grid, 1)
+    n = hardware.unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)))
+    return p, n * np.sign(n[..., 1:2])
+
+
+def wall(road, row, dem, origin):
+    p, n = slope(road, row, dem, origin)
+    rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
+    proud = np.maximum(rough - p[..., 1], 0) * n[..., 1]
+    face = p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
+    face = np.concatenate([face[:, :1] - UP * 0.5, face, p[:, -1:] - UP * 0.3], 1)
+    normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
+    up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
+    uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
+    return {f"face_{row.style}": [hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))]}
+
+
+def beam(a, b, normal, wide):
+    way = hardware.unit(b - a)
+    normal = hardware.unit(normal - way * (normal @ way))
+    return hardware.block((a + b) / 2, (way, normal, np.cross(way, normal)), (np.linalg.norm(b - a) + 0.02, wide, wide), uv=(0.1, 0.3), spread=0.12)
+
+
+def frame(road, row, dem, origin):
+    p, n = slope(road, row, dem, origin, RIB_GAP / 2, RIB_ROWS / 2)
+    p = p + n * 0.06
+    out = [beam(p[i, k], p[i, k + 1], n[i, k] + n[i, k + 1], RIB) for i in range(0, len(p), 2) for k in range(p.shape[1] - 1)]
+    out += [beam(p[i, k], p[i + 1, k], n[i, k] + n[i + 1, k], RIB) for k in range(0, p.shape[1], 2) for i in range(len(p) - 1)]
+    return {"gutter_plain": out}
+
+
+def flags(road, row, dem, origin):
+    a, b = (roadside.beside(road, side, np.array([row.start]), np.array([2.0])) for side in ("left", "right"))
+    p, q = (to_track(np.c_[at, z + FLAG_HIGH], origin)[0] for at, _, z in (a, b))
+    f = np.linspace(0, 1, 13)
+    line = p + (q - p) * f[:, None] - UP * (1.6 * f * (1 - f))[:, None]
+    way = hardware.unit((q - p) * [1, 0, 1])
+    face = np.cross(way, UP)
+    cloth = []
+    for t in np.linspace(0.12, 0.88, 6):
+        c = np.array([np.interp(t, f, line[:, k]) for k in range(3)])
+        tri = np.array([c - way * 0.17, c + way * 0.17, c - UP * 0.42])
+        uv = np.array([[0, 0], [1, 0], [0.5, 1]], float)
+        cloth += [hardware.wound(tri, uv, np.tile(face * side, (3, 1)), np.array([[0, 1, 2]])) for side in (1, -1)]
+    return {"wire": [hardware.rod(i, j, 0.008, 4) for i, j in pairwise(line)], "flag": cloth}
+
+
+def line_of(road, row, dem, origin, step):
+    s, offset = roadside.spread(row, step)
+    at, n, z = roadside.beside(road, row.side, s, offset)
+    return to_track(np.c_[at, roadside.level(dem, at, z)], origin), to_track(np.c_[at, z], origin), np.c_[n[:, 0], np.zeros(len(n)), -n[:, 1]]
+
+
+def tallnet(road, row, dem, origin):
+    foot, level, out = line_of(road, row, dem, origin, 2.0)
+    top = level + UP * TALL
+    tip = top - out * BEND * 0.8 + UP * BEND
+    steel = [hardware.rod(a - UP * 0.4, b, 0.032, 8) for a, b in zip(foot, top)] + [hardware.rod(a, b, 0.028, 8) for a, b in zip(top, tip)]
+    steel += [hardware.rod(a, b, 0.022, 6) for h in (0.1, 1.25, TALL) for a, b in pairwise(level + UP * h)]
+    barbs = [hardware.rod(a, b, 0.007, 3) for f in (0.33, 0.66, 1.0) for a, b in pairwise(top + (tip - top) * f)]
+    return {"fence": steel, "net": [roadside.curtain(level + UP * 0.1, top, roadside.NET_TILE)], "wire": barbs}
+
+
+def sheet(road, row, dem, origin):
+    foot, level, _ = line_of(road, row, dem, origin, 1.0)
+    top = level + UP * SHEET_HIGH
+    steel = [hardware.rod(a - UP * 0.4, b, 0.03, 8) for a, b in zip(foot[::2], top[::2])]
+    return {"steel": steel, "sheet": [roadside.curtain(foot - UP * 0.05, top, 2.0)]}
+
+
+def banner(road, row, dem, origin):
+    _, level, out = line_of(road, row, dem, origin, 0.5)
+    line = level - out * 0.03
+    if (np.cross(UP, -out[0]) @ (line[-1] - line[0])) < 0:
+        line, out = line[::-1], out[::-1]
+    u = np.linspace(0, 1, len(line))
+    sag = 0.05 * np.sin(np.pi * u) ** 2
+    p = np.stack([line + UP * 0.55, line + UP * (1.6 - sag)[:, None]], 1).reshape(-1, 3)
+    uv = np.stack([np.repeat(u, 2), np.tile([1.0, 0.0], len(u))], -1)
+    n = np.repeat(-out, 2, 0)
+    t = hardware.lattice(len(u), 2)
+    return {f"sign_{row.style}": [hardware.wound(p, uv, n, t)], "sheet": [hardware.wound(p + np.repeat(out, 2, 0) * 0.01, uv * 0.2, -n, t.copy())]}
+
+
+MAKERS = {"gutter": gutter, "kerb": kerb, "wall": wall, "frame": frame, "flags": flags, "tallnet": tallnet, "sheet": sheet, "banner": banner}
+SOLID = ("tallnet", "sheet")
+
+
+def gathered(road, rows, dem, origin):
+    made, hits = {}, []
+    for row in rows:
+        for name, group in MAKERS[row.kind](road, row, dem, origin).items():
+            made.setdefault(name, []).extend(group)
+        if row.kind in SOLID:
+            hits.append(roadside.barrier(line_of(road, row, dem, origin, 1.0)[1]))
+    return made, hits
+
+
+def load_marks(path):
+    with open(path, encoding="utf-8", newline="") as file:
+        return [(r["kind"], np.array([[float(v) for v in p.split(":")] for p in r["points"].split(";")]), float(r["width"] or 0), r["colour"]) for r in csv.DictReader(file)]
+
+
+def on_line(road, points):
+    way = np.gradient(road.centre, axis=0)
+    left = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None]
+    left *= np.sign(((road.left - road.right) * left).sum(1).mean())
+    return np.stack([np.interp(points[:, 0], road.s, road.centre[:, k]) + points[:, 1] * np.interp(points[:, 0], road.s, left[:, k]) for k in (0, 1)], -1)
+
+
+def ground_height(road, dem, origin):
+    def height(plan):
+        spots = to_track(np.c_[plan, np.zeros(len(plan))], origin)
+        made = draped(road, origin, spots)
+        return np.where(np.isfinite(made), made, dem.sample(plan[:, 0], plan[:, 1]))
+
+    return height
+
+
+def ribbon(line, width, height, origin, tile=1.6, step=0.5):
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    t = np.unique(np.r_[np.linspace(0, along[-1], max(round(along[-1] / step), 1) + 1), along])
+    p = np.stack([np.interp(t, along, line[:, k]) for k in (0, 1)], -1)
+    way = np.gradient(p, axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None] * width / 2
+    rows = np.stack([p + k * side for k in (-1, 0, 1)], 1)
+    z = height(rows.reshape(-1, 2)) + PAINTED
+    spots = to_track(np.c_[rows.reshape(-1, 2), z], origin)
+    uv = np.stack([np.tile([0, 0.5, 1], len(t)), np.repeat(t / tile, 3)], -1)
+    return hardware.wound(spots, uv, np.tile(UP, (len(spots), 1)), hardware.lattice(len(t), 3))
+
+
+def crossing(points, long):
+    a, b = points
+    way = (b - a) / np.hypot(*(b - a))
+    across = np.array([-way[1], way[0]]) * long / 2
+    count = max(round(np.hypot(*(b - a)) / (2 * BAR)), 1)
+    middle = a + (b - a) * np.linspace(0, 1, count + 1)[:, None]
+    return [np.array([m - across, m + across]) for m in middle]
+
+
+def arrow(points, height, origin):
+    tail, tip = points
+    way = (tip - tail) / np.hypot(*(tip - tail))
+    side = np.array([-way[1], way[0]])
+    neck = tip - way * 1.4
+    head = np.array([neck - side * 0.4, neck + side * 0.4, tip])
+    spots = to_track(np.c_[head, height(head) + PAINTED], origin)
+    return [ribbon(np.array([tail, neck]), 0.16, height, origin), hardware.wound(spots, np.array([[0.2, 0], [0.8, 0], [0.5, 0.6]]), np.tile(UP, (3, 1)), np.array([[0, 1, 2]]))]
+
+
+def lid(at, height, origin, count=20):
+    a = np.linspace(0, 2 * np.pi, count, endpoint=False)
+    rings = [np.zeros((1, 2))] + [np.c_[np.cos(a), np.sin(a)] * r for r in (LID * 0.6, LID)]
+    flat = np.concatenate(rings)
+    plan = at + flat
+    spots = to_track(np.c_[plan, height(plan) + PAINTED], origin)
+    k = np.arange(count)
+    n = (k + 1) % count
+    t = np.concatenate([np.c_[np.zeros(count, int), 1 + k, 1 + n], np.c_[1 + k, 1 + count + k, 1 + count + n], np.c_[1 + k, 1 + count + n, 1 + n]])
+    return hardware.wound(spots, 0.5 + flat / LID / 2, np.tile(UP, (len(spots), 1)), t)
+
+
+def painted(road, marks, dem, origin):
+    height = ground_height(road, dem, origin)
+    made = {}
+    for kind, points, width, colour in marks:
+        if kind == "manhole":
+            made.setdefault("manhole", []).append(lid(on_line(road, points)[0], height, origin))
+        elif kind == "chevron":
+            for s, middle in points:
+                shape = on_line(road, np.array([[s - 1.0, middle + 0.75], [s, middle], [s - 1.0, middle - 0.75]]))
+                made.setdefault(colour, []).append(ribbon(shape, width, height, origin))
+        else:
+            plan = points + origin
+            for line in crossing(plan, width) if kind == "crosswalk" else [plan]:
+                made.setdefault(colour, []).extend(arrow(line, height, origin) if kind == "arrow" else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin)])
+    return made

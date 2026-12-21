@@ -1,7 +1,7 @@
 start,end,style,colour
 17,55,single,yellow
-57,492,double,yellow
-502,935,double,yellow
+57,492,single,yellow
+502,935,single,yellow
 937,964,single,yellow
 972,1000,single,yellow
 1060,1168,single,yellow

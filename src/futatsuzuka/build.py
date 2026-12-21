@@ -9,18 +9,18 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import looks, paint, roadside, texture
+from . import forest, land, looks, paint, roadside, structures, survey, texture, verge
 from .ailine import draped
 from .grid import ORIGIN
 from .junction import settled
-from .kn5 import Material, Mesh
+from .kn5 import LIMIT, Material, Mesh
 from .mesh import inside_polygon, road_meshes, split_by_chunk, terrain, to_track
 from .parts import merge
 from .texture import dds
 
-RINGS = ((12, 0.5), (35, 1.0), (90, 2.5), (140, 8.0))
+RINGS = ((12, 0.5), (35, 1.0), (90, 2.5), (140, 6.0), (300, 12.0), (1300, 25.0))
 PLAIN = {"ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.02, "ksSpecularEXP": 8, "ksEmissive": 0, "ksAlphaRef": 0}
-CHUNK = 120.0
+GRASSY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.24, "ksSpecular": 0}
 NEAR = 45.0
 LINE = 0.15
 LIFT = 0.014
@@ -109,9 +109,9 @@ def by_tile(points, tris):
         yield tuple(int(v) for v in kinds[g]), used, t
 
 
-def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN):
-    points, tris = terrain(dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in shapes])
-    points = settled(points, road, dem, shapes)
+def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=()):
+    points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in shapes])
+    points = land.sunk(settled(points, road, whole_dem or dem, shapes), others)
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & at_mouth(road, middle)
     near = cKDTree(road.centre).query(middle)[0] < NEAR
@@ -128,11 +128,12 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN):
             jobs[key] = jobs.get(key, False) or look == "road"
             meshes.append(Mesh(f"{name}_{len(meshes):03d}", spot[used], paint.tile_uv(points[used], key), tri, f"{look}_{key[0]}_{key[1]}", normal=whole[used]))
     far = ~near & ~paved
-    cell = np.floor((middle[far] - middle.min(0)) / CHUNK).astype(int)
-    for _, used, tri in split_by_chunk(points, tris[far], cell[:, 0] * 1000 + cell[:, 1]):
-        meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", spot[used], spot[used][:, [0, 2]] / 5, tri, "far", normal=whole[used]))
+    sheets = land.sheet_of(middle[far], origin)
+    for number, used, tri in split_by_chunk(points, tris[far], sheets[:, 0] * 100 + sheets[:, 1]):
+        key = divmod(number, 100)
+        meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", spot[used], land.sheet_uv(points[used], key, origin), tri, f"land_{key[0]}_{key[1]}", normal=whole[used]))
     meshes += markings(road, lines, dividers, origin)
-    materials = [Material("far", "ksPerPixel", {**PLAIN, "ksAmbient": 0.24, "ksDiffuse": 0.24}, {"txDiffuse": "far.dds"})]
+    materials = [Material(name, "ksPerPixel", GRASSY, {"txDiffuse": f"{name}.dds"}) for name in sorted({m.material for m in meshes if m.material.startswith("land_")})]
     lined = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksAlphaRef": 0.4}
     materials += [Material(n, "ksPerPixelAT", lined, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("yellow", "white")]
     for key, on_road in jobs.items():
@@ -161,34 +162,86 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN):
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"net": 0.35, "spray": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "tuft": 70.0}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+LIT = (1.6, 1.6, 1.6)
+SEEN = {"spray": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
+FROM = {"arm": 110.0}
+GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
+SAME = {"arm": "steel"}
+FLAT = ("wire", "tuft", "fence_parts", "white", "yellow", "manhole", "flag")
+PAINT = ("white", "yellow")
 
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "tuft"):
+    if name in ("spray", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "net":
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "mirror":
         values = {**PLAIN, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
         return Material(name, "ksPerPixelReflection", values, picture)
-    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "orange") or name.startswith("sign") else {})}
+    if name.startswith(("signal_", "walk_")):
+        return Material(name, "ksPerPixel", {**PLAIN, "ksEmissive": LIT}, picture)
+    if name in ("canopy", "meadow"):
+        return Material(name, "ksPerPixel", GRASSY, picture)
+    if name.startswith("bark_"):
+        return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.25, "ksDiffuse": 0.25, "ksSpecular": 0}, picture)
+    if name == "lane":
+        return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35}, picture)
+    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name == "hedge" else values, picture)
 
 
-def furnished(road, rows, dem, shapes, origin=ORIGIN):
-    made, hits = roadside.gathered(road, rows, dem, origin)
+def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None):
+    made, hits = roadside.gathered(road, [row for row in rows if row.kind not in verge.MAKERS], dem, origin, kit)
+    others = structures.gathered(things, dem, origin, kit), verge.gathered(road, [row for row in rows if row.kind in verge.MAKERS], dem, origin), (verge.painted(road, marks, dem, origin), [])
+    for more, walls in others:
+        for name, group in more.items():
+            made.setdefault(name, []).extend(group)
+        hits += walls
     made["tuft"] = roadside.tufts(road, rows, dem, shapes, origin)
     meshes = []
     for name in sorted(made):
-        meshes += merge(f"OBJ_{name}", name, made[name], shadows=name not in ("wire", "tuft"), lod_out=SEEN.get(name, 0.0))
-    return [material(name) for name in sorted(made)], meshes + merge("1WALL_SIDE", "rail", hits, renderable=False, shadows=False)
+        shadows = name not in FLAT
+        near = FROM.get(name, 0.0) if kit else 0.0
+        meshes += merge(f"OBJ_{name}", SAME.get(name, name), made[name], GROUP.get(name, LIMIT), shadows=shadows, lod_in=near, lod_out=SEEN.get(name, 0.0))
+    return [material(name) for name in sorted({SAME.get(name, name) for name in made} - set(PAINT))], meshes + merge("1WALL_SIDE", "rail", hits, renderable=False, shadows=False)
+
+
+HELD = {"wall": 1.2, "frame": 3.5, "sheet": 1.2}
+
+
+def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN):
+    held = [(row.side, row.start, row.end, max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
+    lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads]
+    photo = survey.Photo(Path(cache) / "ortho")
+    meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held)
+    for name, parts in land.paved(side_roads, dem, origin).items():
+        solid = name == "lane"
+        meshes += merge("1ROAD_SIDE" if solid else f"LINE_SIDE_{name}", name, parts, shadows=False)
+    meshes += land.outer(cache, origin)
+    walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
+    meshes += merge("1WALL_TREE", "bark_leafy", walls, renderable=False, shadows=False)
+    names = {m.material for m in meshes} - set(PAINT)
+    print("木 {trees} 本（近く {near}、針葉樹 {conifer}）、低い木 {shrubs}".format(**count))
+    return [material(name) for name in sorted(names)], meshes
+
+
+def aerial(cache):
+    code = inspect.getsource(land)
+    path = Path(cache) / "tiles" / f"land_{hashlib.sha256(code.encode()).hexdigest()[:20]}.pkl"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        images = land.pictures(survey.Photo(Path(cache) / "ortho"))
+        with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            made = dict(zip((f"{name}.dds" for name in images), pool.map(dds, images.values()), strict=True))
+        path.write_bytes(pickle.dumps(made))
+    return pickle.loads(path.read_bytes())
 
 
 def textures(cache):
-    code = "".join(inspect.getsource(part) for part in (looks, looks.metalpaint, texture)) + repr(CUTOUT)
+    code = "".join(inspect.getsource(part) for part in (looks, looks.metalpaint, looks.signboards, texture)) + repr(CUTOUT)
     path = Path(cache) / "tiles" / f"looks_{hashlib.sha256(code.encode()).hexdigest()[:20]}.pkl"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)

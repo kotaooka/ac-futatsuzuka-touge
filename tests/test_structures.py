@@ -1,0 +1,156 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from futatsuzuka import build, looks, roadside, structures
+from futatsuzuka.kn5 import Kn5, Material, Mesh, read_kn5, write_kn5
+from futatsuzuka.mesh import inside_polygon
+from futatsuzuka.structures import Thing
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+
+
+class Flat:
+    def sample(self, x, y):
+        return np.zeros(np.shape(x))
+
+
+def one(kind, points, **options):
+    return structures.gathered([Thing(kind, np.array(points, float), **options)], Flat(), (0, 0))
+
+
+def facing(part):
+    p, _, n, t = part
+    f = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    return (f * n[t[:, 0]]).sum(1)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_block_has_the_listed_corners_and_faces_outwards(order):
+    made, hits = one("block", [[0, 0, 5], [10, 0, 5], [10, 6, 7], [0, 6, 7]][::order], base=-1, style="siding/red")
+    wall = np.concatenate([w[0] for w in made["wall_siding"]])
+    assert wall.min(0) == pytest.approx([0, -1, -6]) and wall.max(0) == pytest.approx([10, 7, 0])
+    for part in made["wall_siding"]:
+        assert ((part[0].mean(0) - [5, 3, -3]) * part[2][0] * [1, 0, 1]).sum() > 0
+        assert (facing(part) > 0).all()
+    roof = made["roof_red"][0]
+    assert roof[2][0, 1] > 0.9 and (facing(roof) > 0).all()
+    assert len(hits) == 4
+
+
+def test_windows_run_level_under_a_sloping_roof():
+    made, _ = one("block", [[0, 0, 7], [10, 0, 7], [10, 6, 10], [0, 6, 10]], style="window/red")
+    glass = np.concatenate([w[0] for w in made["wall_window"]])
+    assert set(np.round(glass[:, 1], 6)) == {0.0, 6.6}
+    plain = np.concatenate([w[0] for w in made["wall_tile"]])
+    assert plain[:, 1].min() == pytest.approx(-4) and set(np.round(plain[:, 1], 6)) == {-4.0, 0.0, 6.6, 7.0, 10.0} and plain[:, 1].max() == pytest.approx(10)
+
+
+def test_a_hip_roof_rises_from_the_eaves_to_the_listed_ridge():
+    made, _ = one("hip", [[0, 0, 4], [12, 0, 4], [12, 8, 4], [0, 8, 4]], high=7, style="window/grey")
+    roof = np.concatenate([r[0] for r in made["roof_grey"]])
+    assert roof[:, 1].min() == pytest.approx(4) and roof[:, 1].max() == pytest.approx(7)
+    wall = np.concatenate([w[0] for w in made["wall_window"]])
+    assert 0.3 < wall[:, 0].min() < 1.2
+    assert all(r[2][0, 1] > 0 for r in made["roof_grey"])
+
+
+@pytest.mark.parametrize(("facing", "way"), [(0, (0, -1)), (90, (1, 0)), (180, (0, 1)), (270, (-1, 0))])
+def test_a_signal_hangs_over_the_road_and_looks_the_listed_way(facing, way):
+    made, _ = one("signal", [[0, 0], [4, 0]], high=5.4, style="stop", facing=facing)
+    lens = made["signal_stop"][0]
+    assert lens[0].mean(0)[[0, 2]] == pytest.approx([4, 0], abs=0.1)
+    assert lens[0][:, 1].mean() == pytest.approx(5.4)
+    assert lens[2][0, [0, 2]] == pytest.approx(way, abs=1e-9)
+    right = np.cross([0, 1, 0], lens[2][0])
+    assert (lens[0][1] - lens[0][0]) @ right > 0 and lens[1][1, 0] > lens[1][0, 0]
+
+
+def test_the_red_light_is_on_the_right():
+    a = np.asarray(looks.lamps(2)).astype(int)
+    assert a[..., 0][:, 760:940].mean() > 100 and a[:, 90:270].max() < 110
+
+
+def test_a_rail_faces_the_left_of_its_path():
+    made, _ = one("rail", [[0, 0], [20, 0]])
+    beam = made["rail"][0][0]
+    assert abs(beam[:, 2].min()) < 0.1 or beam[:, 2].min() < 0
+    assert np.concatenate([p[0] for p in made["rail"]])[:, 2].max() > 0.05
+
+
+def test_a_tall_net_is_as_high_as_measured():
+    made, hits = one("net", [[0, 0], [20, 5], [40, 5]], high=5)
+    assert made["net"][0][0][:, 1].max() == pytest.approx(5)
+    assert len(hits) == 1
+
+
+def test_an_unknown_kind_is_refused():
+    with pytest.raises(ValueError, match="unknown structure"):
+        one("castle", [[0, 0]])
+
+
+def test_a_colour_value_goes_to_its_own_slot(tmp_path):
+    p = np.array([[0, 0, 0], [1, 0, 0], [0, 0, 1]], float)
+    model = Kn5({}, [Material("m", "ksPerPixel", {"ksEmissive": (1.0, 2.0, 3.0), "ksDiffuse": 0.3}, {})], [Mesh("a", p, p[:, [0, 2]], np.array([[0, 2, 1]]), "m")], [])
+    write_kn5(tmp_path / "a.kn5", model)
+    back = read_kn5(tmp_path / "a.kn5").materials[0].values
+    assert back["ksEmissive"] == pytest.approx((1.0, 2.0, 3.0)) and back["ksDiffuse"] == pytest.approx(0.3)
+
+
+def test_nothing_listed_stands_on_the_junctions():
+    shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
+    for thing in structures.load(DATA / "structures.csv"):
+        if thing.kind in ("wire", "delineator"):
+            continue
+        feet = thing.points[:1, :2] if thing.kind == "signal" else thing.points[:, :2]
+        if thing.kind in ("net", "rail"):
+            feet = structures.evened(thing.points, 0.5)
+        for shape in shapes:
+            assert not inside_polygon(feet, shape).any(), (thing.kind, feet[0])
+
+
+def test_every_listed_structure_can_be_built():
+    made, hits = structures.gathered(structures.load(DATA / "structures.csv"), Flat(), (0, 0))
+    assert hits
+    for name, parts in made.items():
+        build.material(name)
+        for p, uv, n, t in parts:
+            assert np.isfinite(p).all() and np.isfinite(uv).all() and len(p) == len(uv) == len(n) and t.max() < len(p)
+
+
+def test_the_plates_hang_in_the_order_seen_on_site():
+    assert [p[3] for p in roadside.PLATES["trio"]] == ["limit", "nopass", "nopark"]
+    assert [p[3] for p in roadside.PLATES["quad"]] == ["end", "limit", "nopass", "nopark"]
+
+
+class Bank:
+    def sample(self, x, y):
+        return np.where(np.asarray(y) > 1, 4.0, 0.0)
+
+
+def test_an_l_shaped_roof_covers_the_building_and_nothing_else():
+    ring = [[0, 0, 5], [10, 0, 5], [10, 4, 5], [4, 4, 5], [4, 9, 5], [0, 9, 5]]
+    made, _ = one("block", ring, base=0, style="metal/flat")
+    p, _, n, t = made["roof_flat"][0]
+    a, b, c = (p[t[:, k]][:, [0, 2]] for k in range(3))
+    area = np.abs((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]) / 2
+    assert area.sum() == pytest.approx(60)
+    assert (facing(made["roof_flat"][0]) > 0).all() and n[0, 1] == 1
+
+
+def test_a_retaining_wall_stays_low_where_there_is_no_bank():
+    made, _ = one("retaining", [[0, 0], [20, 0]], high=3.0, style="stone")
+    assert made["face_stone"][0][0][:, 1].max() < 0.5
+    held, _ = structures.gathered([Thing("retaining", np.array([[0.0, 0], [20, 0]]), high=3.0, style="stone")], Bank(), (0, 0))
+    p = held["face_stone"][0][0]
+    assert p[:, 1].max() == pytest.approx(3.0)
+    assert p[p[:, 1] > 2, 2].max() < 0
+
+
+def test_graves_and_solar_panels_stand_on_the_ground():
+    for kind, part in (("graves", "grave"), ("solar", "panel")):
+        made, _ = one(kind, [[0, 0], [12, 0]], high=2.0)
+        lowest = min(p[0][:, 1].min() for group in made.values() for p in group)
+        assert lowest <= 0 and len(made[part]) >= 3

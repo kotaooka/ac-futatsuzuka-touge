@@ -7,6 +7,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 from . import hardware
+from . import kit as pieces
 from .mesh import inside_polygon, to_track
 from .paint import weeds
 from .parts import join
@@ -14,16 +15,28 @@ from .parts import join
 UP = hardware.UP
 BEHIND = 0.28
 FENCE_HIGH = 1.62
-PANEL_HIGH = 3.0
 POLE_HIGH = 11.0
 LAMP_HIGH = 6.5
 SPRAYS = 40
 TUFTS = 11.0
+NET_TILE = 1.0
+ARM = 1.7
+TAPER = (0.17, 0.1)
+ROUND = ("limit", "nopass", "nopark", "end")
 PLATES = {
-    "limit": [(1.9, 0.6, 0.6, "limit"), (1.25, 0.6, 0.6, "nopass")],
     "pair": [(1.9, 0.6, 0.6, "limit"), (1.25, 0.6, 0.6, "nopark")],
-    "notice_yellow": [(0.7, 0.8, 1.6, "notice_yellow")],
-    "notice_white": [(0.6, 1.2, 1.2, "notice_white")],
+    "pair_blank": [(2.2, 0.6, 0.6, "limit"), (1.6, 0.6, 0.6, "nopark"), (0.1, 0.62, 1.3, "blank_blue")],
+    "trio": [(2.55, 0.6, 0.6, "limit"), (1.9, 0.6, 0.6, "nopass"), (1.25, 0.6, 0.6, "nopark")],
+    "quad": [(3.05, 0.4, 0.4, "end"), (2.4, 0.6, 0.6, "limit"), (1.77, 0.6, 0.6, "nopass"), (1.14, 0.6, 0.6, "nopark")],
+    "zando": [(0.45, 0.45, 1.8, "zando")],
+    "large": [(0.6, 0.6, 1.4, "large")],
+    "curve": [(0.7, 0.34, 1.5, "curve")],
+    "slow": [(0.6, 0.6, 1.5, "slow")],
+    "camera": [(0.6, 0.9, 0.9, "camera")],
+    "permit": [(0.7, 0.75, 1.5, "permit")],
+    "dumping": [(0.5, 0.6, 1.25, "dumping")],
+    "blank": [(0.5, 0.9, 1.2, "blank")],
+    "pillar": [(0.0, 0.3, 1.4, "blank")],
 }
 
 
@@ -77,7 +90,12 @@ def rail(road, row, origin):
     return path, {"rail": made["rail"] + made["rail_post"]}
 
 
-def netting(road, row, dem, origin):
+def clamps(kit, foot, tops):
+    way = np.gradient(foot, axis=0) * [1, 0, 1]
+    return [pieces.placed(kit["clamp"], a * [1, 0, 1] + UP * y, (w, UP, np.cross(w, UP)), 0.55) for a, w, ys in zip(foot, way, tops) for y in ys]
+
+
+def netting(road, row, dem, origin, kit=None):
     s, offset = spread(row, 2.0)
     at, _, z = beside(road, row.side, s, offset + BEHIND)
     foot = to_track(np.c_[at, level(dem, at, z)], origin)
@@ -85,16 +103,10 @@ def netting(road, row, dem, origin):
     low = top - UP * (FENCE_HIGH - 0.1)
     posts = [hardware.rod(a - UP * 0.4, b, 0.024, 8) for a, b in zip(foot, top)]
     bars = [hardware.rod(a, b, 0.019, 6) for line in (top, low) for a, b in pairwise(line)]
-    return {"fence": posts + bars, "net": [curtain(low, top, 0.5)]}
-
-
-def panels(road, row, dem, origin):
-    s, offset = spread(row, 2.0)
-    at, _, z = beside(road, row.side, s, offset)
-    ground = level(dem, at, z)
-    foot, top = to_track(np.c_[at, ground], origin), to_track(np.c_[at, z + PANEL_HIGH], origin)
-    posts = [hardware.block((a - UP * 0.4 + b) / 2, (UP, [1, 0, 0], [0, 0, 1]), (np.linalg.norm(b - a) + 0.4, 0.09, 0.09)) for a, b in zip(foot, top)]
-    return {"fence": posts, "panel": [curtain(foot - UP * 0.05, top, 2.0)]}
+    out = {"fence": posts + bars, "net": [curtain(low, top, NET_TILE)]}
+    if kit:
+        out["fence_parts"] = clamps(kit, foot, np.c_[top[:, 1], low[:, 1]])
+    return out
 
 
 def curtain(low, top, tile):
@@ -169,6 +181,8 @@ def tufts(road, rows, dem, shapes, origin, seed=33):
         for row in rows:
             if row.side == side and row.kind == "hedge":
                 away[(s > row.start - 0.3) & (s < row.end + 0.3) & (away > row.offsets[0] - 0.1) & (away < row.offsets[-1] + 0.1)] = np.nan
+            if row.side == side and row.kind == "gutter":
+                away = np.where((s > row.start) & (s < row.end) & (away < 0.42) & (rng.random(count) < 0.85), away + 0.4, away)
         good = np.isfinite(away) & (away < 5)
         s, away = s[good], away[good]
         at, _, z = beside(road, side, s, away)
@@ -204,13 +218,39 @@ def oncoming(road, row, turn=0.0):
     return np.array([a * c + b * d, 0.0, -a * d + b * c])
 
 
-def pole(road, row, dem, origin):
+def pole(road, row, dem, origin, kit=None):
     foot, inward, z = stand(road, row, dem, origin)
-    out = {"pole": [hardware.lathe(foot, UP, [0.17, 0.17, 0.1, 0.0], [-1.0, 0.0, POLE_HIGH, POLE_HIGH + 0.03], 14, u=(0.0, 1.0), v=[-0.5, 0.0, 5.0, 5.05])]}
-    side = np.cross(UP, inward)
-    out["steel"] = [hardware.block(foot + UP * (POLE_HIGH - k), (side, UP, inward), (1.5, 0.08, 0.08)) for k in (0.35, 1.0)]
-    if row.style == "lamp":
-        root = foot + UP * (LAMP_HIGH - foot[1] + z)
+    return mast(foot, inward, z, POLE_HIGH, row.style, kit)
+
+
+def fittings(foot, across, high, kit, style):
+    axes = across, UP, np.cross(across, UP)
+    out = [pieces.placed(kit[name], foot + UP * (high - drop), axes, ARM) for name, drop in (("arm_large", 0.45), ("arm_small", 1.45))]
+
+    def thick(y):
+        return TAPER[0] + (TAPER[1] - TAPER[0]) * y / high
+
+    for y in (high - 2.2, LAMP_HIGH + 0.3, LAMP_HIGH - 0.5):
+        size = thick(y) / 0.072
+        out.append(pieces.placed(kit["ring"], foot + UP * y, axes, (size, 2.5, size)))
+    if "transformer" in style:
+        out.append(pieces.placed(kit["transformer"], foot + UP * (high - 3.4), axes, (ARM * 1.15, ARM, ARM * 1.15)))
+    for k, y in enumerate(np.arange(2.0, high - 2.4, 0.45)):
+        side = axes[2] * (1 if k % 2 else -1)
+        out.append(pieces.placed(kit["step"], foot + UP * y + side * (thick(y) - 0.09), (np.cross(UP, side), UP, side), (1.4, 1.4, 1.2)))
+    return join(out)
+
+
+def mast(foot, inward, level_at, high, style, kit=None):
+    out = {"pole": [hardware.lathe(foot, UP, [0.17, 0.17, 0.1, 0.0], [-1.0, 0.0, high, high + 0.03], 14, u=(0.0, 1.0), v=[-0.5, 0.0, 5.0, 5.05])]}
+    if style != "plain":
+        side = np.cross(UP, inward)
+        out["arm"] = [join([hardware.block(foot + UP * (high - k), (inward, UP, side), (long, 0.08, 0.12)) for k, long in ((0.45, 2.0), (1.45, 1.2))])]
+        if kit:
+            out["pole_parts"] = [fittings(foot, inward, high, kit, style)]
+    if "lamp" in style:
+        out.setdefault("steel", [])
+        root = foot + UP * (LAMP_HIGH - foot[1] + level_at)
         head = root + inward * 1.25 + UP * 0.4
         elbow = root + inward * 0.5 + UP * 0.28
         out["steel"] += [hardware.rod(root, elbow, 0.028, 10), hardware.rod(elbow, head, 0.028, 10), lamp(head, inward + UP * 0.12)]
@@ -259,7 +299,7 @@ def wires(tops):
             continue
         side = hardware.unit(np.cross(UP, b - a))
         f = np.linspace(0, 1, 9)
-        for shift, drop in ((-0.6, 0.3), (0.0, 0.3), (0.6, 0.3), (0.0, 2.4)):
+        for shift, drop in ((-0.8, 0.22), (0.0, 0.22), (0.8, 0.22), (0.0, 2.4)):
             line = a + (b - a) * f[:, None] + side * shift - UP * (drop + 4 * long * 0.012 * f * (1 - f))[:, None]
             out += [hardware.rod(p, q, 0.011, 3) for p, q in pairwise(line)]
     return out
@@ -270,15 +310,14 @@ def board(road, row, dem, origin):
     face = oncoming(road, row)
     right = np.cross(UP, face)
     base = np.array([foot[0], z, foot[2]])
-    plates = PLATES.get(row.style, [(1.0, 0.6, 1.2, row.style)])
+    plates = PLATES[row.style]
     top = max(low + high for low, _, high, _ in plates) - 0.05
     out = {"steel": [hardware.rod(foot - UP * 0.4, base + UP * top, 0.03, 10)]}
     for low, wide, high, look in plates:
         c = base + face * 0.045 + UP * low
-        q = np.array([c - right * wide / 2, c + right * wide / 2, c + right * wide / 2 + UP * high, c - right * wide / 2 + UP * high])
-        uv = np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float)
+        q, uv = panel(c, right, wide, high)
         t = np.array([[0, 1, 2], [0, 2, 3]])
-        round_sign = look in ("limit", "nopass", "nopark")
+        round_sign = look in ROUND
         if round_sign:
             a = np.linspace(0, 2 * np.pi, 28, endpoint=False)
             mid = c + UP * high / 2
@@ -294,27 +333,41 @@ def board(road, row, dem, origin):
 def mirror(road, row, dem, origin):
     foot, inward, _ = stand(road, row, dem, origin)
     uphill = oncoming(road, row) * (1 if row.side == "left" else -1)
-    return hardware.curve_mirror(foot, inward * 0.76 + uphill * (0.64 if row.style == "down" else -0.64))
+    facing = inward * 0.76 + uphill * (0.64 if row.style == "down" else -0.64)
+    made = hardware.curve_mirror(foot, facing)
+    face = hardware.unit(facing * [1, 0, 1])
+    q, uv = panel(foot + face * 0.06 + UP * 1.25, np.cross(UP, face), 0.17, 0.65)
+    t = np.array([[0, 1, 2], [0, 2, 3]])
+    made["sign_care"] = [hardware.wound(q, uv, np.tile(face, (4, 1)), t)]
+    made["steel"] = join([made["steel"], hardware.wound(q - face * 0.004, uv, np.tile(-face, (4, 1)), t.copy())])
+    return made
+
+
+def panel(low, right, wide, high):
+    q = np.array([low - right * wide / 2, low + right * wide / 2, low + right * wide / 2 + UP * high, low - right * wide / 2 + UP * high])
+    return q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float)
 
 
 def barrier(path, low=-0.5, high=1.0):
     return curtain(path + UP * low, path + UP * high, 1.0)
 
 
-def gathered(road, rows, dem, origin):
+def gathered(road, rows, dem, origin, kit=None):
     made, hits, tops = {}, [], {}
     for row in rows:
         if row.kind == "rail":
             path, got = rail(road, row, origin)
             hits.append(barrier(path))
         elif row.kind == "pole":
-            got = pole(road, row, dem, origin)
+            got = pole(road, row, dem, origin, kit)
             foot, inward, _ = stand(road, row, dem, origin)
             side = np.cross(UP, inward)
             hits.append(hardware.block(foot + UP * 1.5, (side, UP, inward), (0.3, 4.0, 0.3)))
             tops.setdefault("main" if row.side == "right" else "left", []).append(foot + UP * POLE_HIGH)
+        elif row.kind == "fence":
+            got = netting(road, row, dem, origin, kit)
         else:
-            got = {"fence": netting, "panel": panels, "hedge": hedge, "sign": board, "mirror": mirror}[row.kind](road, row, dem, origin)
+            got = {"hedge": hedge, "sign": board, "mirror": mirror}[row.kind](road, row, dem, origin)
         for name, group in got.items():
             made.setdefault(name, []).extend(group if isinstance(group, list) else [group])
     if "main" in tops:

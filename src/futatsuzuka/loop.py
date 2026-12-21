@@ -10,13 +10,14 @@ from .turning import Car
 
 FINE = 0.25
 HALF_BASE = 1.3
-KEPT = 1.05
-TURNING = 0.3
+ROOM = 2.5
 BACK = {"t": 16.0, "y": 12.0}
 WINDOW = 14.0
 SPARE = 0.12
 EASY = 0.95
 LANE_GRIP = 0.8
+LANE_BRAKE = 5.0
+INNER = 0.55
 
 
 def paint_on(road, paint):
@@ -29,7 +30,7 @@ def paint_on(road, paint):
 
 def lanes(road, paint):
     middle = paint_on(road, paint)
-    return tuple(gaussian_filter1d((edge + middle) / 2, 8.0, axis=0, mode="nearest") for edge in (road.left, road.right))
+    return tuple(gaussian_filter1d(edge * (1 - INNER) + middle * INNER, 8.0, axis=0, mode="nearest") for edge in (road.left, road.right))
 
 
 def best_turn(found, name):
@@ -152,24 +153,15 @@ def circuit(road, paint, turns, begin, room, back=None, car=None):
     return np.roll(line, -first, axis=0)
 
 
-def lane_room(road, paint, line, back=None):
+def on_lane(road, line, back=None):
     back = back or BACK
-    middle = paint_on(road, paint)
     i = cKDTree(road.centre).query(line)[1]
-    away = np.gradient(line, axis=0)
-    way = np.gradient(road.centre, axis=0)[i]
-    downhill = (away * way).sum(1) > 0
-    edge = np.where(downhill[:, None], road.left[i], road.right[i])
-    across = middle[i] - edge
-    width = np.hypot(*across.T)
-    f = ((line - edge) * across).sum(1) / width
-    in_lane = (road.s[i] > back["t"] + WINDOW) & (road.s[i] < road.s[-1] - back["y"] - WINDOW)
-    return np.where(in_lane[:, None], np.maximum(np.c_[f - KEPT, width - f - KEPT], TURNING), TURNING), downhill, in_lane
+    downhill = (np.gradient(line, axis=0) * np.gradient(road.centre, axis=0)[i]).sum(1) > 0
+    return downhill, (road.s[i] > back["t"] + WINDOW) & (road.s[i] < road.s[-1] - back["y"] - WINDOW)
 
 
 def fast_lane(road, paint, turns, begin, height, room, origin=ORIGIN):
     line = circuit(road, paint, turns, begin, room)
     made = draped(road, origin, to_track(np.c_[line, np.zeros(len(line))], origin))
     z = gaussian_filter1d(np.where(np.isfinite(made), made, height(line)), 1.0, mode="wrap")
-    sides, _, _ = lane_room(road, paint, line)
-    return closed(to_track(np.c_[line, z], origin), sides, np.tile([0.0, 1.0, 0.0], (len(line), 1)), grip=LANE_GRIP)
+    return closed(to_track(np.c_[line, z], origin), np.full((len(line), 2), ROOM), np.tile([0.0, 1.0, 0.0], (len(line), 1)), grip=LANE_GRIP, brake=LANE_BRAKE)

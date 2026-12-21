@@ -15,12 +15,16 @@ from futatsuzuka import (
     distance,
     fetch,
     junction,
+    kit,
+    land,
     loop,
     roadside,
+    structures,
     survey,
     track,
+    verge,
 )
-from futatsuzuka.grid import Raster
+from futatsuzuka.grid import ORIGIN, Raster
 from futatsuzuka.turning import clearance
 
 CACHE = ROOT / "cache"
@@ -42,9 +46,17 @@ def make_track(out):
     road, paint = junction.joined(saved["road"], dem), saved["paint"]
     room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
     surface, rows = (load(ROOT / "data" / f"{name}.csv") for load, name in ((roadside.load_surface, "surface"), (roadside.load, "roadside")))
-    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE)
-    extra = build.furnished(road, rows, dem, shapes)
-    materials, meshes, textures = materials + extra[0], meshes + extra[1], textures | build.textures(CACHE)
+    side_roads, things = land.load(ROOT / "data" / "paved.csv"), structures.load(ROOT / "data" / "structures.csv")
+    others = [land.outline(kind, knots) for _, kind, knots in side_roads]
+    everywhere = land.Layered(dem, land.wide(CACHE))
+    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=others)
+    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), everywhere, shapes, kit=kit.load(CACHE))
+    rings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
+    around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows)
+    for extra in (furniture, around):
+        materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
+        meshes += extra[1]
+    textures |= build.textures(CACHE) | build.aerial(CACHE)
     best = {name: loop.best_turn(turns, name) for name in "ty"}
     return track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures)
 

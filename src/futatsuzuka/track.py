@@ -18,6 +18,7 @@ TRACK_ID = "ko_futatsuzuka_pass"
 PITS = 4
 YEAR = 2026
 GATE_OUT = 1.0
+APPROACH = 100.0
 LAYOUTS = {
     "loop": {
         "title": "Futatsuzuka Pass - Loop",
@@ -40,11 +41,13 @@ LAYOUTS = {
 }
 CREDITS_ENGLISH = (
     "Terrain and road: made from the Tokyo Digital Twin Project point cloud data for the Tama area (Tokyo Metropolitan Government, CC BY 4.0). "
-    "Road position: © OpenStreetMap contributors (ODbL 1.0)."
+    "Road position: © OpenStreetMap contributors (ODbL 1.0). "
+    "Distant hills: made from the Geospatial Information Authority of Japan elevation tiles."
 )
 CREDITS = (
     "地形・道路：東京都デジタルツイン実現プロジェクト 多摩地域点群データ（東京都、CC BY 4.0）を加工して作成。"
     "道路の位置：© OpenStreetMap contributors（ODbL 1.0）。"
+    "遠くの山：国土地理院 地理院タイル（標高タイル）を加工して作成。"
 )
 SURFACES = (
     ("ROAD", 0.96, "", 0, 1, 0, 0),
@@ -172,7 +175,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
             shown, length = ideal_line(lane, beyond(road, layout, lane, origin)), abs(layout["finish"] - layout["start"])
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
         write_ai(data / "ideal_line.ai", shown)
-        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
+        (data / "ai_hints.ini").write_text(hints(lane, approach=APPROACH if name == "loop" else 0.0), encoding="ascii")
         outline = draw_map(road, out / name, origin)
         ui = out / "ui" / name
         ui.mkdir(parents=True)
@@ -211,6 +214,12 @@ def game_running():
     return "acs.exe" in listing.stdout
 
 
+def forget_lines(game):
+    for folder in ("ai_alt_lanes", "ai_grids", "ai_payloads"):
+        for path in (Path(game) / "cache" / folder).glob(f"{TRACK_ID}_*"):
+            path.unlink()
+
+
 def install(source, game, replace=False):
     if game_running():
         raise RuntimeError("Assetto Corsa is running. Close it first. Nothing was changed")
@@ -222,4 +231,5 @@ def install(source, game, replace=False):
             raise FileExistsError(f"{target} already exists. Add --replace to overwrite it")
         shutil.rmtree(target)
     shutil.copytree(source, target)
+    forget_lines(game)
     return target

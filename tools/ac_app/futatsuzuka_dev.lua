@@ -5,6 +5,7 @@ if raw then jobs = JSON.parse(raw) end
 local out = {}
 local t, index, wait, busy, cam = 0, 1, 0, false, nil
 local finished = false
+local frames, span = 0, 0
 
 local function note(text)
   out[#out + 1] = text
@@ -52,10 +53,13 @@ function script.update(dt)
     cam.fov = job.fov or 60
     cam:normalize()
     wait = wait + dt
+    if wait > (jobs.settle or 1.5) / 2 then frames, span = frames + 1, span + dt end
     if wait > (jobs.settle or 1.5) then
       busy = true
+      local rate = span > 0 and frames / span or 0
+      frames, span = 0, 0
       ac.makeScreenshot(here .. job.name .. '.jpg', ac.ScreenshotFormat.JPG, function(err)
-        note(job.name .. ' ' .. tostring(err) .. ' fps=' .. math.floor(ac.getSim().fps))
+        note(job.name .. ' ' .. tostring(err) .. string.format(' fps=%.0f', rate))
         index, wait, busy = index + 1, 0.001, false
       end)
     end

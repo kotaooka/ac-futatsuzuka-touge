@@ -7,8 +7,9 @@ from pathlib import Path
 API = "https://api.polyhaven.com/files/"
 TEXTURES = (
     "asphalt_02", "leafy_grass", "forest_ground_04", "forest_leaves_04", "concrete_moss", "mossy_rock",
-    "concrete_wall_006", "box_profile_metal_sheet",
+    "concrete_wall_006", "box_profile_metal_sheet", "japanese_cedar_bark", "jolcham_oak_bark_01",
 )
+MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fence": ("wire_diff", "posts_diff")}
 MAPS = ("Diffuse", "nor_dx")
 FONT = "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/"
 FONTS = (("ZenMaruGothic-Bold.ttf", "ZenMaruGothic-Bold.ttf"), ("OFL.txt", "OFL-zenmarugothic.txt"))
@@ -40,9 +41,20 @@ def texture(name, folder, get):
         fetch(entry["url"], folder / name / f"{key}.jpg", entry["md5"], get)
 
 
+def model(name, folder, get):
+    listing = json.loads(fetch(API + name, folder / name / "files.json", get=get).read_text(encoding="utf-8"))
+    main = listing["gltf"]["1k"]["gltf"]
+    wanted = {f"{name}.bin", *(f"textures/{name}_{part}_1k.jpg" for part in MODELS[name])}
+    for path in sorted(wanted):
+        entry = main["include"][path]
+        fetch(entry["url"], folder / name / path, entry["md5"], get)
+    fetch(main["url"], folder / name / f"{name}.gltf", main["md5"], get)
+
+
 def fetch_all(cache, get=download):
     cache = Path(cache)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda name: texture(name, cache / "cc0", get), TEXTURES))
+        list(pool.map(lambda name: model(name, cache / "cc0", get), MODELS))
     for name, kept in FONTS:
         fetch(FONT + name, cache / "fonts" / kept, get=get)

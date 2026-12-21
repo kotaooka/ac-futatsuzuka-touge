@@ -57,9 +57,9 @@ def test_the_lap_is_closed_and_evenly_spaced(course):
 
 
 def test_the_lap_stays_in_the_left_lane_both_ways(course):
-    road, paint, lane, _ = course
+    road, _, lane, _ = course
     line = flat(lane)
-    _, downhill, in_lane = loop.lane_room(road, paint, line)
+    downhill, in_lane = loop.on_lane(road, line)
     east = line[:, 0] - np.interp(-line[:, 1], road.s, road.centre[:, 0])
     assert in_lane.sum() > 400
     assert (east[in_lane & downhill] > 0.9).all()
@@ -130,3 +130,29 @@ def test_the_ai_is_told_to_slow_down_before_the_turn_begins(course):
     for turn in (slow[slow < length[-1] / 2], slow[slow > length[-1] / 2]):
         early = turn.min() - 20
         assert any(start <= early <= end and value <= 55 for start, end, value in caps), early
+
+
+def test_the_line_keeps_nearer_the_centre_line_than_the_pavement_edge(course):
+    road, _, lane, _ = course
+    line = flat(lane)
+    in_lane = loop.on_lane(road, line)[1]
+    i = np.hypot(*(line[:, None] - road.centre[None]).transpose(2, 0, 1)).argmin(1)
+    from_centre = np.hypot(*(line - road.centre[i]).T)[in_lane]
+    assert np.median(from_centre) == pytest.approx(4 * (1 - loop.INNER), abs=0.15)
+    assert from_centre.min() > 1.0
+
+
+def test_speed_is_held_down_well_before_a_u_turn(course):
+    _, _, lane, _ = course
+    text = configparser.ConfigParser()
+    text.read_string(ailine.hints(lane, approach=100.0))
+    length = lane.points["length"].astype(float) / float(lane.points["length"][-1])
+    sharp = length[1:-1][lane.extra["radius"][1:-1] < ailine.SHARP]
+    held = [(float(text[k]["START"]), float(text[k]["END"])) for k in text.sections() if k.startswith("MAXSPEED")]
+    for spot in sharp[::5]:
+        early = spot - 80 / float(lane.points["length"][-1])
+        assert any(a <= early % 1 <= b for a, b in held)
+
+
+def test_the_ai_has_room_on_both_sides_so_it_keeps_to_the_line():
+    assert loop.ROOM >= 2.0

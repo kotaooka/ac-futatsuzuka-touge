@@ -96,6 +96,12 @@ def _text(value):
     return struct.pack("<i", len(raw)) + raw
 
 
+def _slots(value):
+    if np.ndim(value) == 0:
+        return [float(value), *[0.0] * 9]
+    return [0.0, 0.0, 0.0, *(float(v) for v in value), 0.0, 0.0, 0.0, 0.0]
+
+
 def write_kn5(path, model):
     index = {m.name: i for i, m in enumerate(model.materials)}
     for m in model.materials:
@@ -118,7 +124,7 @@ def write_kn5(path, model):
             f.write(_text(m.name) + _text(m.shader))
             f.write(struct.pack("<BBi", m.blend, int(m.alpha_test), m.depth))
             f.write(struct.pack("<i", len(m.values)))
-            f.writelines(_text(k) + struct.pack("<10f", float(v), *[0.0] * 9) for k, v in m.values.items())
+            f.writelines(_text(k) + struct.pack("<10f", *_slots(v)) for k, v in m.values.items())
             f.write(struct.pack("<i", len(m.textures)))
             for slot, name in m.textures.items():
                 f.write(_text(slot) + struct.pack("<i", SLOTS[slot]) + _text(name))
@@ -177,7 +183,8 @@ def read_kn5(path):
         values = {}
         for _ in range(take("i")):
             key = text()
-            values[key] = take("10f")[0]
+            row = take("10f")
+            values[key] = row[3:6] if any(row[3:6]) else row[0]
         slots = {}
         for _ in range(take("i")):
             slot = text()

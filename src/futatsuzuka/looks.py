@@ -1,10 +1,10 @@
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import metalpaint
+from . import metalpaint, signboards
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
 
 DETAILS = {
@@ -19,6 +19,10 @@ LEAF = (0.52, 0.6, 0.56)
 
 def photo(folder, name, size=1024, part="Diffuse"):
     return np.asarray(Image.open(Path(folder) / name / f"{part}.jpg").convert("RGB").resize((size, size), Image.LANCZOS)).astype(np.float32)
+
+
+def model_photo(folder, model, part):
+    return np.asarray(Image.open(Path(folder) / model / "textures" / f"{model}_{part}_diff_1k.jpg").convert("RGB")).astype(np.float32)
 
 
 def detail(folder, name, keep, level, tint=(1, 1, 1)):
@@ -102,57 +106,142 @@ def weathered(image, seed, fade=0.12):
     return picture(blend(a, RUST, 0.7 * ramp(cloud(rng, shape, 5) + 2.0 * np.exp(-edge / 0.015), 2.4, 3.6)))
 
 
-def notice(font, size, ground, ink, columns, high):
-    image = Image.new("RGB", size, ground)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([12, 12, size[0] - 13, size[1] - 13], outline=ink, width=8)
-    face = ImageFont.truetype(str(font), high)
-    for k, text in enumerate(columns):
-        x = size[0] * (1 - (k + 0.5) / len(columns))
-        for i, letter in enumerate(text):
-            y = size[1] / 2 + (i - (len(text) - 1) / 2) * high * 1.02
-            if letter == "ー":
-                draw.line([(x, y - high * 0.36), (x, y + high * 0.36)], fill=ink, width=high // 9)
-            else:
-                draw.text((x, y), letter, font=face, fill=ink, anchor="mm")
-    return image
-
-
 def signs(font):
-    yellow, ink, white, red, blue = (228, 170, 26), (26, 26, 28), (226, 226, 220), (190, 34, 38), (28, 66, 150)
-    out = {}
-    turn = Image.new("RGB", (512, 1024), yellow)
-    draw = ImageDraw.Draw(turn)
-    draw.rounded_rectangle([14, 14, 497, 1009], 26, outline=ink, width=12)
-    draw.line([(330, 900), (330, 640), (318, 540), (280, 455), (215, 390)], fill=ink, width=84, joint="curve")
-    draw.polygon([(70, 270), (300, 290), (150, 470)], fill=ink)
-    out["curve_left"], out["curve_right"] = turn, turn.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    arrow = Image.new("RGB", (512, 1024), white)
-    draw = ImageDraw.Draw(arrow)
-    for y in (90, 380, 670):
-        draw.polygon([(410, y), (240, y), (90, y + 130), (240, y + 260), (410, y + 260), (260, y + 130)], fill=red)
-    out["arrow"] = arrow
-    for name in ("limit", "nopass"):
-        disc = Image.new("RGB", (512, 512), white)
-        draw = ImageDraw.Draw(disc)
-        draw.ellipse([8, 8, 503, 503], fill=red)
-        draw.ellipse([64, 64, 447, 447], fill=white)
-        if name == "limit":
-            draw.text((256, 250), "40", font=ImageFont.truetype(str(font), 270), fill=blue, anchor="mm")
-        else:
-            draw.line([(185, 410), (185, 170)], fill=blue, width=30)
-            draw.polygon([(185, 100), (145, 190), (225, 190)], fill=blue)
-            draw.line([(300, 410), (300, 330), (225, 250)], fill=blue, width=30, joint="curve")
-            draw.line([(118, 118), (394, 394)], fill=red, width=44)
-        out[name] = disc
-    disc = Image.new("RGB", (512, 512), red)
-    draw = ImageDraw.Draw(disc)
-    draw.ellipse([60, 60, 451, 451], fill=blue)
-    draw.line([(118, 118), (394, 394)], fill=red, width=52)
-    out["nopark"] = disc
-    out["notice_yellow"] = notice(font, (512, 1024), yellow, ink, ["この先急カーブ", "速度を落とせ"], 128)
-    out["notice_white"] = notice(font, (512, 512), white, (30, 60, 120), ["ごみを", "捨てない", "で下さい"], 112)
-    return {f"sign_{name}": weathered(image, 80 + k) for k, (name, image) in enumerate(out.items())}
+    return {f"sign_{name}": weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
+
+
+def stones(grain, rng, size=1024, count=7):
+    y, x = np.mgrid[0:size, 0:size] / size * count
+    a, b = x + y, x - y
+    i, j = np.floor(a).astype(int) % count, np.floor(b).astype(int) % count
+    edge = np.minimum.reduce([a % 1, 1 - a % 1, b % 1, 1 - b % 1])
+    tone = rng.uniform(0.78, 1.12, (count, count))[i, j]
+    body = np.array([104, 101, 92]) * tone[..., None] * (0.55 + 0.45 * ramp(edge, 0.02, 0.16)) * grain
+    moss = cloud(rng, (size, size), 60) + 0.6 * cloud(rng, (size, size), 8)
+    body = blend(body, np.array([58, 66, 34]), 0.8 * ramp(moss, 0.1, 1.6))
+    return picture(blend(body, np.array([28, 28, 22]), 0.85 * (1 - ramp(edge, 0.015, 0.05))))
+
+
+def gutters(grain, rng):
+    y, x = np.mgrid[0:1024, 0:256] / np.array([1024, 256])[:, None, None]
+    grain = grain[:, :256]
+    base = np.array([92, 90, 81]) * grain
+    dirt = ramp(cloud(rng, (1024, 256), (60, 20)) + 1.6 * ramp(x, 0.55, 1.0)[..., 0], 0.2, 2.2)
+    base = blend(base, np.array([62, 58, 42]), 0.75 * dirt)
+
+    def cut(a, where, tone=(24, 24, 20)):
+        return blend(a, np.array(tone), where.astype(float)[..., None])
+
+    plain = cut(base, np.abs((y * 2 + 0.5) % 1 - 0.5) < 0.004)
+    lid = cut(base, np.abs((y * 4 + 0.5) % 1 - 0.5) < 0.01)
+    lid = cut(lid, (np.abs((y * 4 + 0.5) % 1 - 0.5) < 0.035) & (np.abs(x - 0.5) < 0.16))
+    bars = (y * 32 % 1 < 0.36) | (np.abs(x * 4 % 1 - 0.5) < 0.05)
+    steel = np.array([120, 122, 118]) * grain
+    grate = np.where((bars & (x > 0.06) & (x < 0.94))[..., None], steel, np.where(((x <= 0.06) | (x >= 0.94))[..., None], steel * 0.8, np.array([16, 16, 14])))
+    return {"gutter_plain": picture(plain), "gutter_lid": picture(lid), "gutter_grate": picture(grate)}
+
+
+def cover(rng, size=512):
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    iron = np.array([70, 66, 60]) * (1 + 0.08 * cloud(rng, (size, size), 3))[..., None]
+    studs = (np.sin(x * 38) * np.sin(y * 38) > 0.25) & (r < 0.7)
+    iron = blend(iron, np.array([104, 100, 92]), 0.7 * studs[..., None])
+    iron = blend(iron, np.array([26, 25, 23]), ((np.abs(r - 0.77) < 0.02) | ((r > 0.62) & (r < 0.72) & (np.abs(np.sin(a * 2)) < 0.05))).astype(float)[..., None])
+    ring = np.array([150, 148, 138]) * (1 + 0.05 * cloud(rng, (size, size), 6))[..., None]
+    return picture(blend(np.where((r > 0.8)[..., None], ring, iron), GRIME, 0.3 * ramp(cloud(rng, (size, size), 30), 0.4, 2.2)))
+
+
+def lamps(lit):
+    image = Image.new("RGB", (744, 256), (30, 31, 30))
+    draw = ImageDraw.Draw(image)
+    for k, (dark, bright) in enumerate((((26, 48, 44), (70, 255, 190)), ((56, 46, 22), (255, 190, 40)), ((58, 24, 24), (255, 46, 40)))):
+        colour, x, y = bright if k == lit else dark, 128 + k * 244, 128
+        draw.ellipse([x - 104, y - 104, x + 104, y + 104], fill=(52, 54, 52))
+        draw.ellipse([x - 98, y - 98, x + 98, y + 98], fill=tuple(int(v * 0.45) for v in colour))
+        for i in range(-9, 10):
+            for j in range(-10, 11):
+                a, b = x + (j + (i % 2) / 2) * 10.4, y + i * 9.4
+                if np.hypot(a - x, b - y) < 92:
+                    draw.ellipse([a - 4, b - 4, a + 4, b + 4], fill=colour)
+    return image.resize((1024, 256), Image.LANCZOS)
+
+
+def walker(lit):
+    image = Image.new("RGB", (128, 288), (26, 27, 26))
+    draw = ImageDraw.Draw(image)
+    for k, (dark, bright) in enumerate((((52, 24, 24), (255, 60, 46)), ((22, 44, 38), (80, 255, 190)))):
+        y, colour = 8 + k * 140, bright if k == lit else dark
+        draw.rectangle([8, y, 119, y + 131], fill=tuple(v // 6 for v in colour))
+        draw.ellipse([54, y + 12, 74, y + 32], fill=colour)
+        draw.rounded_rectangle([48, y + 36, 80, y + 82], 6, fill=colour)
+        spread = 4 if k == 0 else 16
+        for sign in (-1, 1):
+            draw.line([(64 + sign * 6, y + 78), (64 + sign * (6 + spread), y + 122)], fill=colour, width=11)
+    return image.resize((128, 256), Image.LANCZOS)
+
+
+def houses(stock, concrete, rng):
+    out, shape = {}, (512, 512)
+    stain = cloud(rng, shape, (110, 6))
+    grey = np.asarray(Image.fromarray(concrete.clip(0, 255).astype(np.uint8)).resize(shape[::-1]), float).mean(-1, keepdims=True)
+    grain = 1 + (grey / grey.mean() - 1) * 0.5
+    y, x = np.mgrid[0:512, 0:512]
+
+    def aged(base, amount=0.3):
+        return blend(base, GRIME, amount * ramp(stain, 0.5, 2.6))
+
+    siding = np.array([186, 178, 158]) * grain * np.where(y % 64 < 3, 0.72, 1.0)[..., None]
+    out["wall_siding"] = picture(aged(siding, 0.2))
+    tile = np.array([168, 160, 146]) * grain * np.where((y % 32 < 2) | ((x + 32 * (y // 32 % 2)) % 64 < 2), 0.8, 1.0)[..., None]
+    out["wall_tile"] = picture(aged(tile, 0.25))
+    out["wall_concrete"] = picture(aged(np.array([150, 149, 142]) * grain, 0.45))
+    bricks = np.where((y % 16 < 2) | ((x + 16 * (y // 16 % 2)) % 32 < 2), 0.72, 1.0)[..., None]
+    band = np.array([188, 182, 170]) * grain
+    out["wall_plank"] = picture(aged(np.array([98, 84, 72]) * grain * np.where(y % 32 < 2, 0.75, 1.0)[..., None], 0.25))
+    out["wall_band"] = picture(aged(band, 0.3))
+    out["wall_metal"] = picture(aged(np.array([176, 170, 150]) * grain * np.where(x % 32 < 4, 0.8, 1.0)[..., None], 0.3))
+    for name, colour, box in (("window", (176, 170, 156), (96, 416)), ("brown", (166, 142, 114), (150, 362)), ("brick", (138, 74, 56), (120, 392))):
+        lines = {"brick": bricks, "brown": np.where(y % 32 < 2, 0.75, 1.0)[..., None]}.get(name, 1.0)
+        face = np.array(colour) * grain * lines
+        if name == "brick":
+            face = np.where((y > 448)[..., None], band, face)
+        window = Image.fromarray(np.clip(aged(face, 0.25), 0, 255).astype(np.uint8))
+        draw = ImageDraw.Draw(window)
+        a, b = box
+        half = (b - a) // 2
+        draw.rectangle([a, 150, b, 372], fill=(196, 196, 190))
+        for left in (a + 12, a + half + 6):
+            for row in range(200):
+                draw.line([(left, 161 + row), (left + half - 18, 161 + row)], fill=tuple(int(v * (1.25 - row / 380)) for v in (54, 64, 68)))
+        draw.rectangle([a - 12, 372, b + 12, 384], fill=(120, 118, 110))
+        out[f"wall_{name}"] = window
+    metal = photo(stock, "box_profile_metal_sheet", 512)
+    ribs = metal.mean(-1, keepdims=True) / metal.mean()
+    for name, colour in (("red", (82, 54, 53)), ("brown", (78, 57, 50)), ("grey", (98, 90, 82))):
+        out[f"roof_{name}"] = picture(aged(np.array(colour) * ribs, 0.3))
+    out["roof_flat"] = picture(aged(np.array([158, 162, 162]) * grain, 0.35))
+    out["roof_concrete"] = out["wall_concrete"]
+    out["grave"] = picture(aged(np.array([126, 128, 128]) * grain, 0.25))
+    panel = np.where((x % 64 < 2) | (y % 128 < 3), 118, 26)[..., None] * np.array([0.9, 1.0, 1.35])
+    out["panel"] = picture(panel)
+    out["signal"] = picture(np.array([112, 116, 112]) * grain)
+    out |= {"signal_go": lamps(0), "signal_stop": lamps(2), "walk_stop": walker(0), "walk_go": walker(1)}
+    return out
+
+
+def foliage_sheets(cache):
+    branches, stock = Path(cache) / "branches", Path(cache) / "cc0"
+    needles, leaves = Image.new("RGBA", (2048, 1024)), Image.new("RGBA", (2048, 2048))
+    for k, name in enumerate(("cedar_a", "cedar_b")):
+        needles.paste(Image.open(branches / f"{name}.png").convert("RGBA"), (1024 * k, 0))
+    for k, name in enumerate(("leaf_a", "leaf_b", "leaf_c")):
+        leaves.paste(Image.open(branches / f"{name}.png").convert("RGBA"), (1024 * (k % 2), 1024 * (k // 2)))
+    out = {"conifer": toned(needles, (0.92, 0.96, 0.7)), "leafy": toned(leaves, (0.5, 0.57, 0.4), 1.1)}
+    for name, source, tint in (("bark_conifer", "japanese_cedar_bark", (0.76, 0.86, 1.0)), ("bark_leafy", "jolcham_oak_bark_01", (0.78, 0.8, 0.84))):
+        bark = Image.open(stock / source / "Diffuse.jpg").convert("RGB").resize((512, 1024), Image.LANCZOS)
+        out[name] = toned(bark, tint)
+    return out
 
 
 def pictures(cache):
@@ -161,19 +250,29 @@ def pictures(cache):
     rng = np.random.default_rng(7)
     shape = (512, 512)
     out = {name: detail(stock, *row) for name, row in DETAILS.items()}
+    out["lane"] = toned(detail(stock, "asphalt_02", 0.3, 0.16), (1, 1, 1))
+    out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [112, 58, 48])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))
     out["far"] = detail(stock, "leafy_grass", 1.0, 0.2, (0.7, 0.92, 0.6))
     concrete = photo(stock, "concrete_wall_006")
     grey = concrete.mean(-1, keepdims=True)
+    out |= houses(stock, concrete, rng)
     out["pole"] = picture((grey + (concrete - grey) * 0.2) / concrete.mean() * 128)
-    sheet = photo(stock, "box_profile_metal_sheet")
-    tone = sheet.mean(-1, keepdims=True) / sheet.mean()
-    out["panel"] = picture(blend(np.array([62, 128, 104]) * tone, GRIME, 0.35 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.6, 2.4)))
-    link = np.asarray(metalpaint.chain_link(count=20)).astype(float)
-    light = link[..., :3].mean(-1, keepdims=True) / 120
-    out["net"] = Image.fromarray(np.dstack([np.clip(np.array([38, 92, 66]) * light, 0, 255), link[..., 3]]).astype(np.uint8), "RGBA")
-    green = np.array([46, 100, 74]) * (1 + 0.07 * cloud(rng, shape, (30, 4)))[..., None]
+    tone = photo(stock, "box_profile_metal_sheet").mean(-1, keepdims=True)
+    out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
+    grain = 0.35 + 0.65 * grey / grey.mean()
+    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng), "manhole": cover(rng)}
+    out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
+    out["flag"] = Image.new("RGB", (16, 16), (214, 46, 30))
+    link = model_photo(stock, "modular_chainlink_fence", "wire")
+    seen = np.clip((link.max(-1) - 14) / 26, 0, 1) * 255
+    out["net"] = Image.fromarray(np.dstack([np.clip(link * [0.62, 0.86, 0.68], 0, 255), seen]).astype(np.uint8), "RGBA")
+    bracket = model_photo(stock, "modular_chainlink_fence", "posts")
+    coat = np.asarray(Image.fromarray(bracket[660:980, 20:480].astype(np.uint8)).resize(shape[::-1], Image.LANCZOS)).astype(float).mean(-1, keepdims=True)
+    green = np.array([46, 100, 74]) * coat / coat.mean()
+    out["fence_parts"] = picture(bracket.mean(-1, keepdims=True) / 150 * [66, 118, 92])
+    out["pole_parts"] = picture(model_photo(stock, "modular_electricity_poles", "pieces") * 0.82)
     out["fence"] = picture(blend(green, RUST, 0.7 * ramp(cloud(rng, shape, 8) + 0.6 * cloud(rng, shape, 2), 1.9, 3.0)))
     zinc = np.array([142, 145, 142]) * (1 + 0.05 * cloud(rng, shape, 12) + 0.03 * cloud(rng, shape, 2))[..., None]
     zinc = blend(zinc, GRIME, 0.35 * ramp(cloud(rng, shape, (40, 5)), 0.6, 2.4))
@@ -181,6 +280,9 @@ def pictures(cache):
     out["wire"] = Image.new("RGB", (16, 16), (22, 22, 24))
     out["lamp_glow"] = Image.new("RGB", (16, 16), (236, 240, 246))
     out["hedge"], out["spray"] = foliage(branches), sprays(branches)
+    out |= foliage_sheets(cache)
+    for name in ("far_conifer", "far_leafy"):
+        out[name] = Image.open(branches / f"{name}.png").convert("RGBA")
     out["tuft"] = toned(Image.open(branches / "grass.png").convert("RGBA"), (0.7, 0.87, 0.58), 1.1)
-    out["white"], out["yellow"] = paint_line((214, 214, 206), 3), paint_line((206, 146, 48), 4)
+    out["white"], out["yellow"] = paint_line((214, 214, 206), 3), paint_line((206, 124, 44), 4)
     return out
