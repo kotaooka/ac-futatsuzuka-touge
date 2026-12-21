@@ -58,14 +58,12 @@ def fits(room, pose, car):
 
 def turn_back(room, start, goal, car, near=0.7, aim=0.18, most=110.0):
     bends = np.array([-1.0, -0.5, 0.0, 0.5, 1.0]) / car.rear
+
     def away(p):
         return np.hypot(p[0] - goal[0], p[1] - goal[1])
 
-    def spin(a):
-        return (a + np.pi) % (2 * np.pi) - np.pi
-
     def key(p):
-        return (round(p[0] / 0.4), round(p[1] / 0.4), round((p[2] % (2 * np.pi)) / (2 * np.pi) * HEADINGS) % HEADINGS)
+        return (round(p[0] / 0.4), round(p[1] / 0.4), round(p[2] / (2 * np.pi) * HEADINGS))
 
     if not fits(room, start, car):
         return None
@@ -77,7 +75,7 @@ def turn_back(room, start, goal, car, near=0.7, aim=0.18, most=110.0):
         if cell in done:
             continue
         done.add(cell)
-        if away(pose) < near and abs(spin(pose[2] - goal[2])) < aim:
+        if away(pose) < near and abs(pose[2] - goal[2]) < aim:
             path = []
             while name is not None:
                 name, spot = came[name]
@@ -88,10 +86,10 @@ def turn_back(room, start, goal, car, near=0.7, aim=0.18, most=110.0):
         for bend in bends:
             way = pose[2] + bend * STEP / 2
             made = (pose[0] + STEP * np.cos(way), pose[1] + STEP * np.sin(way), pose[2] + bend * STEP)
-            if key(made) in done or not fits(room, made, car):
+            if abs(made[2] - goal[2]) > 1.5 * np.pi or key(made) in done or not fits(room, made, car):
                 continue
             count += 1
             came[count] = (name, made)
-            rest = max(away(made), abs(spin(made[2] - goal[2])) * car.rear)
+            rest = max(away(made), abs(made[2] - goal[2]) * car.rear)
             heapq.heappush(heap, (run + STEP + rest, count, run + STEP, made))
     return None

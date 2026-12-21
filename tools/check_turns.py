@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from futatsuzuka.grid import ORIGIN
+from futatsuzuka.loop import BACK
 from futatsuzuka.turning import Car, clearance, fits, turn_back
 
 CACHE = ROOT / "cache"
-BACK = 25.0
 NEEDED = 5.5
 TRIED = (5.5, 5.75, 6.0, 7.0)
 NAMES = {"t": "T字路", "y": "Y字路"}
@@ -23,13 +23,13 @@ def lanes(name):
     saved = pickle.loads((CACHE / "road.pkl").read_bytes())
     road, paint = saved["road"], saved["paint"]
     shape = np.array(json.loads((ROOT / "data" / "junctions.json").read_text(encoding="utf-8"))[name]) + ORIGIN
-    at = BACK if name == "t" else road.s[-1] - BACK
+    at = BACK[name] if name == "t" else road.s[-1] - BACK[name]
     i = int(np.searchsorted(road.s, at))
     middle = paint[np.hypot(*(paint - road.centre[i]).T).argmin()]
     way = road.centre[i + 4] - road.centre[i - 4]
     down = float(np.arctan2(way[1], way[0]))
     left, right = (road.left[i] + middle) / 2, (road.right[i] + middle) / 2
-    downhill, uphill = (*left, down), (*right, down + np.pi)
+    downhill, uphill = (*left, down), (*right, down + (np.pi if name == "t" else -np.pi))
     room = clearance(shape, np.r_[road.left, road.right[::-1]])
     return room, *((uphill, downhill) if name == "t" else (downhill, uphill))
 

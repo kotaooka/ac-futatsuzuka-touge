@@ -27,3 +27,13 @@ def test_a_long_approach_to_a_wide_end_is_not_cut_short():
     lane, yard = np.array([[4, 0], [12, 0], [12, 31], [4, 31]], float), np.array([[-4, 30], [20, 30], [20, 50], [-4, 50]], float)
     path = turn_back(clearance(lane, yard), (6.0, 5.0, np.pi / 2), (10.0, 5.0, -np.pi / 2), Car(turn=6.5))
     assert path is not None and path[:, 1].max() > 30
+
+
+def test_the_turn_goes_the_way_round_that_was_asked_for():
+    room = clearance(box(22.0, 30.0))
+    for way in (-1, 1):
+        path = turn_back(room, (11.0, 10.0, np.pi / 2), (11.0 - way * 4, 10.0, np.pi / 2 + way * np.pi), Car())
+        assert np.sign(path[-1, 2] - path[0, 2]) == way
+        assert abs(abs(path[-1, 2] - path[0, 2]) - np.pi) < 0.2
+    path = turn_back(room, (9.0, 10.0, np.pi / 2), (13.0, 10.0, np.pi / 2 + np.pi), Car())
+    assert path is None or path[-1, 2] > path[0, 2]

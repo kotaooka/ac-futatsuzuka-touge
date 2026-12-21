@@ -29,7 +29,45 @@ uv run python tools/make.py data
 | `cache/lp` | 点群 LAS（道が通る 6 図郭） |
 | `cache/osm.json` | OpenStreetMap |
 
+## 作る
+
+```powershell
+uv run python tools/make.py road
+```
+
+路面の端は、標高・航空写真・点群の反射の強さから追う。木の影などで外れる所は `data/edges.csv` に `s` とセンターからの位置（左が正、m）を書いて直す。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m）。
+
+```powershell
+uv run python tools/check_turns.py
+```
+
+両端の U ターンを切り返しなしの右回りで回れるかを調べ、周回の線のもとを `cache/turns.pkl` に残す。
+
+```powershell
+uv run python tools/make.py track --install
+```
+
+コースを `build/` に書き出し、環境変数 `AC_GAME` のフォルダへ入れる。
+
 ## 確かめる
+
+```powershell
+uv run python tools/check_road.py
+```
+
+```powershell
+uv run python tools/check_loop.py
+```
+
+AI に走らせて記録する。`AC_GAME` と `AC_DOCS`（ドキュメントの Assetto Corsa フォルダ）が要る。
+
+```powershell
+uv run python tools/ai_run.py ko_futatsuzuka_pass loop ks_toyota_ae86 1 290 log.csv 3
+```
+
+```powershell
+uv run python tools/ai_check.py loop log.csv
+```
 
 ```powershell
 uv run pytest -q
@@ -41,7 +79,7 @@ uv run ruff check .
 
 ## 和田峠から写した部分
 
-`grid`・`fill`・`points`・`road`・`mesh`・`kn5`・`texture`・`aispline` とそのテストは、[ac-wada-touge](https://github.com/kotaooka/ac-wada-touge) のコミット `f5f3776` から写した。
+`grid`・`fill`・`points`・`road`・`mesh`・`kn5`・`texture`・`aispline`・`ailine`・`track` の一部とそのテストは、[ac-wada-touge](https://github.com/kotaooka/ac-wada-touge) のコミット `f5f3776` から写した。
 
 ## リリース
 

@@ -1,4 +1,5 @@
 import argparse
+import os
 import pickle
 import sys
 from pathlib import Path
@@ -8,7 +9,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from futatsuzuka import fetch, survey
+from futatsuzuka import build, fetch, junction, loop, survey, track
+from futatsuzuka.grid import Raster
+from futatsuzuka.turning import clearance
 
 CACHE = ROOT / "cache"
 
@@ -21,16 +24,33 @@ def shape_road():
     print(f"長さ {road.s[-1]:.0f} m、標高 {road.heights[0].mean():.1f} → {road.heights[-1].mean():.1f} m、幅の中央値 {np.median(road.width):.2f} m")
 
 
+def make_track(out):
+    saved, turns = (pickle.loads((CACHE / name).read_bytes()) for name in ("road.pkl", "turns.pkl"))
+    d = np.load(CACHE / "dem.npz")
+    shapes = list(junction.load(ROOT / "data" / "junctions.json").values())
+    dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
+    road, paint = junction.joined(saved["road"], dem), saved["paint"]
+    room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
+    materials, meshes, textures = build.ground(road, paint, dem, shapes)
+    best = {name: loop.best_turn(turns, name) for name in "ty"}
+    return track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures)
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="二ツ塚峠のトラックを作る")
-    parser.add_argument("step", choices=["data", "road"], help="data：元データの一覧と取得、road：路面を求める")
+    parser.add_argument("step", choices=["data", "road", "track"], help="data：元データの一覧と取得、road：路面を求める、track：コースを書き出す")
     parser.add_argument("--agree", action="store_true", help="東京都の点群データの規約に同意して取得する")
+    parser.add_argument("--install", action="store_true", help="環境変数 AC_GAME のフォルダに入れる（同じ名前のコースを置き換える）")
     args = parser.parse_args()
     try:
         if args.step == "road":
             shape_road()
+        elif args.step == "track":
+            folder = make_track(ROOT / "build")
+            if args.install:
+                print("導入しました：", track.install(folder, os.environ["AC_GAME"], replace=True).name)
         elif fetch.run(CACHE, args.agree):
             fetch.fetch_map(CACHE)
     except (fetch.Incomplete, OSError) as error:

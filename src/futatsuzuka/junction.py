@@ -1,0 +1,57 @@
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.spatial import cKDTree
+
+from .grid import ORIGIN, Raster
+from .mesh import inside_polygon
+
+SMOOTH = 0.75
+EASE = 1.0
+
+
+def load(path, origin=ORIGIN):
+    return {name: np.array(points) + origin for name, points in json.loads(Path(path).read_text(encoding="utf-8")).items()}
+
+
+def calmed(dem, shapes):
+    image = Image.new("1", dem.array.shape[::-1])
+    for shape in shapes:
+        row, col = dem.index(shape[:, 0], shape[:, 1])
+        ImageDraw.Draw(image).polygon(list(zip(col.tolist(), row.tolist())), fill=1)
+    mask = np.asarray(image)
+    good = np.isfinite(dem.array) & mask
+    weight = gaussian_filter(good.astype(float), SMOOTH / dem.cell)
+    soft = gaussian_filter(np.where(good, dem.array, 0).astype(float), SMOOTH / dem.cell) / np.maximum(weight, 1e-6)
+    share = np.clip(distance_transform_edt(mask) * dem.cell / EASE, 0, 1)
+    out = np.where(good, dem.array * (1 - share) + soft * share, dem.array)
+    return Raster(out.astype(np.float32), dem.west, dem.north, dem.cell)
+
+
+def settled(points, road, dem, shapes, near=0.02):
+    out = points.copy()
+    edge = cKDTree(np.concatenate([dense(road.left), dense(road.right), dense(np.stack([road.right[0], road.left[0]])), dense(np.stack([road.right[-1], road.left[-1]]))]))
+    free = edge.query(points[:, :2])[0] > near
+    for shape in shapes:
+        mine = np.flatnonzero(free & inside_polygon(points[:, :2], shape))
+        z = dem.sample(points[mine, 0], points[mine, 1])
+        out[mine, 2] = np.where(np.isfinite(z), z, points[mine, 2])
+    return out
+
+
+def joined(road, dem, reach=8.0):
+    spots = road.position(np.linspace(0, 1, road.heights.shape[1]))
+    z = dem.sample(spots[..., 0].ravel(), spots[..., 1].ravel()).reshape(road.heights.shape)
+    share = np.clip(1 - np.minimum(road.s, road.s[-1] - road.s) / reach, 0, 1)[:, None]
+    share = share * share * (3 - 2 * share)
+    return replace(road, heights=np.where(np.isfinite(z), road.heights * (1 - share) + z * share, road.heights))
+
+
+def dense(line, step=0.01):
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    t = np.linspace(0, along[-1], int(along[-1] / step) + 2)
+    return np.c_[np.interp(t, along, line[:, 0]), np.interp(t, along, line[:, 1])]
