@@ -2,6 +2,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
 BROWN, ZINC = (46, 34, 30), (176, 178, 176)
+STONE, SKY, CRIMSON = (118, 118, 116), (24, 92, 160), (190, 24, 36)
+HALL, CEMETERY, GARDEN, HOME, CORPORATION, LANDFILL = "ひのき斎場", "ひのき霊園", "メモリーガーデンパーク", "山の音の家", "山の音会", "谷津沢処分場"
 TURNED = "ー〜"
 RAISED = "、。"
 
@@ -88,8 +90,41 @@ def dumped(font):
     return image
 
 
+def arrow(image, x, y, long):
+    ImageDraw.Draw(image).polygon([(x + dx * long, y + dy * long) for dx, dy in ((-0.5, 0), (0, -0.42), (0, -0.17), (0.5, -0.17), (0.5, 0.17), (0, 0.17), (0, 0.42))], fill=CRIMSON)
+    return image
+
+
+def facilities(font):
+    flat = {"upright": False}
+    out = {}
+    out["hall_stand"] = arrow(plate(font, (256, 1024), WHITE, [(HALL, 128, 40, 142, INK)]), 128, 900, 170)
+    out["hall_blue"] = plate(font, (512, 256), SKY, [(HALL, 256, 128, 92, WHITE, flat)])
+    out["hall_arrow"] = arrow(plate(font, (256, 256), WHITE, []), 128, 128, 190)
+    out["cemetery_stone"] = plate(font, (1024, 512), STONE, [
+        ("Memory Garden Park", 512, 130, 54, WHITE, flat), (CEMETERY, 512, 250, 150, WHITE, flat), (GARDEN, 512, 390, 74, WHITE, flat)])
+    out["cemetery_plate"] = plate(font, (512, 128), STONE, [(CEMETERY, 256, 64, 92, WHITE, flat)])
+    tall = plate(font, (512, 1024), CRIMSON, [(CEMETERY, 256, 100, 100, WHITE, flat), ("新区画", 256, 760, 130, WHITE, flat), ("受付中", 256, 910, 130, WHITE, flat)])
+    draw = ImageDraw.Draw(tall)
+    draw.rectangle([24, 200, 487, 660], fill=(196, 212, 220))
+    draw.polygon([(24, 420), (150, 330), (290, 400), (400, 340), (487, 400), (487, 660), (24, 660)], fill=(84, 118, 70))
+    for x in range(60, 470, 92):
+        draw.rectangle([x, 520, x + 50, 620], fill=(150, 152, 152))
+        draw.rectangle([x - 10, 612, x + 60, 640], fill=(120, 122, 122))
+    out["cemetery_board"] = tall
+    out["landfill"] = plate(font, (1024, 512), WHITE, [
+        ("一般廃棄物の最終処分場", 512, 90, 82, INK, flat), ("種類　不燃物・焼却残渣", 512, 220, 56, INK, flat),
+        ("埋立期間　昭和59年4月〜平成10年4月", 512, 320, 56, INK, {**flat, "width": 900}), ("名称　" + LANDFILL, 512, 420, 56, INK, flat)])
+    ImageDraw.Draw(out["landfill"]).rectangle([0, 0, 1023, 511], outline=(96, 62, 40), width=20)
+    out["landfill_plate"] = plate(font, (128, 512), (66, 62, 56), [(LANDFILL, 64, 28, 74, (206, 200, 186))])
+    out["parking"] = plate(font, (1024, 512), WHITE, [
+        ("社会福祉法人　" + CORPORATION, 512, 75, 74, INK, flat), (HOME + "第二駐車場", 512, 200, 104, INK, {**flat, "width": 960}),
+        ("関係者以外の立ち入りを禁ずる", 512, 330, 72, RED, {**flat, "width": 940}), (HOME, 760, 440, 64, INK, flat)])
+    return out
+
+
 def boards(font):
-    out = discs(font)
+    out = {**discs(font), **facilities(font)}
     flat = {"upright": False}
     out["zando"] = plate(font, (256, 1024), YELLOW, [("残土埋立反対！", 128, 60, 124, INK)])
     out["large"] = plate(font, (512, 1024), YELLOW, [
@@ -100,8 +135,8 @@ def boards(font):
         ("1.4km先構内道路につき", 330, 62, 60, INK, {**flat, "width": 580}), ("（許可車両を除く）", 830, 62, 44, RED, {**flat, "width": 320}),
         ("大型車両通行禁止", 512, 168, 112, RED, {**flat, "width": 900})])
     out["curve"] = plate(font, (256, 1024), (236, 226, 150), [("カーブ", 128, 60, 170, INK), ("注意", 128, 600, 170, RED)], BLUE)
-    out["slow"] = plate(font, (512, 1024), WHITE, [("この先福祉施設あり", 366, 50, 100, INK), ("徐行", 150, 60, 150, RED), ("願います", 150, 400, 112, INK)])
-    out["camera"] = plate(font, (512, 512), YELLOW, [("防犯カメラ", 256, 170, 92, INK, {**flat, "width": 460}), ("作動中", 256, 330, 128, RED, flat)])
+    out["slow"] = plate(font, (512, 1024), WHITE, [("この先福祉施設あり", 366, 50, 100, INK), ("徐行", 150, 60, 150, RED), ("願います", 170, 390, 96, INK), (HOME, 56, 560, 80, INK)])
+    out["camera"] = plate(font, (512, 512), YELLOW, [("防犯カメラ", 256, 170, 92, INK, {**flat, "width": 460}), ("作動中", 256, 310, 128, RED, flat), (HOME, 256, 440, 52, INK, flat)])
     out["permit"] = plate(font, (512, 1024), BROWN, [("土地の埋め立てには、", 400, 60, 84, WHITE), ("許可が必要です。", 260, 60, 100, WHITE), ("日の出町", 110, 560, 88, WHITE)], WHITE)
     out["dumping"] = dumped(font)
     out["blank"] = plate(font, (256, 256), ZINC, [])

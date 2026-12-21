@@ -69,10 +69,11 @@ uv run python tools/make.py track --install
 - `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）
 - `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝と縁石は見た目だけで、当たり判定は無い
 - `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」、`crosswalk`・`line`・`arrow` は原点からの「東:北」
-- 看板の文字は `src/futatsuzuka/signboards.py`。施設名・団体名・電話番号は入れない
+- 看板の文字は `src/futatsuzuka/signboards.py`。施設名は実名を使わず、`HALL`・`CEMETERY` などに決めたもじりの名前だけを書く。電話番号と実在の団体名は入れない
 - 根拠に「ストリートビュー（見るだけ）」とある物は、見て有無と文字を確かめただけで、位置は目測。画像は保存しない
 - `data/structures.csv`：交差点の信号・建物・門・高いフェンスなど、道からの距離で書けない物。`points` は原点からの「東:北」（m）で、建物は「東:北:屋根の標高」。`base` は建物の床の標高、`high` は地面からの高さ（`hip` だけは棟の標高）、`facing` は向く方角（北 0、東 90）。`rail` は点を並べた向きの左側が表
 
+  - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）
 

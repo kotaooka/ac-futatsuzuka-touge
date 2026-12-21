@@ -51,7 +51,7 @@ def make_track(out):
     everywhere = land.Layered(dem, land.wide(CACHE))
     materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=others)
     furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), everywhere, shapes, kit=kit.load(CACHE))
-    rings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
+    rings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")] + structures.views(things, road, rows, ORIGIN)
     around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows)
     for extra in (furniture, around):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]

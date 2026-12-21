@@ -154,3 +154,25 @@ def test_graves_and_solar_panels_stand_on_the_ground():
         made, _ = one(kind, [[0, 0], [12, 0]], high=2.0)
         lowest = min(p[0][:, 1].min() for group in made.values() for p in group)
         assert lowest <= 0 and len(made[part]) >= 3
+
+
+@pytest.mark.parametrize("style", sorted(structures.NOTICES))
+def test_a_notice_faces_the_way_it_is_told_and_stands_clear_of_the_ground(style):
+    face = structures.heading(302)
+    p, uv, n, _ = structures.notice(np.zeros(3), 0.4, face, style)[f"sign_{style}"][0]
+    assert n[0] == pytest.approx(face) and p[:, 1].min() == pytest.approx(0.4)
+    left, right = p[uv[:, 0] == 0].mean(0), p[uv[:, 0] == 1].mean(0)
+    assert np.cross(structures.UP, face) @ (right - left) > 0
+
+
+def test_a_carved_stone_has_its_words_on_the_front():
+    face = structures.heading(38)
+    made = structures.arched(np.zeros(3), 1.9, face, "cemetery_stone")
+    p = made["sign_cemetery_stone"][0][0]
+    assert (p @ face).min() == pytest.approx(0.2) and p[:, 1].max() == pytest.approx(2.15)
+    assert all(np.isfinite(part[2]).all() for part in made["grave"])
+
+
+def test_the_view_kept_open_lies_in_front_of_a_board():
+    ring = structures.seen(np.array([10.0, 20.0]), structures.heading(90), 2.0)
+    assert inside_polygon(np.array([[14.0, 20.0], [14.0, 21.0], [9.0, 20.0], [10.5, 23.0]]), ring).tolist() == [True, True, False, False]

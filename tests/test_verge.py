@@ -100,13 +100,14 @@ def test_every_listed_mark_can_be_painted():
 
 
 @pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
-def test_every_board_named_has_a_picture_and_no_facility_is_named():
+def test_every_board_named_has_a_picture_and_no_real_facility_is_named():
     boards = signboards.boards(FONT)
     used = {plate[3] for plates in roadside.PLATES.values() for plate in plates} | {r.style for r in roadside.load(DATA / "roadside.csv") if r.kind == "banner"}
+    used |= {t.style for t in structures.load(DATA / "structures.csv") if t.kind in ("notice", "monument", "column") and t.style}
     assert used <= set(boards)
     assert all(np.log2(side) % 1 == 0 for image in boards.values() for side in image.size)
     text = Path(signboards.__file__).read_text(encoding="utf-8")
-    assert not any(word in text for word in ("斎場", "山の子", "霊園", "グランド", "042"))
+    assert not any(word in text for word in ("ひので", "山の子", "谷戸沢", "メモリアル", "グランド", "組合", "042"))
 
 
 def test_flexible_posts_stand_upright():

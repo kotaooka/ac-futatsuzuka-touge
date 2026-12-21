@@ -15,6 +15,7 @@ FOOTING = 4.0
 NET_POST = 2.5
 BASED = {"window": "tile", "brown": "plank", "brick": "band"}
 PANEL = 3.6
+NOTICES = {"hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, False), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True)}
 TILE = {"red": (0.9, 1.8), "brown": (0.9, 1.8), "grey": (0.9, 1.8), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -215,6 +216,63 @@ def post(foot, wide, high=3.0):
     return hardware.block(foot + UP * high / 2, ([1, 0, 0], UP, [0, 0, 1]), (wide, high + 1, wide))
 
 
+def notice(foot, low, face, style):
+    wide, high, legs = NOTICES[style]
+    right = np.cross(UP, face)
+    centre = foot + UP * (low + high / 2)
+    made = {f"sign_{style}": [picture(centre + face * 0.03, face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, 0.05))]}
+    if legs:
+        made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * 0.05, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * 0.05, 0.04, 8) for k in (-1, 1)]
+    return made
+
+
+def arched(foot, high, face, style, wide=3.0, thick=0.4, rise=0.35):
+    right = np.cross(UP, face)
+    a = np.linspace(-1, 1, 21)
+    top = np.c_[a * wide / 2, high - rise * a**2]
+    ring = np.r_[[[-wide / 2, 0.0]], top, [[wide / 2, 0.0]]]
+    p = foot + UP * 0.25 + ring[:, :1] * right + ring[:, 1:] * UP
+    uv = np.c_[ring[:, 0] / wide + 0.5, 1 - ring[:, 1] / high]
+    k = np.arange(1, len(ring) - 1)
+    fan = np.c_[np.zeros(len(k), int), k, k + 1]
+    front, back = p + face * thick / 2, p - face * thick / 2
+    rim = np.stack([front, back], 1).reshape(-1, 3)
+    out = np.gradient(ring, axis=0)
+    out = hardware.unit(np.c_[-out[:, 1], out[:, 0]])
+    n = np.repeat(out[:, :1] * right + out[:, 1:] * UP, 2, 0)
+    stone = [hardware.wound(back, uv, np.tile(-face, (len(p), 1)), fan.copy()), hardware.wound(rim, rim[:, [0, 1]] * 0.5, n, hardware.lattice(len(ring), 2))]
+    stone.append(hardware.block(foot, (right, UP, face), (wide + 0.8, 0.5, thick + 0.7)))
+    return {f"sign_{style}": [hardware.wound(front, uv, np.tile(face, (len(p), 1)), fan)], "grave": stone}
+
+
+def column(foot, high, face, style, wide=0.8):
+    right = np.cross(UP, face)
+    axes = (right, UP, face)
+    count = max(round(high / 0.45), 1)
+    tall = high / count
+    made = {"grave": [hardware.block(foot + UP * (k + 0.5) * tall, axes, (wide - 0.06 * (k % 2), tall - 0.02, wide - 0.06 * (k % 2))) for k in range(count)]}
+    made["grave"] += [hardware.block(foot - UP * 0.3, axes, (wide, 0.7, wide)), hardware.block(foot + UP * (high + 0.06), axes, (wide + 0.12, 0.12, wide + 0.12))]
+    if style:
+        made["grave"].append(hardware.block(foot + UP * (high + 0.3), axes, (0.95, 0.36, 0.2)))
+        made[f"sign_{style}"] = [picture(foot + UP * (high + 0.3) + face * 0.105, face, 0.93, 0.34)]
+    return made
+
+
+def seen(foot, face, wide, reach=7.0):
+    out, along = np.array([face[0], -face[2]]), np.array([-face[2], -face[0]])
+    return foot + np.array([along * k * wide / 2 + out * d for d, k in ((-0.3, -1), (-0.3, 1), (reach, 1.4), (reach, -1.4))])
+
+
+def views(things, road, rows, origin):
+    wide = {"monument": 3.4, "column": 1.2}
+    signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0]) for t in things if t.kind in ("notice", *wide)]
+    for row in rows:
+        if row.kind == "sign":
+            at = roadside.beside(road, row.side, np.array([row.start]), row.offsets[:1])[0][0]
+            signs.append(seen(at, roadside.oncoming(road, row), 0.8))
+    return signs
+
+
 def graves(path, high, dem, origin):
     foot = grounded(evened(path, 1.3), dem, origin)
     way = hardware.unit((foot[-1] - foot[0]) * [1, 0, 1])
@@ -284,6 +342,14 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "walk":
             got = walk(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.15))
+        elif thing.kind == "notice":
+            got = notice(foot[0], thing.high, face, thing.style)
+        elif thing.kind == "monument":
+            got = arched(foot[0], thing.high, face, thing.style)
+            hits.append(roadside.barrier(foot[0] + np.cross(UP, face) * np.array([[-1.5], [1.5]])))
+        elif thing.kind == "column":
+            got = column(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.8))
         elif thing.kind == "delineator":
             got = delineator(foot, thing.high)
         elif thing.kind == "pole":

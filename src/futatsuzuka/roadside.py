@@ -32,10 +32,11 @@ PLATES = {
     "large": [(0.6, 0.6, 1.4, "large")],
     "curve": [(0.7, 0.34, 1.5, "curve")],
     "slow": [(0.6, 0.6, 1.5, "slow")],
-    "camera": [(0.6, 0.9, 0.9, "camera")],
+    "camera": [(1.05, 0.9, 0.9, "camera")],
     "permit": [(0.7, 0.75, 1.5, "permit")],
     "dumping": [(0.5, 0.6, 1.25, "dumping")],
     "blank": [(0.5, 0.9, 1.2, "blank")],
+    "hall": [(1.35, 0.95, 0.4, "hall_blue"), (0.8, 0.5, 0.5, "hall_arrow")],
     "pillar": [(0.0, 0.3, 1.4, "blank")],
 }
 
