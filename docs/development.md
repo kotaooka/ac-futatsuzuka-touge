@@ -78,6 +78,10 @@ uv run python tools/make.py track --install
 - `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）
 
+### 夜の窓明かり
+
+窓のある壁（`window`・`brown`・`brick`）には、ガラスの所にだけ薄い板（`window_glow`）を重ねる。どの窓に付けるかは建物ごとに決まった乱数で、4 割ほど（`structures.LIT`）。昼はガラスと同じ色で、夜だけ CSP が光らせる。
+
 ### リプレイカメラ
 
 `cameras.py`（和田峠から写した）が、各レイアウトの `data/cameras.ini`（TV 1）と `cameras_1.ini`（TV 2）を書く。道の脇の、舗装の外で物に埋まらず、車の通り道の 9 割以上が見える所を選ぶ。木の葉・低い木・遠景の板・電線・網は見通しの邪魔に数えない。

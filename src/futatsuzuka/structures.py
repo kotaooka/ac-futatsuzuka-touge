@@ -14,6 +14,9 @@ EAVES = 0.7
 FOOTING = 4.0
 NET_POST = 2.5
 BASED = {"window": "tile", "brown": "plank", "brick": "band"}
+GLASS = {"window": (96, 416), "brown": (150, 362), "brick": (120, 392)}
+GLASS_ROWS = (161 / 512, 361 / 512)
+LIT = 0.4
 PANEL = 3.6
 PILLAR = 0.32
 NOTICES = {"keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, False), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True)}
@@ -96,12 +99,38 @@ def walls(ring, base):
     return out
 
 
+def panes(ring, base, wall, out=0.012):
+    a0, b0 = GLASS[wall]
+    half = (b0 - a0) // 2
+    spans = [(a0 + 12) / 512, (a0 + half - 6) / 512], [(a0 + half + 6) / 512, (a0 + 2 * half - 12) / 512]
+    rng = np.random.default_rng(int(abs(ring[0, 0] * 131 + ring[0, 2] * 71) * 10) % 2**32)
+    made = []
+    for a, b in zip(ring, np.roll(ring, -1, 0)):
+        low_a, low_b = a * [1, 0, 1] + UP * base, b * [1, 0, 1] + UP * base
+        bays, top = max(round(np.linalg.norm(low_b - low_a) / BAY), 1), max(a[1], b[1])
+        n = hardware.unit(np.cross(low_b - low_a, UP))
+        rows = int(np.floor((top - base) / STOREY - GLASS_ROWS[1] + 1e-6)) + 1
+        for k in range(max(rows, 0)):
+            high, low = top - (k + GLASS_ROWS[0]) * STOREY, top - (k + GLASS_ROWS[1]) * STOREY
+            for j in range(bays):
+                if rng.random() > LIT:
+                    continue
+                for u0, u1 in spans:
+                    p, q = (low_a + (low_b - low_a) * (j + u) / bays + n * out for u in (u0, u1))
+                    quad = np.array([p * [1, 0, 1] + UP * low, q * [1, 0, 1] + UP * low, q * [1, 0, 1] + UP * high, p * [1, 0, 1] + UP * high])
+                    made.append(hardware.wound(quad, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(n, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    return made
+
+
 def dressed(ring, base, wall):
     if wall not in BASED or ring[:, 1].min() - base < STOREY * 0.95:
-        return {f"wall_{wall}": walls(ring, base)}
+        made = {f"wall_{wall}": walls(ring, base)}
+        if wall in GLASS:
+            made["window_glow"] = panes(ring, base, wall)
+        return made
     line = base + np.floor((ring[:, 1].min() - base) / STOREY + 0.05) * STOREY
     level = ring * [1, 0, 1] + UP * min(line, ring[:, 1].min())
-    return {f"wall_{wall}": walls(level, base), f"wall_{BASED[wall]}": walls(ring, level[0, 1]) + walls(ring * [1, 0, 1] + UP * base, base - FOOTING)}
+    return {f"wall_{wall}": walls(level, base), "window_glow": panes(level, base, wall), f"wall_{BASED[wall]}": walls(ring, level[0, 1]) + walls(ring * [1, 0, 1] + UP * base, base - FOOTING)}
 
 
 def block(thing):
@@ -330,6 +359,11 @@ def retaining(path, high, style, dem, origin):
     return {f"face_{style}": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), hardware.unit(n), hardware.lattice(len(p), 3))]}, foot + back * 0.3
 
 
+def above(quad, dem, origin, clear=0.3):
+    corner = quad[:, [0, 2]] * [1, -1] + origin
+    return quad[:, 1].min() > dem.sample(corner[:, 0], corner[:, 1]).max() + clear
+
+
 def gathered(things, dem, origin, kit=None):
     made, hits = {}, []
     for thing in things:
@@ -337,6 +371,7 @@ def gathered(things, dem, origin, kit=None):
         foot = None if thing.kind in ("block", "hip") else grounded(thing.points, dem, origin)
         if thing.kind in ("block", "hip"):
             got, skin = {"block": block, "hip": hip}[thing.kind](thing)
+            got["window_glow"] = [q for q in got.get("window_glow", []) if above(q[0], dem, origin)]
             hits += skin
         elif thing.kind == "gate":
             got = gate(foot, thing.high)

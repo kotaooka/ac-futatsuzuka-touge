@@ -184,3 +184,23 @@ def test_a_carved_stone_has_its_words_on_the_front():
 def test_the_view_kept_open_lies_in_front_of_a_board():
     ring = structures.seen(np.array([10.0, 20.0]), structures.heading(90), 2.0)
     assert inside_polygon(np.array([[14.0, 20.0], [14.0, 21.0], [9.0, 20.0], [10.5, 23.0]]), ring).tolist() == [True, True, False, False]
+
+
+def test_some_windows_light_up_at_night_exactly_over_the_glass():
+    ring = np.array([[0.0, 6.6, 0.0], [14.4, 6.6, 0.0], [14.4, 6.6, -10.8], [0.0, 6.6, -10.8]])
+    made = structures.dressed(ring, 0.0, "window")
+    glow = made["window_glow"]
+    every = 2 * 2 * (4 + 3) * 2
+    assert 0.15 * every <= len(glow) <= 0.7 * every
+    high = (structures.GLASS_ROWS[1] - structures.GLASS_ROWS[0]) * structures.STOREY
+    for p, _, n, _ in glow:
+        assert np.ptp(p[:, 1]) == pytest.approx(high)
+        assert p[:, 1].min() >= 0.0 and p[:, 1].max() <= 6.6
+        outside = (p[:, [0, 2]] - [7.2, -5.4]) * n[:, [0, 2]]
+        assert outside.sum(1).min() > 0
+
+
+def test_no_window_lights_up_below_the_ground():
+    ring = [[0.0, 0.0, 9.9], [14.4, 0.0, 9.9], [14.4, -10.8, 9.9], [0.0, -10.8, 9.9]]
+    made, _ = one("block", ring, base=-3.3, style="window/flat")
+    assert made["window_glow"] and min(p[0][:, 1].min() for p in made["window_glow"]) > 0.3

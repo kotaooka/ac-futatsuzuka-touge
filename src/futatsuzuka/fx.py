@@ -9,7 +9,7 @@ ROADS = ("road_?", "lane")
 LINES = ("white", "yellow", "road_red", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gutter_?", "face_?", "wall_concrete", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
-SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "wall_metal", "roof_red", "roof_grey", "pole_parts")
+SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "wall_metal", "roof_red", "roof_grey", "pole_parts")
 ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "tuft", "hedge", "bark_?", "net")
 SOAKED = (*ROADS, *STONE)
 COVERED = (*ROADS, *LINES, *STONE, "hedge", "wall_?")
@@ -76,6 +76,15 @@ KEY_0=ksEmissive
 VALUE_0=255,60,20,0.12
 VALUE_0_OFF=0,0,0
 CONDITION=FUTATSUZUKA_CONES
+
+[MATERIAL_ADJUSTMENT_2]
+ACTIVE=1
+DESCRIPTION=lit windows at night
+MATERIALS=window_glow
+KEY_0=ksEmissive
+VALUE_0=255,196,130,0.05
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
 """
 
 WEATHER = """[CONDITION_1]
