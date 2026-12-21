@@ -1,6 +1,9 @@
+import csv
+
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
+from scipy.spatial import cKDTree
 
 from .ailine import draped
 from .grid import ORIGIN
@@ -15,6 +18,8 @@ CHUNK = 120.0
 LINE = 0.15
 LIFT = 0.012
 NO_LINES = 14.0
+MOUTH = {"north": 16.0, "south": 8.0}
+APART = 0.5
 
 
 def speckled(colour, spread, seed, size=512):
@@ -46,23 +51,44 @@ def stripe(name, line, road, material, origin, width=LINE, chunk=200):
     return out
 
 
-def ground(road, paint, dem, shapes, origin=ORIGIN):
+def load_dividers(path):
+    with open(path, encoding="utf-8", newline="") as file:
+        return [(float(r["start"]), float(r["end"]), r["style"], r["colour"]) for r in csv.DictReader(file)]
+
+
+def markings(road, lines, dividers, origin):
+    out = []
+    centre = lines["centre"]
+    s = road.s[cKDTree(road.centre).query(centre)[1]]
+    way = np.gradient(centre, axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None]
+    for k, (start, end, style, colour) in enumerate(dividers):
+        mine = (s >= start) & (s <= end)
+        for j, shift in enumerate((-APART / 2, APART / 2) if style == "double" else (0.0,)):
+            out += stripe(f"LINE_C{k}{j}", (centre + side * shift)[mine][::5], road, colour, origin)
+    for name in ("left", "right"):
+        out += stripe(f"LINE_{name}", lines[name][s > NO_LINES][::5], road, "white", origin)
+    return out
+
+
+def at_mouth(road, spots):
+    s = road.s[cKDTree(road.centre).query(spots)[1]]
+    return (s < MOUTH["north"]) | (s > road.s[-1] - MOUTH["south"])
+
+
+def ground(road, lines, dividers, dem, shapes, origin=ORIGIN):
     points, tris = terrain(dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in shapes])
     points = settled(points, road, dem, shapes)
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0)
+    paved &= at_mouth(road, middle)
     spot = to_track(points, origin)
     meshes = road_meshes(road, origin)
     for name, material, mine in (("1ROAD_J", "asphalt", paved), ("1GROUND", "grass", ~paved)):
         cell = np.floor((middle[mine] - middle.min(0)) / CHUNK).astype(int)
         for k, (_, used, tri) in enumerate(split_by_chunk(points, tris[mine], cell[:, 0] * 1000 + cell[:, 1])):
             meshes.append(Mesh(f"{name}_{k:03d}", spot[used], spot[used][:, [0, 2]] / 4, tri, material))
-    across = (road.left - road.right) / road.width[:, None]
-    shown = road.s > NO_LINES
-    paint = paint[np.hypot(*(paint - road.centre[0]).T) > NO_LINES]
-    lines = {"centre": (paint, "yellow"), "left": ((road.left - across * 0.3)[shown], "white"), "right": ((road.right + across * 0.3)[shown], "white")}
-    for name, (line, material) in lines.items():
-        meshes += stripe(f"LINE_{name}", line, road, material, origin)
+    meshes += markings(road, lines, dividers, origin)
     materials = [Material(n, "ksPerPixel", dict(PLAIN), {"txDiffuse": f"{n}.dds"}) for n in ("asphalt", "grass", "yellow", "white")]
     textures = {
         "asphalt.dds": speckled((92, 92, 94), 7, 1),

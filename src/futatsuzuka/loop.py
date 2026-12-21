@@ -3,7 +3,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import least_squares
 from scipy.spatial import cKDTree
 
-from .ailine import STEP, closed
+from .ailine import STEP, closed, draped
 from .grid import ORIGIN
 from .mesh import to_track
 from .turning import Car
@@ -16,6 +16,7 @@ BACK = {"t": 16.0, "y": 12.0}
 WINDOW = 14.0
 SPARE = 0.12
 EASY = 0.95
+LANE_GRIP = 0.8
 
 
 def paint_on(road, paint):
@@ -102,7 +103,7 @@ def refined(line, room, car, target, pull):
             2.0 * np.diff(k) / gap,
             1.0 * k,
             300.0 * np.maximum(np.abs(k) - most, 0),
-            20.0 * short.ravel(),
+            60.0 * short.ravel(),
             3.0 * (np.hypot(*np.diff(p, axis=0).T) / gap - 1),
             (pull[:, None] * (p - target)).ravel(),
         ])
@@ -168,6 +169,7 @@ def lane_room(road, paint, line, back=None):
 
 def fast_lane(road, paint, turns, begin, height, room, origin=ORIGIN):
     line = circuit(road, paint, turns, begin, room)
-    z = gaussian_filter1d(height(line), 1.0, mode="wrap")
+    made = draped(road, origin, to_track(np.c_[line, np.zeros(len(line))], origin))
+    z = gaussian_filter1d(np.where(np.isfinite(made), made, height(line)), 1.0, mode="wrap")
     sides, _, _ = lane_room(road, paint, line)
-    return closed(to_track(np.c_[line, z], origin), sides, np.tile([0.0, 1.0, 0.0], (len(line), 1)))
+    return closed(to_track(np.c_[line, z], origin), sides, np.tile([0.0, 1.0, 0.0], (len(line), 1)), grip=LANE_GRIP)

@@ -35,7 +35,7 @@ uv run python tools/make.py data
 uv run python tools/make.py road
 ```
 
-路面の端は、標高・航空写真・点群の反射の強さから追う。木の影などで外れる所は `data/edges.csv` に `s` とセンターからの位置（左が正、m）を書いて直す。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m）。
+センターラインと左右の白線は、東京都の航空写真と点群の反射から読み取った値（`data/lanes.csv`。追跡したセンターラインからの位置、左が正、m）をなめらかにつなぐ。舗装はその 0.4 m 外まで。センターラインの種類は `data/centreline.csv`。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m。Y 字路は白線の約 0.35 m 外）。
 
 ```powershell
 uv run python tools/check_turns.py

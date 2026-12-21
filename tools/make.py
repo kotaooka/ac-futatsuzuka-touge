@@ -9,7 +9,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from futatsuzuka import build, fetch, junction, loop, survey, track
+from futatsuzuka import build, distance, fetch, junction, loop, survey, track
 from futatsuzuka.grid import Raster
 from futatsuzuka.turning import clearance
 
@@ -17,9 +17,9 @@ CACHE = ROOT / "cache"
 
 
 def shape_road():
-    road, paint, dem = survey.build(CACHE, ROOT / "data" / "edges.csv")
+    road, lines, dem = survey.build(CACHE, ROOT / "data" / "lanes.csv")
     with open(CACHE / "road.pkl", "wb") as file:
-        pickle.dump({"road": road, "paint": paint}, file)
+        pickle.dump({"road": road, "paint": lines["centre"], "lines": lines}, file)
     np.savez(CACHE / "dem.npz", a=dem.array, west=dem.west, north=dem.north)
     print(f"長さ {road.s[-1]:.0f} m、標高 {road.heights[0].mean():.1f} → {road.heights[-1].mean():.1f} m、幅の中央値 {np.median(road.width):.2f} m")
 
@@ -31,7 +31,7 @@ def make_track(out):
     dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
     road, paint = junction.joined(saved["road"], dem), saved["paint"]
     room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
-    materials, meshes, textures = build.ground(road, paint, dem, shapes)
+    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes)
     best = {name: loop.best_turn(turns, name) for name in "ty"}
     return track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures)
 
@@ -51,6 +51,8 @@ def main():
             folder = make_track(ROOT / "build")
             if args.install:
                 print("導入しました：", track.install(folder, os.environ["AC_GAME"], replace=True).name)
+                road = pickle.loads((CACHE / "road.pkl").read_bytes())["road"]
+                print("距離の表示：", distance.install(ROOT / "tools" / distance.NAME, road, os.environ["AC_GAME"]).name)
         elif fetch.run(CACHE, args.agree):
             fetch.fetch_map(CACHE)
     except (fetch.Incomplete, OSError) as error:

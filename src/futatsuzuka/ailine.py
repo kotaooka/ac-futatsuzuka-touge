@@ -270,9 +270,9 @@ def fast_lane(road, layout, origin=ORIGIN, margin=MARGIN, hard=()):
     return spline(position, sides, up)
 
 
-def closed(position, sides, up, neighbours=40):
+def closed(position, sides, up, grip=GRIP, neighbours=40):
     n = len(position)
-    three = spline(np.tile(position, (3, 1)), np.tile(sides, (3, 1)), np.tile(up, (3, 1)))
+    three = spline(np.tile(position, (3, 1)), np.tile(sides, (3, 1)), np.tile(up, (3, 1)), grip=grip)
     points, extra = three.points[n : 2 * n].copy(), three.extra[n : 2 * n].copy()
     points["length"] -= points["length"][0]
     points["id"] = np.arange(n)

@@ -51,7 +51,7 @@ def ground_points(cache, line):
     return np.concatenate(parts)
 
 
-def build(cache, corrections):
+def build(cache, marks):
     cache = Path(cache)
     fetch.require(cache)
     line = road_line(*load_map(cache / "osm.json"))
@@ -63,10 +63,10 @@ def build(cache, corrections):
     look = Photo(cache / "ortho").sample(east, north)
     height = dem.sample(east.ravel(), north.ravel()).reshape(east.shape)
     bright = edges.shine(ground_points(cache, first), offsets, middle, side)
-    paint, left, right = edges.traced(offsets, look, bright, height)
+    paint, _, _ = edges.traced(offsets, look, bright, height)
     n = len(paint)
     at = s[: n * edges.BLOCK].reshape(n, -1).mean(1)
-    fixed = edges.corrected(at, {"left": left, "right": right}, edges.load_corrections(corrections))
     middle, side = (np.stack([np.interp(at, s, a[:, k]) for k in (0, 1)], 1) for a in (middle, side))
-    road = unfolded(edges.laid(dem, middle + side * fixed["left"][:, None], middle + side * fixed["right"][:, None]))
-    return road, middle + side * paint[:, None], dem
+    lines = edges.drawn(middle + side * paint[:, None], edges.load_marks(marks))
+    left, right = edges.widened(lines)
+    return unfolded(edges.laid(dem, left, right)), lines, dem

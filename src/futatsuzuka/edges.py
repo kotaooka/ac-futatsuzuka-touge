@@ -1,6 +1,7 @@
 import csv
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, median_filter
 from scipy.spatial import cKDTree
 
@@ -17,6 +18,7 @@ from .road import (
 CELL = 0.1
 REACH = 10.0
 BLOCK = 5
+SHOULDER = 0.4
 SEEN = 150.0
 NEAREST, FARTHEST = 2.4, 6.6
 
@@ -110,27 +112,35 @@ def traced(offsets, look, bright, height):
     return middle, *out
 
 
-def load_corrections(path):
+def load_marks(path):
+    out = {}
     with open(path, encoding="utf-8", newline="") as file:
-        return [(row["side"], float(row["s"]), float(row["offset"])) for row in csv.DictReader(file)]
+        for row in csv.DictReader(file):
+            out.setdefault(row["line"], []).append((float(row["s"]), float(row["offset"])))
+    return {name: np.array(sorted(rows)) for name, rows in out.items()}
 
 
-def corrected(s, edges, marks, gap=60.0, ramp=8.0):
-    out = {side: edge.copy() for side, edge in edges.items()}
-    for side, edge in out.items():
-        spots = sorted((at, off) for name, at, off in marks if name == side)
-        runs = []
-        for spot in spots:
-            if runs and spot[0] - runs[-1][-1][0] <= gap:
-                runs[-1].append(spot)
-            else:
-                runs.append([spot])
-        for run in runs:
-            at, off = np.array(run).T
-            weight = np.clip(np.minimum(s - at[0], at[-1] - s) / ramp + 1, 0, 1)
-            weight = weight * weight * (3 - 2 * weight)
-            edge += weight * (np.interp(s, at, off) - edge)
+def straightened(line):
+    middle = gaussian_filter1d(line, 8, axis=0, mode="nearest")
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(middle, axis=0).T))]
+    q = np.arange(0, s[-1], CELL)
+    middle = gaussian_filter1d(np.c_[np.interp(q, s, middle[:, 0]), np.interp(q, s, middle[:, 1])], 10, axis=0, mode="nearest")
+    return q, middle, left_normal(middle)
+
+
+def drawn(line, marks, soft=4.0):
+    q, middle, side = straightened(line)
+    out = {}
+    for name, rows in marks.items():
+        at = np.clip(q, rows[0, 0], rows[-1, 0])
+        out[name] = middle + side * gaussian_filter1d(PchipInterpolator(*rows.T)(at), soft / CELL, mode="nearest")[:, None]
     return out
+
+
+def widened(lines, shoulder=SHOULDER):
+    across = lines["left"] - lines["right"]
+    across /= np.hypot(*across.T)[:, None]
+    return lines["left"] + across * shoulder, lines["right"] - across * shoulder
 
 
 def laid(dem, left, right, across=17):

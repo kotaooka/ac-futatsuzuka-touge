@@ -1,7 +1,11 @@
+from pathlib import Path
+
 import numpy as np
 
-from futatsuzuka.edges import corrected, laid, trace, traced
+from futatsuzuka.edges import drawn, laid, load_marks, trace, traced, widened
 from futatsuzuka.grid import Raster
+
+DATA = Path(__file__).resolve().parents[1] / "data"
 
 
 def test_trace_follows_the_cheapest_line_across_a_gap():
@@ -34,12 +38,23 @@ def test_pavement_edges_and_centre_line_are_found_under_a_tree():
     assert np.abs(right[inner] + 3.9).max() < 0.35
 
 
-def test_corrections_replace_the_edge_only_inside_their_span():
-    s = np.arange(0, 100, 0.5)
-    out = corrected(s, {"left": np.full(200, 3.0), "right": np.full(200, -3.0)}, [("left", 40.0, 5.0), ("left", 60.0, 6.0)])
-    assert abs(out["left"][100] - 5.5) < 0.05
-    assert abs(out["left"][20] - 3.0) < 1e-6 and abs(out["left"][-1] - 3.0) < 1e-6
-    assert (out["right"] == -3.0).all()
+def test_marks_make_smooth_lines_at_the_measured_offsets():
+    x = np.arange(0, 200, 0.5)
+    marks = {"left": np.array([[0, 3.0], [100, 3.4], [200, 3.4]]), "right": np.array([[0, -3.2], [200, -3.2]])}
+    lines = drawn(np.c_[x, np.zeros(len(x))], marks)
+    at = np.searchsorted(lines["left"][:, 0], [10, 150])
+    assert np.abs(lines["left"][at, 1] - [3.0, 3.4]).max() < 0.06
+    assert np.abs(lines["right"][:, 1] + 3.2).max() < 0.01
+    assert np.abs(np.diff(lines["left"][:, 1]) / 0.1).max() < 0.02
+    left, right = widened(lines)
+    assert np.abs(left[:, 1] - lines["left"][:, 1] - 0.4).max() < 0.01 and np.abs(right[:, 1] + 3.6).max() < 0.01
+
+
+def test_the_real_marks_never_change_the_width_abruptly():
+    marks = load_marks(DATA / "lanes.csv")
+    for rows in marks.values():
+        assert (np.diff(rows[:, 0]) > 0).all()
+        assert np.abs(np.diff(rows[:, 1]) / np.diff(rows[:, 0])).max() < 0.075
 
 
 def test_the_surface_is_laid_between_the_edges_at_the_measured_height():

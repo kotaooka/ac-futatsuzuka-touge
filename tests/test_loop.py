@@ -109,3 +109,9 @@ def test_a_car_on_a_circle_points_inside_its_path():
     ring = loop.spaced(5 * np.c_[np.cos(t), np.sin(t)], 0.1)
     rear = ring - loop.HALF_BASE * np.c_[np.cos(heading), np.sin(heading)]
     assert np.abs(np.hypot(*rear.T) - np.sqrt(25 - loop.HALF_BASE**2)).max() < 0.05
+
+
+def test_the_lap_is_planned_within_the_grip_kept_for_one_lane(course):
+    _, _, lane, _ = course
+    pull = lane.extra["speed"].astype(float) ** 2 / np.minimum(lane.extra["radius"].astype(float), 1e6) / 9.81
+    assert pull.max() <= loop.LANE_GRIP + 0.01
