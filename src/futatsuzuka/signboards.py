@@ -123,8 +123,24 @@ def facilities(font):
     return out
 
 
+def closed(font):
+    flat = {"upright": False}
+    stop = plate(font, (512, 1303), WHITE, [("車両", 256, 610, 190, RED, flat), ("通行止め", 256, 830, 190, RED, {**flat, "width": 460}), ("CLOSED", 256, 1010, 90, INK, flat)], RED)
+    draw = ImageDraw.Draw(stop)
+    draw.ellipse([106, 90, 406, 390], fill=RED)
+    draw.ellipse([146, 130, 366, 350], fill=WHITE)
+    draw.line([(170, 154), (342, 326)], fill=RED, width=40)
+    works = plate(font, (512, 1303), YELLOW, [("工事中", 256, 330, 160, INK, flat), ("この先", 256, 560, 120, INK, flat), ("通り抜け", 256, 730, 110, INK, {**flat, "width": 450}), ("できません", 256, 880, 110, INK, {**flat, "width": 450})])
+    draw = ImageDraw.Draw(works)
+    for top in (0, 1123):
+        draw.rectangle([0, top, 511, top + 180], fill=YELLOW)
+        for x in range(-180, 512, 128):
+            draw.polygon([(x, top + 180), (x + 180, top), (x + 244, top), (x + 64, top + 180)], fill=INK)
+    return {name: image.resize((512, 1024), Image.LANCZOS) for name, image in (("closed", stop), ("works", works))}
+
+
 def boards(font):
-    out = {**discs(font), **facilities(font)}
+    out = {**discs(font), **facilities(font), **closed(font)}
     flat = {"upright": False}
     out["zando"] = plate(font, (256, 1024), YELLOW, [("残土埋立反対！", 128, 60, 124, INK)])
     out["large"] = plate(font, (512, 1024), YELLOW, [

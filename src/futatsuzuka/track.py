@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from . import loop
 from .ailine import beyond, fast_lane, hints, ideal_line, lifted
 from .aispline import write_ai
+from .cameras import scene_of, sights, write_cameras
 from .grid import ORIGIN, ORIGIN_LATLON
 from .kn5 import Kn5, Node, write_kn5
 from .mesh import to_track
@@ -51,7 +52,10 @@ CREDITS = (
 )
 SURFACES = (
     ("ROAD", 0.96, "", 0, 1, 0, 0),
+    ("GUTTER", 0.92, "", 0, 1, 0, 0),
+    ("KERB", 0.90, "kerb.wav", 0, 1, 0.1, 0.15),
     ("GROUND", 0.60, "grass.wav", 1, 0, 0.4, 0.8),
+    ("WALL", 0.40, "", 0, 0, 0, 0),
 )
 
 
@@ -148,12 +152,13 @@ def draw_map(road, folder, origin, margin=20, size=1600):
     return image
 
 
-def write_track(folder, road, paint, turns, height, room, materials, meshes, textures, origin=ORIGIN):
+def write_track(folder, road, paint, turns, height, room, materials, meshes, textures, extension="", origin=ORIGIN):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     write_kn5(out / f"{TRACK_ID}_ground.kn5", Kn5(textures, materials, meshes, []))
+    scene, marks = scene_of(road, meshes, origin), sights(road, origin)
     for name, layout in LAYOUTS.items():
         data = out / name / "data"
         data.mkdir(parents=True)
@@ -176,6 +181,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
         write_ai(data / "ideal_line.ai", shown)
         (data / "ai_hints.ini").write_text(hints(lane, approach=APPROACH if name == "loop" else 0.0), encoding="ascii")
+        write_cameras(data, lane, scene, marks)
         outline = draw_map(road, out / name, origin)
         ui = out / "ui" / name
         ui.mkdir(parents=True)
@@ -204,6 +210,9 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",
         }
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+    if extension:
+        (out / "extension").mkdir()
+        (out / "extension" / "ext_config.ini").write_text(extension, encoding="utf-8")
     return out
 
 

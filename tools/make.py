@@ -1,6 +1,7 @@
 import argparse
 import os
 import pickle
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,7 +14,9 @@ from futatsuzuka import (
     assets,
     build,
     distance,
+    drawn,
     fetch,
+    fx,
     junction,
     kit,
     land,
@@ -47,18 +50,21 @@ def make_track(out):
     room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
     surface, rows = (load(ROOT / "data" / f"{name}.csv") for load, name in ((roadside.load_surface, "surface"), (roadside.load, "roadside")))
     side_roads, things = land.load(ROOT / "data" / "paved.csv"), structures.load(ROOT / "data" / "structures.csv")
-    others = [land.outline(kind, knots) for _, kind, knots in side_roads]
     everywhere = land.Layered(dem, land.wide(CACHE))
-    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=others)
-    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), everywhere, shapes, kit=kit.load(CACHE))
-    rings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")] + structures.views(things, road, rows, ORIGIN)
-    around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows)
+    buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
+    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings)
+    floor = drawn.Floor([m for m in meshes if m.name.startswith("1")] + land.lanes(side_roads, everywhere, shapes=shapes), everywhere)
+    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE))
+    rings = buildings + structures.views(things, road, rows, ORIGIN)
+    around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor))
     for extra in (furniture, around):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
         meshes += extra[1]
     textures |= build.textures(CACHE) | build.aerial(CACHE)
     best = {name: loop.best_turn(turns, name) for name in "ty"}
-    return track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures)
+    folder = track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures, fx.config(fx.mists(road, floor)))
+    subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
+    return folder
 
 
 def main():

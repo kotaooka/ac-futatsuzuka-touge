@@ -2,6 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from test_roadside import Flat
 
 from futatsuzuka import roadside, signboards, structures, verge
 from futatsuzuka.road import Road
@@ -113,3 +114,13 @@ def test_every_board_named_has_a_picture_and_no_real_facility_is_named():
 def test_flexible_posts_stand_upright():
     made = structures.delineator(np.array([[0.0, 0.0, 0.0]]), 0.8)
     assert made["flag"][0][0][:, 1].max() == pytest.approx(0.81)
+
+
+def test_a_wide_chevron_spans_the_lane_and_points_down_the_road():
+    road = straight()
+    made = verge.painted(road, [("chevron", np.array([[80.0, 2.05, 1.78, 1.0]]), 0.35, "white")], Flat(), (0, 0))
+    p = made["white"][0][0]
+    across = p[:, 0]
+    assert across.min() < 0.4 and across.max() > 3.7
+    middle, edge = np.abs(across - 2.05) < 0.3, np.abs(across - 2.05) > 1.5
+    assert p[middle, 2].mean() > p[edge, 2].mean() + 0.7

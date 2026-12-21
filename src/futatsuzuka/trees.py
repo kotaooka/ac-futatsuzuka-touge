@@ -81,7 +81,8 @@ def leafy(height, rng, count=80, low=0.34):
     stem = np.c_[np.interp(y, path[:, 1], path[:, 0]), y, np.interp(y, path[:, 1], path[:, 2])]
     base = stem + out * (wide * round_ * deep)[:, None]
     for k in range(0, count, max(count // 24, 1)):
-        root = stem[k] - [0, wide * 0.5 * round_[k], 0]
+        down = max(y[k] - wide * 0.5 * round_[k], 0.05 * height)
+        root = np.array([np.interp(down, path[:, 1], path[:, 0]), down, np.interp(down, path[:, 1], path[:, 2])])
         trunk.append(tube([root, (root + base[k]) / 2 + [0, 0.05 * wide, 0], base[k]], 0.0028 * height * np.array([1, 0.7, 0.3]), 4))
     centre = np.c_[np.interp(middle, path[:, 1], path[:, 0]) * np.ones(count), np.full(count, middle - half * 0.35), np.interp(middle, path[:, 1], path[:, 2]) * np.ones(count)]
     leaf = cards(base, heading, 0.15 + 1.1 * lift + rng.normal(0, 0.3, count), np.full(count, 0.6), size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre, rng.uniform(-1.0, 1.0, count))

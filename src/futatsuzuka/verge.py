@@ -6,6 +6,7 @@ from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
 
 from . import hardware, roadside
 from .ailine import draped
+from .drawn import Floor
 from .hardware import UP
 from .mesh import to_track
 from .parts import join
@@ -111,7 +112,8 @@ def flags(road, row, dem, origin):
         tri = np.array([c - way * 0.17, c + way * 0.17, c - UP * 0.42])
         uv = np.array([[0, 0], [1, 0], [0.5, 1]], float)
         cloth += [hardware.wound(tri, uv, np.tile(face * side, (3, 1)), np.array([[0, 1, 2]])) for side in (1, -1)]
-    return {"wire": [hardware.rod(i, j, 0.008, 4) for i, j in pairwise(line)], "flag": cloth}
+    posts = [hardware.rod(end - UP * (FLAG_HIGH + 1.5), end + UP * 0.12, 0.034, 10) for end in (p, q)]
+    return {"wire": [hardware.rod(i, j, 0.008, 4) for i, j in pairwise(line)], "flag": cloth, "steel": posts}
 
 
 def line_of(road, row, dem, origin, step):
@@ -122,6 +124,7 @@ def line_of(road, row, dem, origin, step):
 
 def tallnet(road, row, dem, origin):
     foot, level, out = line_of(road, row, dem, origin, 2.0)
+    level = level * [1, 0, 1] + UP * np.maximum(level[:, 1], foot[:, 1])[:, None]
     top = level + UP * TALL
     tip = top - out * BEND * 0.8 + UP * BEND
     steel = [hardware.rod(a - UP * 0.4, b, 0.032, 8) for a, b in zip(foot, top)] + [hardware.rod(a, b, 0.028, 8) for a, b in zip(top, tip)]
@@ -153,6 +156,7 @@ def banner(road, row, dem, origin):
 
 MAKERS = {"gutter": gutter, "kerb": kerb, "wall": wall, "frame": frame, "flags": flags, "tallnet": tallnet, "sheet": sheet, "banner": banner}
 SOLID = ("tallnet", "sheet")
+FLAT = {"gutter": "GUTTER", "kerb": "KERB"}
 
 
 def gathered(road, rows, dem, origin):
@@ -161,8 +165,32 @@ def gathered(road, rows, dem, origin):
         for name, group in MAKERS[row.kind](road, row, dem, origin).items():
             made.setdefault(name, []).extend(group)
         if row.kind in SOLID:
-            hits.append(roadside.barrier(line_of(road, row, dem, origin, 1.0)[1]))
+            foot, level, _ = line_of(road, row, dem, origin, 1.0)
+            hits.append(roadside.curtain(np.minimum(foot, level) - UP * 0.5, np.maximum(foot, level) + UP * 1.5, 1.0))
+        elif row.kind == "flags":
+            hits += [hardware.block(np.r_[at[0, 0] - origin[0], z[0] + 1, origin[1] - at[0, 1]], ([1, 0, 0], UP, [0, 0, 1]), (0.12, 4.0, 0.12)) for at, _, z in (roadside.beside(road, side, np.array([row.start]), np.array([2.0])) for side in ("left", "right"))]
+        elif row.kind in ("wall", "frame"):
+            hits.append(faced(road, row, dem, origin))
     return made, hits
+
+
+def faced(road, row, dem, origin):
+    p, n = slope(road, row, dem, origin)
+    p = p + n * (FACED if row.kind == "wall" else FACED + 0.03)
+    p = np.concatenate([p[:, :1] - UP * 0.5, p], 1)
+    n = np.concatenate([n[:, :1], n], 1)
+    return hardware.wound(p.reshape(-1, 3), np.zeros((p.shape[0] * p.shape[1], 2)), n.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
+
+
+def lying(road, rows, dem, origin):
+    out = {}
+    for row in rows:
+        if row.kind in FLAT:
+            for p, uv, n, t in next(iter(MAKERS[row.kind](road, row, dem, origin).values())):
+                up = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+                up = up[:, 1] / np.maximum(np.linalg.norm(up, axis=1), 1e-12)
+                out.setdefault(FLAT[row.kind], []).append((p, uv, n, t[up > 0.5]))
+    return out
 
 
 def load_marks(path):
@@ -178,6 +206,9 @@ def on_line(road, points):
 
 
 def ground_height(road, dem, origin):
+    if isinstance(dem, Floor):
+        return lambda plan: dem.sample(plan[:, 0], plan[:, 1])
+
     def height(plan):
         spots = to_track(np.c_[plan, np.zeros(len(plan))], origin)
         made = draped(road, origin, spots)
@@ -237,8 +268,9 @@ def painted(road, marks, dem, origin):
         if kind == "manhole":
             made.setdefault("manhole", []).append(lid(on_line(road, points)[0], height, origin))
         elif kind == "chevron":
-            for s, middle in points:
-                shape = on_line(road, np.array([[s - 1.0, middle + 0.75], [s, middle], [s - 1.0, middle - 0.75]]))
+            for s, middle, *rest in points:
+                half, deep = rest if rest else (0.75, 1.0)
+                shape = on_line(road, np.array([[s - deep, middle + half], [s, middle], [s - deep, middle - half]]))
                 made.setdefault(colour, []).append(ribbon(shape, width, height, origin))
         else:
             plan = points + origin

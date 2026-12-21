@@ -10,6 +10,7 @@ from pyproj import Transformer
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 from scipy.spatial import Delaunay, cKDTree
 
+from .drawn import Floor
 from .grid import ORIGIN, mosaic
 from .hardware import wound
 from .kn5 import Mesh
@@ -24,7 +25,7 @@ CANOPY = 17.0
 SHEET = 400
 PIXELS = 2048
 LIFT = 0.035
-SUNK = 0.3
+SUNK = 0.45
 SIDE_LINE = 0.4
 _LONLAT = Transformer.from_crs(6677, 4326, always_xy=True)
 
@@ -197,33 +198,61 @@ def woven(p, uv):
     return wound(flat, uv.reshape(-1, 2), normal, t)
 
 
+STEEPEST = 0.08
+
+
 def road_parts(knots, dem, origin=ORIGIN, count=9, red=None):
     line, t = lined(knots)
     side, half = sideways(line), line[:, 2] / 2
     f = np.linspace(-1, 1, count)
     at = line[:, None, :2] + side[:, None] * (f[None] * half[:, None])[..., None] + origin
     level = dem.sample(at[..., 0].ravel(), at[..., 1].ravel()).reshape(at.shape[:2])
+    rough = level
     level = gaussian_filter1d(level, 4.0, axis=0, mode="nearest")
     level = level * 0.4 + np.polynomial.polynomial.polyval(f, np.polynomial.polynomial.polyfit(f, level.T, 2)) * 0.6
-    level = level + LIFT * np.clip(t / 4.0, 0, 1)[:, None]
+    middle, most = level[:, count // 2, None], STEEPEST * np.abs(f[None] * half[:, None])
+    level = middle + np.clip(level - middle, -most, most)
+    rough = rough[:, count // 2, None] + np.clip(rough - rough[:, count // 2, None], -2 * most, 2 * most)
+    share = np.clip(t / 5.0, 0, 1)[:, None]
+    level = rough * (1 - share) + (level + LIFT) * share
 
-    def strip(low, high, name, lift=0.012, keep=slice(None)):
-        g = np.stack([low, (low + high) / 2, high], 1)[keep]
+    def strip(low, high, name, lift=0.015, keep=slice(None), across=3):
+        g = np.stack([low + (high - low) * k for k in np.linspace(0, 1, across)], 1)[keep]
         z = np.stack([[np.interp(v, f * h, row) for v in vs] for vs, h, row in zip(g, half[keep], level[keep])]) + lift
         spot = line[keep][:, None, :2] + side[keep][:, None] * g[..., None] + origin
-        uv = np.stack([np.tile([0, 0.5, 1.0], (len(g), 1)), np.repeat(t[keep][:, None] / 1.6, 3, 1)], -1) if name != "road_red" else np.stack([g / 4, np.repeat(t[keep][:, None] / 4, 3, 1)], -1)
+        uv = np.stack([np.tile(np.linspace(0, 1, across), (len(g), 1)), np.repeat(t[keep][:, None] / 1.6, across, 1)], -1) if name != "road_red" else np.stack([g / 4, np.repeat(t[keep][:, None] / 4, across, 1)], -1)
         out.setdefault(name, []).append(woven(to_track(np.concatenate([spot, z[..., None]], -1), origin), uv))
 
     out = {"lane": [woven(to_track(np.concatenate([at, level[..., None]], -1), origin), np.stack([f[None] * half[:, None] / 4, np.repeat(t[:, None] / 4, count, 1)], -1))]}
     edge = np.maximum(half - SIDE_LINE, 0.5)
     if red is not None:
-        strip(np.full(len(t), red[2]), np.full(len(t), red[3]), "road_red", 0.006, (t > red[0]) & (t < red[1]))
+        strip(np.full(len(t), red[2]), np.full(len(t), red[3]), "road_red", 0.009, (t > red[0]) & (t < red[1]), 13)
     for sign in (-1, 1):
         strip(sign * edge - 0.075, sign * edge + 0.075, "white", keep=t > 1.0)
     return out, strip, t
 
 
-def lot_parts(shape, dem, origin=ORIGIN, step=3.0):
+def lanes(rows, dem, origin=ORIGIN, shapes=()):
+    roads = [road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"]
+    under = Below(roads, dem, origin)
+    lots = [lot_parts(k[:, :2] + origin, under, origin) for _, kind, k in rows if kind == "lot"]
+    return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
+
+
+class Below:
+    def __init__(self, roads, dem, origin):
+        self.floor = Floor([Mesh("lane", p, uv, t, "lane") for p, uv, _, t in roads], None, origin) if roads else None
+        self.dem = dem
+
+    def sample(self, east, north, order=1):
+        level = self.dem.sample(east, north, order)
+        if self.floor is None:
+            return level
+        top = self.floor.sample(east, north)
+        return np.where(np.isfinite(top), top - LIFT - 0.03, level)
+
+
+def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
     rim = dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], 1.5)[:-1, :2]
     lo, hi = shape.min(0), shape.max(0)
     g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step)), -1).reshape(-1, 2)
@@ -242,27 +271,70 @@ REDS = {"west": (6.0, 46.0, 0.35, 4.1), "east": (0.5, 32.0, -4.3, -0.4)}
 CENTRED = {"west": "yellow", "east": "yellow", "south": "yellow", "hall": "white", "north": "white"}
 
 
-def paved(rows, dem, origin=ORIGIN):
+def paved(rows, dem, origin=ORIGIN, floor=None, shapes=()):
     made = {}
+    under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     for name, kind, knots in rows:
         if kind == "lot":
-            made.setdefault("lane", []).append(lot_parts(knots[:, :2] + origin, dem, origin))
+            made.setdefault("lane", []).append(lot_parts(knots[:, :2] + origin, under, origin))
             continue
         out, strip, t = road_parts(knots, dem, origin, red=REDS.get(name))
         strip(np.full(len(t), -0.075), np.full(len(t), 0.075), CENTRED[name], keep=t > 3.0)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
+    made["lane"] = tucked(made["lane"], shapes, origin)
+    if floor:
+        for key, parts in made.items():
+            if key != "lane":
+                made[key] = [(np.c_[p[:, 0], floor.sample(p[:, 0] + origin[0], origin[1] - p[:, 2]) + (0.014 if key == "road_red" else 0.022), p[:, 2]], uv, n, t) for p, uv, n, t in parts]
     return made
 
 
-def sunk(points, shapes, inset=0.25, deep=SUNK):
-    out = points.copy()
-    for shape in shapes:
-        lo, hi = shape.min(0) - 1, shape.max(0) + 1
-        near = np.flatnonzero(((out[:, :2] > lo) & (out[:, :2] < hi)).all(1))
-        rim = dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], 0.2)[:, :2]
-        near = near[inside_polygon(out[near, :2], shape)]
-        if len(near):
-            near = near[cKDTree(rim).query(out[near, :2])[0] > inset]
-            out[near, 2] -= deep
+def tucked(parts, shapes, origin, deep=0.06):
+    out = []
+    for p, uv, n, t in parts:
+        plan = np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]]
+        inside = np.any([inside_polygon(plan, s) for s in shapes], axis=0) if len(shapes) else np.zeros(len(p), bool)
+        out.append((p - inside[:, None] * [0.0, deep, 0.0], uv, n, t))
     return out
+
+
+def ringed(shape, step=0.45):
+    return dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], step)[:-1, :2]
+
+
+def sunk(points, shapes, surface, spare=(), inset=0.25, deep=SUNK, under=0.012, reach=6.0):
+    out = points.copy()
+    free = ~np.any([inside_polygon(out[:, :2], s) for s in spare], axis=0) if len(spare) else np.ones(len(out), bool)
+    covered = np.any([inside_polygon(out[:, :2], s) for s in shapes], axis=0) if len(shapes) else np.zeros(len(out), bool)
+    fill, cut = np.full(len(out), -np.inf), np.full(len(out), np.inf)
+    for shape in shapes:
+        lo, hi = shape.min(0) - reach, shape.max(0) + reach
+        near = np.flatnonzero(((out[:, :2] > lo) & (out[:, :2] < hi)).all(1) & free)
+        if not len(near):
+            continue
+        rim = ringed(shape, 0.2)
+        gap, i = cKDTree(rim).query(out[near, :2])
+        inside = inside_polygon(out[near, :2], shape)
+        middle = shape_middle(rim, shape)
+        level = surface.sample(middle[:, 0], middle[:, 1])[i] - under
+        level = np.where(np.isfinite(level), level, out[near, 2])
+        at = near[~covered[near]]
+        side = ~covered[near]
+        beyond = np.maximum(gap[side] - 0.3, 0)
+        fill[at] = np.maximum(fill[at], np.where(gap[side] < reach, level[side] - beyond * 1.2, -np.inf))
+        cut[at] = np.minimum(cut[at], np.where(gap[side] < reach, level[side] + beyond * 1.6, np.inf))
+        deepest = inside & (gap > inset)
+        top = surface.sample(out[near, 0], out[near, 1])
+        out[near[deepest], 2] = np.where(np.isfinite(top[deepest]), top[deepest], out[near[deepest], 2]) - deep
+        edge = (inside & ~deepest) | (gap < 0.05)
+        out[near[edge], 2] = level[edge]
+    loose = free & ~covered
+    out[loose, 2] = np.maximum(np.minimum(out[loose, 2], cut[loose]), fill[loose])
+    return out
+
+
+def shape_middle(rim, shape, inward=0.02):
+    way = np.roll(rim, -1, 0) - np.roll(rim, 1, 0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.maximum(np.hypot(*way.T), 1e-9)[:, None] * inward
+    return np.where(inside_polygon(rim + side, shape)[:, None], rim + side, rim - side)

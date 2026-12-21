@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import metalpaint, signboards
+from . import fx, metalpaint, signboards
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
 
 DETAILS = {
@@ -279,6 +279,7 @@ def pictures(cache):
     out["steel"] = picture(blend(zinc, ALGAE, 0.15 * ramp(cloud(rng, shape, 30), 1.0, 2.2)))
     out["wire"] = Image.new("RGB", (16, 16), (22, 22, 24))
     out["lamp_glow"] = Image.new("RGB", (16, 16), (236, 240, 246))
+    out |= fx.pictures()
     out["hedge"], out["spray"] = foliage(branches), sprays(branches)
     out |= foliage_sheets(cache)
     for name in ("far_conifer", "far_leafy"):

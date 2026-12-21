@@ -109,16 +109,20 @@ def pinned(road, points, free=None, reach=0.004):
     return out
 
 
-def terrain(dem, road, rings=RINGS, pads=(), shelves=()):
+def apart(road, fine, spots, reach=np.inf, close=14.0):
+    gap = cKDTree(road.centre).query(spots, distance_upper_bound=reach)[0]
+    return gap if fine is None else np.minimum(gap, cKDTree(fine).query(spots, distance_upper_bound=reach)[0] + close)
+
+
+def terrain(dem, road, rings=RINGS, pads=(), shelves=(), fine=None):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
-    tree = cKDTree(road.centre)
     clouds = []
     inner = 0.0
     for reach, cell in rings:
         e, n = np.arange(lo[0], hi[0], cell), np.arange(lo[1], hi[1], cell)
         g = np.stack(np.meshgrid(e, n), -1).reshape(-1, 2)
-        d, _ = tree.query(g, distance_upper_bound=reach)
-        g = g[np.isfinite(d) & (d >= inner)]
+        d = apart(road, fine, g, reach)
+        g = g[(d < reach) & (d >= inner)]
         clouds.append(g)
         inner = reach
     g = np.concatenate(clouds)
@@ -167,16 +171,16 @@ def terrain(dem, road, rings=RINGS, pads=(), shelves=()):
     g, z = g[keep], z[keep]
     xy = np.concatenate([edges, g])
     pts = np.c_[xy, np.r_[edges3[:, 2], z]]
-    return pts, knitted(road, pts, rings)
+    return pts, knitted(road, pts, rings, fine)
 
 
-def knitted(road, points, rings=RINGS):
+def knitted(road, points, rings=RINGS, fine=None):
     xy = points[:, :2]
     tri = Delaunay(xy - xy.mean(0)).simplices
     cen = xy[tri].mean(1)
     on_road = inside_road(road, cen)
     size = np.max([np.hypot(*(xy[tri[:, i]] - xy[tri[:, i - 1]]).T) for i in range(3)], axis=0)
-    dist, _ = cKDTree(road.centre).query(cen)
+    dist = apart(road, fine, cen)
     cells = np.array([c for _, c in rings])
     allowed = cells[np.minimum(np.searchsorted([r for r, _ in rings], dist), len(rings) - 1)]
     tri = mended(road, points, tri, ~on_road & (size < np.maximum(allowed * 4, 3.0)))

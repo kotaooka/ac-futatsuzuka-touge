@@ -1,0 +1,153 @@
+import numpy as np
+from PIL import Image
+
+from . import roadside
+from .grid import ORIGIN
+from .mesh import to_track
+
+ROADS = ("road_?", "lane")
+LINES = ("white", "yellow", "road_red", "manhole")
+GRASS = ("ground_?", "land_?")
+STONE = ("gutter_?", "face_?", "wall_concrete", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
+SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "lamp_glow", "lamp_cone", "wall_metal", "roof_red", "roof_grey", "pole_parts")
+ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "tuft", "hedge", "bark_?", "net")
+SOAKED = (*ROADS, *STONE)
+COVERED = (*ROADS, *LINES, *STONE, "hedge", "wall_?")
+MIST = 8
+
+LIGHTS = """[INCLUDE]
+INCLUDE=common/conditions.ini
+
+[LIGHT_SERIES_0]
+ACTIVE=1
+DESCRIPTION=street lamps
+MATERIALS=lamp_glow
+DIRECTION=0,-1,0
+SPOT=150
+SPOT_SHARPNESS=0.4
+RANGE=30
+RANGE_GRADIENT_OFFSET=0.7
+FADE_AT=850
+FADE_SMOOTH=30
+CLUSTER_THRESHOLD=5
+COLOR=225,235,255,0.03
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_0]
+ACTIVE=1
+DESCRIPTION=street lamp lenses
+MATERIALS=lamp_glow
+KEY_0=ksEmissive
+VALUE_0=225,235,255,0.3
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[CONDITION_0]
+NAME=FUTATSUZUKA_CONES
+INPUT=SUN
+LUT=(|0=0|86=0|88=1|180=1|)
+FLASHING_FREQUENCY=1
+FLASHING_SMOOTHNESS=0.3
+FLASHING_SKIP_OFF_STATE=0
+FLASHING_NOISE_AMPLITUDE=0
+FLASHING_MIN_VALUE=0.0
+FLASHING_SYNCED=1
+
+[LIGHT_SERIES_1]
+ACTIVE=1
+DESCRIPTION=warning lamps on the cones
+MATERIALS=lamp_cone
+DIRECTION=0,1,0
+SPOT=360
+RANGE=4
+RANGE_GRADIENT_OFFSET=0.2
+FADE_AT=250
+FADE_SMOOTH=30
+CLUSTER_THRESHOLD=0.5
+COLOR=255,60,20,0.004
+CONDITION=FUTATSUZUKA_CONES
+
+[MATERIAL_ADJUSTMENT_1]
+ACTIVE=1
+DESCRIPTION=warning lamp lenses
+MATERIALS=lamp_cone
+KEY_0=ksEmissive
+VALUE_0=255,60,20,0.12
+VALUE_0_OFF=0,0,0
+CONDITION=FUTATSUZUKA_CONES
+"""
+
+WEATHER = """[CONDITION_1]
+NAME=FUTATSUZUKA_MIST_TIME
+INPUT=SUN
+LUT=(|0=0.2|70=0.3|84=1|96=1|110=0.6|180=0.6|)
+LAG=0.97
+
+[CONDITION_2]
+NAME=FUTATSUZUKA_MIST_WET
+INPUT=RAIN_WETNESS
+LUT=(|0=0|1=1|)
+LAG=0.97
+"""
+
+
+def names(group):
+    return ", ".join(group)
+
+
+def numbers(values):
+    return ", ".join(f"{v:.2f}" for v in np.ravel(values))
+
+
+def rain():
+    return "\n".join(("[RAIN_FX]", f"PUDDLES_MATERIALS = {names(ROADS)}", f"SOAKING_MATERIALS = {names(SOAKED)}", f"SMOOTH_MATERIALS = {names(SMOOTH)}", f"ROUGH_MATERIALS = {names(ROUGH)}", f"LINES_MATERIALS = {names(LINES)}")) + "\n"
+
+
+def grass():
+    return "\n".join((
+        "[GRASS_FX]", f"GRASS_MATERIALS = {names(GRASS)}", f"OCCLUDING_MATERIALS = {names(COVERED)}", "ORIGINAL_GRASS_MATERIALS =", "MASK_BLUR = 1",
+        "SHAPE_SIZE = 1.8", "SHAPE_TIDY = 0", "SHAPE_CUT = 0", "SHAPE_WIDTH = 1")) + "\n"
+
+
+def mists(road, floor, origin=ORIGIN, count=MIST, reach=12.0, lift=1.2):
+    s = np.linspace(road.s[-1] * 0.08, road.s[-1] * 0.95, count)
+    sides = []
+    for side in ("left", "right"):
+        at, _, z = roadside.beside(road, side, s, np.full(count, reach))
+        sides.append(to_track(np.c_[at, roadside.level(floor, at, z)], origin))
+    sides = np.stack(sides)
+    low = sides[np.argmin(sides[..., 1], axis=0), np.arange(count)]
+    return low + [0.0, lift, 0.0]
+
+
+def smoke(spots):
+    return "\n".join(f"""[SMOKE_{i}]
+POSITION = {numbers(p)}
+DIRECTION = 0, 1, 0
+SPEED = 0.05
+SIZE = 7
+COLOR = 0.78, 0.82, 0.86, 0.22
+COLOR_CONSISTENCY = 0.9
+SPREAD = 1
+GROW = 0.4
+INTENSITY = 0.12 * FUTATSUZUKA_MIST_TIME + 0.25 * FUTATSUZUKA_MIST_WET
+THICKNESS = 0.3
+LIFE = 30
+TARGET_Y_VELOCITY = 0.02
+""" for i, p in enumerate(spots))
+
+
+def config(spots=()):
+    return "\n".join(("[ABOUT]\nAUTHOR=kotaooka\n", LIGHTS, rain(), grass(), WEATHER, smoke(spots)))
+
+
+def pictures():
+    cone = np.empty((256, 16, 3), np.uint8)
+    cone[:] = (206, 44, 24)
+    for low, high in ((60, 100), (130, 175)):
+        cone[low:high] = (226, 226, 220)
+    cone[240:] = (34, 34, 34)
+    bar = np.empty((64, 16, 3), np.uint8)
+    bar[:32], bar[32:] = (222, 178, 24), (28, 28, 28)
+    return {"cone": Image.fromarray(cone), "bar": Image.fromarray(bar), "lamp_cone": Image.new("RGB", (16, 16), (190, 40, 24))}

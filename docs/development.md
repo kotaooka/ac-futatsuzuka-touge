@@ -67,15 +67,20 @@ uv run python tools/make.py track --install
 
 - `data/surface.csv`：赤い舗装（`red`）、横断する補修跡（`across`）、縦の補修跡（`trench`）。`trench` の位置は「`s:中心からの m`」で、左が正
 - `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）
-- `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝と縁石は見た目だけで、当たり判定は無い
-- `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」、`crosswalk`・`line`・`arrow` は原点からの「東:北」
+- `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝（`1GUTTER_`）と縁石（`1KERB_`）は上を向いた面だけを走れる面にする
+- `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」（`chevron` は続けて「:片側の幅:奥行き」を書ける。省くと 0.75 m と 1 m）、`crosswalk`・`line`・`arrow` は原点からの「東:北」
 - 看板の文字は `src/futatsuzuka/signboards.py`。施設名は実名を使わず、`HALL`・`CEMETERY` などに決めたもじりの名前だけを書く。電話番号と実在の団体名は入れない
 - 根拠に「ストリートビュー（見るだけ）」とある物は、見て有無と文字を確かめただけで、位置は目測。画像は保存しない
 - `data/structures.csv`：交差点の信号・建物・門・高いフェンスなど、道からの距離で書けない物。`points` は原点からの「東:北」（m）で、建物は「東:北:屋根の標高」。`base` は建物の床の標高、`high` は地面からの高さ（`hip` だけは棟の標高）、`facing` は向く方角（北 0、東 90）。`rail` は点を並べた向きの左側が表
 
   - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
+- `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）
+
+### リプレイカメラ
+
+`cameras.py`（和田峠から写した）が、各レイアウトの `data/cameras.ini`（TV 1）と `cameras_1.ini`（TV 2）を書く。道の脇の、舗装の外で物に埋まらず、車の通り道の 9 割以上が見える所を選ぶ。木の葉・低い木・遠景の板・電線・網は見通しの邪魔に数えない。
 
 ### 景色
 
@@ -102,6 +107,26 @@ uv run python tools/ai_run.py ko_futatsuzuka_pass loop ks_toyota_ae86 1 290 log.
 ```powershell
 uv run python tools/ai_check.py loop log.csv
 ```
+
+```powershell
+uv run python tools/check_objects.py
+```
+
+書き出したコースの見える物を全部調べる（1 分ほど）。地面とつながらず浮いた物、地面の下の物、根元が浮いた物、壁の下の隙間、看板の埋まり・隠れ、枝葉の浮き、木の幹が刺さった物、電柱と重なる物、路面に隠れる・浮く線、脇道と地面の段、建物の中の木。
+
+```powershell
+uv run python tools/check_colliders.py
+```
+
+当たり判定を調べる。路面の穴、道や交差点から 5 度ごとに水平に見て外周の壁が切れていないか、舗装の上に出た透明な壁、道から 3 m 以内で胸の高さに当たり判定の無い物（0.5 m より離れている物）。
+
+```powershell
+uv run python tools/vao.py build/ko_futatsuzuka_pass
+```
+
+VAO を作り直す（`make.py track` が毎回行う。15 秒ほど）。`--check` で形と合っているかだけを見る。
+
+`tools/ac_run.py` の `--sun`（太陽の角度。-16 で正午、118 で夜）と `--weather`（15 晴れ、7 雨）で、決めた地点を撮る。霧は粒子がたまるまで 10 秒ほどかかる。
 
 ```powershell
 uv run pytest -q

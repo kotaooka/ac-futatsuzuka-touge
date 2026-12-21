@@ -4,7 +4,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from . import hardware, roadside
+from . import closing, hardware, roadside
 from .mesh import to_track
 
 UP = hardware.UP
@@ -106,7 +106,7 @@ def dressed(ring, base, wall):
 def block(thing):
     wall, roof = thing.style.split("/")
     ring = to_track(turned(thing.points), (0, 0))
-    skin = walls(ring, thing.base)
+    skin = walls(ring, thing.base - FOOTING)
     return {**dressed(ring, thing.base, wall), f"roof_{roof}": [clipped(ring, TILE[roof]) if np.ptp(ring[:, 1]) < 0.05 else sheet(ring, TILE[roof])]}, skin
 
 
@@ -123,7 +123,7 @@ def hip(thing):
     top = middle * [1, 0, 1] + UP * thing.high
     a, b = top - along * half, top + along * half
     faces = [(eaves[0], eaves[1], b, a), (eaves[1], eaves[2], b), (eaves[2], eaves[3], a, b), (eaves[3], eaves[0], a)]
-    skin = walls(inset, thing.base)
+    skin = walls(inset, thing.base - FOOTING)
     under = sheet(eaves - UP * 0.02, (3.0, 3.0), up=False)
     return {**dressed(inset, thing.base, wall), f"roof_{roof}": [sheet(f, TILE[roof]) for f in faces], "wall_concrete": [under]}, skin
 
@@ -134,7 +134,8 @@ def gate(foot, high):
     count = max(round(np.linalg.norm(b - a) / 0.14), 2)
     bars = [hardware.rod(a + (b - a) * f + UP * 0.12, a + (b - a) * f + UP * high, 0.012, 6) for f in np.linspace(0, 1, count + 1)]
     rails = [hardware.block((a + b) / 2 + UP * h, (way, UP, np.cross(way, UP)), (np.linalg.norm(b - a), 0.07, 0.05)) for h in (0.12, high * 0.55, high)]
-    return {"steel": bars + rails}
+    posts = [hardware.rod(end - UP * 0.6, end + UP * (high + 0.06), 0.045, 10) for end in (a, b)]
+    return {"steel": bars + rails + posts}
 
 
 def evened(path, step):
@@ -147,7 +148,7 @@ def net(path, high, dem, origin, kit=None):
     foot = grounded(evened(path, NET_POST), dem, origin)
     top = foot + UP * high
     thick = 0.03 if high < 2 else 0.05
-    posts = [hardware.rod(a - UP * 0.4, b, thick, 8) for a, b in zip(foot, top)]
+    posts = [hardware.rod(a - UP * 1.2, b, thick, 8) for a, b in zip(foot, top)]
     heights = np.linspace(0.08, 1, 2 if high < 2 else 4)
     bars = [hardware.rod(p, q, 0.02, 6) for f in heights for p, q in pairwise(foot + UP * high * f)]
     out = {"fence": posts + bars, "net": [roadside.curtain(foot + UP * 0.08, top, roadside.NET_TILE)]}
@@ -169,6 +170,10 @@ def picture(centre, face, wide, high):
     return hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(face, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]]))
 
 
+def facing_picture(q, face):
+    return hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(face, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]]))
+
+
 def signal(foot, tip, high, face, style):
     head = np.array([tip[0], foot[1] + high, tip[2]])
     right = np.cross(UP, face)
@@ -185,16 +190,20 @@ def signal(foot, tip, high, face, style):
         t = hardware.lattice(9, 2)
         shell += [hardware.wound(p, uv, n, t.copy()), hardware.wound(p, uv, -n, t.copy())]
     arm = [hardware.rod(foot + UP * (high + h), back * [1, 0, 1] + UP * (head[1] + h * 0.4), 0.035, 8) for h in (0.1, 0.55)]
-    steel = [hardware.rod(foot - UP * 0.5, top, 0.09, 12), *arm, hardware.rod(back - UP * 0.1, back + UP * 0.3, 0.03, 8)]
+    steel = [hardware.rod(foot - UP * 0.5, top, 0.09, 12), *arm, hardware.rod(back - UP * 0.1, back + UP * 0.3, 0.03, 8), hardware.rod(back, head, 0.03, 8)]
     made = {"steel": steel, "signal": shell, f"signal_{style}": [picture(head + face * 0.075, face, 1.2, 0.38)]}
     way = hardware.unit((foot - head) * [1, 0, 1])
     for k, name in enumerate(("night", "apart")):
         spot = head + way * (0.95 + 0.45 * k) + UP * 0.05
         made[f"sign_{name}"] = [picture(spot + face * 0.01, face, 0.34, 1.35)]
         steel.append(picture(spot, -face, 0.34, 1.35))
+        share = (0.95 + 0.45 * k) / np.linalg.norm((foot - back) * [1, 0, 1])
+        for h in (0.1, 0.55):
+            at = spot * [1, 0, 1] + UP * (head[1] + h * (0.4 + 0.6 * share))
+            steel.append(hardware.rod(at, at - face * 0.22, 0.02, 6))
     if style == "stop":
         made["sign_name"] = [picture(head + UP * 0.6 + face * 0.02, face, 1.5, 0.42)]
-        steel.append(picture(head + UP * 0.6, -face, 1.5, 0.42))
+        steel += [picture(head + UP * 0.6, -face, 1.5, 0.42), hardware.rod(back + UP * 0.25, back + UP * 0.7, 0.03, 8), hardware.rod(back + UP * 0.6, head + UP * 0.6, 0.02, 6)]
     return made
 
 
@@ -209,6 +218,7 @@ def walk(foot, high, face, style):
     right = np.cross(UP, face)
     steel = [hardware.rod(foot - UP * 0.5, foot + UP * (high + 0.5), 0.06, 12)]
     steel += [hardware.rod(foot + UP * (high + h), head + UP * h - face * 0.1, 0.02, 8) for h in (-0.2, 0.2)]
+    steel.append(hardware.rod(foot + UP * (high + 0.45), head + UP * 0.6 + face * 0.1, 0.02, 8))
     return {"steel": steel, "signal": [hardware.block(head, (right, UP, face), (0.42, 0.9, 0.2))], f"walk_{style}": [picture(head + face * 0.105, face, 0.36, 0.82)], "sign_push": [picture(head + UP * 0.6 + face * 0.105, face, 0.6, 0.16)]}
 
 
@@ -221,7 +231,7 @@ def notice(foot, low, face, style):
     right = np.cross(UP, face)
     centre = foot + UP * (low + high / 2)
     made = {f"sign_{style}": [picture(centre + face * 0.03, face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, 0.05))]}
-    if legs:
+    if legs or low < 0.5:
         made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * 0.05, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * 0.05, 0.04, 8) for k in (-1, 1)]
     return made
 
@@ -265,11 +275,11 @@ def seen(foot, face, wide, reach=7.0):
 
 def views(things, road, rows, origin):
     wide = {"monument": 3.4, "column": 1.2}
-    signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0]) for t in things if t.kind in ("notice", *wide)]
+    signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + 1.0) for t in things if t.kind in ("notice", *wide)]
     for row in rows:
         if row.kind == "sign":
             at = roadside.beside(road, row.side, np.array([row.start]), row.offsets[:1])[0][0]
-            signs.append(seen(at, roadside.oncoming(road, row), 0.8))
+            signs.append(seen(at, roadside.oncoming(road, row), 2.0))
     return signs
 
 
@@ -311,10 +321,12 @@ def retaining(path, high, style, dem, origin):
     rise = np.clip(centre - foot[:, 1] + 0.25, 0.4, high)
     base, top = foot - UP * 0.5, foot + UP * rise[:, None] + back * 0.3 * rise[:, None]
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(foot, axis=0), axis=1))]
-    p = np.stack([base, top, top + back * 1.6 - UP * 0.1], 1)
+    end = top + back * 1.6 - UP * 0.1
+    end[:, 1] = np.minimum(end[:, 1], dem.sample(end[:, 0] + origin[0], origin[1] - end[:, 2]) - 0.1)
+    p = np.stack([base, top, end], 1)
     uv = np.stack([np.stack([along, np.full(len(p), v)], 1) / 2.0 for v in (0.0, -high, -high - 1.6)], 1)
     n = np.repeat(-back, 3, 0) + np.tile([[0, 0.2, 0], [0, 0.6, 0], [0, 3, 0]], (len(p), 1))
-    return {f"face_{style}": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), hardware.unit(n), hardware.lattice(len(p), 3))]}, foot
+    return {f"face_{style}": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), hardware.unit(n), hardware.lattice(len(p), 3))]}, foot + back * 0.3
 
 
 def gathered(things, dem, origin, kit=None):
@@ -344,12 +356,20 @@ def gathered(things, dem, origin, kit=None):
             hits.append(post(foot[0], 0.15))
         elif thing.kind == "notice":
             got = notice(foot[0], thing.high, face, thing.style)
+            if NOTICES[thing.style][2] or thing.high < 0.5:
+                right = np.cross(UP, face) * NOTICES[thing.style][0] * 0.38
+                hits += [post(foot[0] + right * k, 0.12, 2.0) for k in (-1, 1)]
         elif thing.kind == "monument":
             got = arched(foot[0], thing.high, face, thing.style)
             hits.append(roadside.barrier(foot[0] + np.cross(UP, face) * np.array([[-1.5], [1.5]])))
         elif thing.kind == "column":
             got = column(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.8))
+        elif thing.kind == "closure":
+            foot = grounded(evened(thing.points, closing.GAP), dem, origin)
+            got, ends = closing.closure(foot, face, facing_picture)
+            for ahead in (0.0, closing.AHEAD):
+                hits += closing.curtain(np.array(ends) + face * ahead, 1.0, 2.5)
         elif thing.kind == "delineator":
             got = delineator(foot, thing.high)
         elif thing.kind == "pole":

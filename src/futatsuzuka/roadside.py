@@ -1,5 +1,5 @@
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -29,8 +29,8 @@ PLATES = {
     "trio": [(2.55, 0.6, 0.6, "limit"), (1.9, 0.6, 0.6, "nopass"), (1.25, 0.6, 0.6, "nopark")],
     "quad": [(3.05, 0.4, 0.4, "end"), (2.4, 0.6, 0.6, "limit"), (1.77, 0.6, 0.6, "nopass"), (1.14, 0.6, 0.6, "nopark")],
     "zando": [(0.45, 0.45, 1.8, "zando")],
-    "large": [(0.6, 0.6, 1.4, "large")],
-    "curve": [(0.7, 0.34, 1.5, "curve")],
+    "large": [(0.9, 0.6, 1.4, "large")],
+    "curve": [(1.0, 0.34, 1.5, "curve")],
     "slow": [(0.6, 0.6, 1.5, "slow")],
     "camera": [(1.05, 0.9, 0.9, "camera")],
     "permit": [(0.7, 0.75, 1.5, "permit")],
@@ -102,6 +102,7 @@ def netting(road, row, dem, origin, kit=None):
     foot = to_track(np.c_[at, level(dem, at, z)], origin)
     top = to_track(np.c_[at, z + FENCE_HIGH], origin)
     low = top - UP * (FENCE_HIGH - 0.1)
+    low[:, 1] = np.minimum(np.maximum(low[:, 1], foot[:, 1] + 0.06), top[:, 1] - 0.6)
     posts = [hardware.rod(a - UP * 0.4, b, 0.024, 8) for a, b in zip(foot, top)]
     bars = [hardware.rod(a, b, 0.019, 6) for line in (top, low) for a, b in pairwise(line)]
     out = {"fence": posts + bars, "net": [curtain(low, top, NET_TILE)]}
@@ -192,7 +193,8 @@ def tufts(road, rows, dem, shapes, origin, seed=33):
         keep = (rng.random(len(s)) < 0.15 + 0.85 * thick) & (gap > road.width[i] / 2 + 0.04)
         for shape in shapes:
             keep &= ~inside_polygon(at, shape)
-        root = to_track(np.c_[at, level(dem, at, z)], origin)[keep]
+        lowest = np.min([level(dem, at + shift, z) for shift in ((0, 0), (0.12, 0), (-0.12, 0), (0, 0.12), (0, -0.12))], axis=0)
+        root = to_track(np.c_[at, lowest], origin)[keep]
         high = (np.where(away < 0.7, rng.uniform(0.07, 0.2, len(s)), rng.uniform(0.15, 0.42, len(s))) * (0.6 + 0.6 * thick))[keep]
         for turn in (0.0, np.pi / 2):
             a = rng.uniform(0, np.pi, len(root)) + turn
@@ -310,8 +312,10 @@ def board(road, row, dem, origin):
     foot, _, z = stand(road, row, dem, origin)
     face = oncoming(road, row)
     right = np.cross(UP, face)
-    base = np.array([foot[0], z, foot[2]])
     plates = PLATES[row.style]
+    across = foot + right * np.linspace(-0.5, 0.5, 5)[:, None] * max(wide for _, wide, *_ in plates) + face * 0.05
+    highest = np.nanmax(np.r_[foot[1], level(dem, np.c_[across[:, 0] + origin[0], origin[1] - across[:, 2]], foot[1])])
+    base = np.array([foot[0], max(z, highest + 0.06 - min(low for low, *_ in plates)), foot[2]])
     top = max(low + high for low, _, high, _ in plates) - 0.05
     out = {"steel": [hardware.rod(foot - UP * 0.4, base + UP * top, 0.03, 10)]}
     for low, wide, high, look in plates:
@@ -353,6 +357,22 @@ def barrier(path, low=-0.5, high=1.0):
     return curtain(path + UP * low, path + UP * high, 1.0)
 
 
+def beside_fence(rows, clear=0.37):
+    lines = [(row.side, row.start, row.end, row.offsets + (BEHIND if row.kind == "fence" else 0.0)) for row in rows if row.kind in ("fence", "tallnet", "sheet", "rail")]
+    out = []
+    for row in rows:
+        if row.kind in ("pole", "mirror", "sign"):
+            offset = float(row.offsets[0])
+            for _ in range(3):
+                for side, start, end, line in lines:
+                    at = np.interp(row.start, np.linspace(start, end, len(line)), line)
+                    if side == row.side and start - 0.3 <= row.start <= end + 0.3 and abs(offset - at) < clear:
+                        offset = at + clear
+            row = replace(row, offsets=np.array([offset]))
+        out.append(row)
+    return out
+
+
 def gathered(road, rows, dem, origin, kit=None):
     made, hits, tops = {}, [], {}
     for row in rows:
@@ -367,8 +387,18 @@ def gathered(road, rows, dem, origin, kit=None):
             tops.setdefault("main" if row.side == "right" else "left", []).append(foot + UP * POLE_HIGH)
         elif row.kind == "fence":
             got = netting(road, row, dem, origin, kit)
+            s, offset = spread(row, 2.0)
+            at, _, z = beside(road, row.side, s, offset + BEHIND)
+            hits.append(barrier(to_track(np.c_[at, z], origin), high=1.6))
         else:
             got = {"hedge": hedge, "sign": board, "mirror": mirror}[row.kind](road, row, dem, origin)
+            if row.kind == "hedge":
+                s = np.linspace(row.start, row.end, max(round(row.end - row.start), 2) + 1)
+                for offset in (*row.offsets, row.offsets.mean()):
+                    at, _, z = beside(road, row.side, s, np.full(len(s), offset))
+                    hits.append(barrier(to_track(np.c_[at, z], origin), high=0.75))
+            else:
+                hits.append(hardware.block(stand(road, row, dem, origin)[0] + UP, ([1, 0, 0], UP, [0, 0, 1]), (0.12, 3.0, 0.12)))
         for name, group in got.items():
             made.setdefault(name, []).extend(group if isinstance(group, list) else [group])
     if "main" in tops:

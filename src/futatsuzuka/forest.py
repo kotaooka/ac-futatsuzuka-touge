@@ -25,6 +25,8 @@ SHRUB = 1.7
 CROWD = 6
 LEAFY = 0.008
 STEEP = 1.2
+TRUNK = 48
+TWIG = 15
 
 
 def spread(points, gap, taken=None):
@@ -144,6 +146,15 @@ def above(road, held, spots, rng):
     return out
 
 
+def roomy(spots, buildings, least=0.8):
+    room = np.clip(0.2 * spots[:, 2], least, 4.5)
+    keep = np.ones(len(spots), bool)
+    for ring in buildings:
+        rim = dense_edge(np.c_[np.vstack([ring, ring[:1]]), np.zeros(len(ring) + 1)], 0.4)[:, :2]
+        keep &= cKDTree(rim).query(spots[:, :2])[0] > room
+    return spots[keep]
+
+
 def off(spots, blocks, grow=0.8):
     keep = np.ones(len(spots), bool)
     for ring in blocks:
@@ -183,7 +194,7 @@ def cells(at, size):
     return np.unique(key, axis=0, return_inverse=True)[1].ravel()
 
 
-def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=()):
+def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=(), buildings=()):
     rng = np.random.default_rng(seed)
     top = canopy.surface(cache)
     tall = canopy.heights(top, ground)
@@ -191,6 +202,7 @@ def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11,
     found = found[found[:, 2] >= 3.0]
     everything = np.concatenate([found, filled(tall, found, rng), beyond(photo, top, origin, rng)])
     everything = off(above(road, held, moved_off(road, shapes, everything), rng), blocks)
+    everything = roomy(everything, buildings)
     everything = everything[np.isfinite(ground.sample(everything[:, 0], everything[:, 1]))]
     kind = kinds(photo, everything, rng)
     order = np.lexsort((everything[:, 1], everything[:, 0]))
@@ -244,9 +256,57 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     return [(p[k], uv[k], normal[4 * k : 4 * k + 4], quad) for k in np.lexsort((foot[:, 2], foot[:, 0]))]
 
 
-def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=()):
-    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held)
-    foot = to_track(np.c_[spots[:, :2], ground.sample(spots[:, 0], spots[:, 1])], origin)
+def dropped(part, bad, per):
+    p, uv, normal, tris = part
+    keep = np.repeat(~bad, per)
+    index = np.cumsum(keep) - 1
+    return p[keep], uv[keep], normal[keep], index[tris[keep[tris].all(1)]]
+
+
+def pruned(parts, post, leaves=0.9, twigs=1.15):
+    out = {}
+    for name, part in parts.items():
+        gap = np.hypot(*(part[0][:, [0, 2]] - post).T)
+        if name.startswith("bark"):
+            count = (len(gap) - TRUNK) // TWIG
+            if name != "bark_leafy" or count < 1:
+                out[name] = part
+                continue
+            rings = part[0][TRUNK:].reshape(count, 3, TWIG // 3, 3).mean(2)[..., [0, 2]]
+            line = np.concatenate([rings[:, :1] + (rings[:, 1:2] - rings[:, :1]) * f for f in (0, 0.33, 0.66)] + [rings[:, 1:2] + (rings[:, 2:] - rings[:, 1:2]) * f for f in (0, 0.33, 0.66, 1)], 1)
+            bad = np.hypot(*np.moveaxis(line - post, -1, 0)).min(1) < twigs
+            whole = np.r_[np.zeros(TRUNK, bool), np.repeat(bad, TWIG)]
+            out[name] = dropped(part, whole, 1)
+        else:
+            out[name] = dropped(part, gap.reshape(-1, 6).min(1) < leaves, 6)
+    return out
+
+
+def rooted(floor, spots, thick, count=8):
+    a = np.arange(count) * 2 * np.pi / count
+    ring = spots[:, None] + np.stack([np.cos(a), np.sin(a)], -1)[None] * np.asarray(thick)[:, None, None]
+    level = floor.sample(ring[..., 0], ring[..., 1])
+    middle = floor.sample(spots[:, 0], spots[:, 1])
+    return np.minimum(middle, np.where(np.isfinite(level), level, middle[:, None]).min(1)) - 0.03
+
+
+def planted(part, floor, origin):
+    p = part[0].copy()
+    low = np.flatnonzero(part[1][:, 1] > 0.5)
+    level = floor.sample(p[low, 0] + origin[0], origin[1] - p[low, 2]) - 0.3
+    p[low, 1] = np.where(np.isfinite(level), np.minimum(p[low, 1], level), p[low, 1])
+    return (p, *part[1:])
+
+
+def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=()):
+    poles = np.asarray(poles, float).reshape(-1, 2)
+    floor = floor or ground
+    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings)
+    foot = to_track(np.c_[spots[:, :2], rooted(floor, spots[:, :2], 0.014 * spots[:, 2])], origin)
+    if len(poles):
+        clear = cKDTree(poles).query(foot[:, [0, 2]])[0] > np.clip(0.06 * spots[:, 2], 0.9, 1.4)
+        clear &= cKDTree(lines).query(foot[:, [0, 2]])[0] > 0.5 + 0.03 * spots[:, 2] if len(lines) else True
+        spots, kind, foot = spots[clear], kind[clear], foot[clear]
     line = cKDTree(np.concatenate(rims(road, shapes)))
     gap = line.query(spots[:, :2])[0]
     middle, paving = cKDTree(road.centre), covered(road, shapes)
@@ -263,6 +323,8 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=()):
             if gap[i] < 9:
                 k = middle.query(spots[i, :2])[1]
                 parts[kind[i]] = trimmed(parts[kind[i]], over, max(road.heights[k].max(), foot[i, 1]))
+            for post in poles[np.hypot(*(poles - foot[i, [0, 2]]).T) < 9.0]:
+                parts = pruned(parts, post)
             for name, part in parts.items():
                 made.setdefault(name, []).append(part)
         for name, parts in made.items():
@@ -275,23 +337,24 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=()):
                 parts = []
                 for i in np.flatnonzero(mine & (group == g)):
                     one = np.random.default_rng(5000 + i)
-                    parts.append(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), one.integers(0, trees.FAR), one.uniform(0, np.pi)))
+                    parts.append(planted(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), one.integers(0, trees.FAR), one.uniform(0, np.pi)), floor, origin))
                 meshes += merge(f"FAR_{name}_{int(close)}_{g}", f"far_{name}", parts, lod_in=SWITCH if close else 0.0, shadows=close)
     low = shrubs(road, shapes, blocks, tall, ground, photo)
+    low = roomy(low, buildings, 1.6)
     still = above(road, held, low, np.random.default_rng(13))
     low = low[(still == low).all(1)]
-    level = to_track(np.c_[low[:, :2], ground.sample(low[:, 0], low[:, 1])], origin)
+    level = to_track(np.c_[low[:, :2], floor.sample(low[:, 0], low[:, 1])], origin)
     group, tight = cells(level[:, [0, 2]], TILE), line.query(low[:, :2])[0] < 3
     for g in np.unique(group):
         parts = []
         for i in np.flatnonzero(group == g):
             p, uv, normal, tris = trees.bush(low[i, 2], np.random.default_rng(9000 + i), count=14)
             root = (p.reshape(-1, 6, 3)[:, :2].mean(1) + level[i]).repeat(6, 0)
-            lift = ground.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - level[i, 1]
+            lift = floor.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - level[i, 1]
             part = (p + level[i] + np.nan_to_num(lift)[:, None] * [0, 1, 0], uv, normal, tris)
             parts.append(trimmed(part, over, 1e9, 6) if tight[i] else part)
         meshes += merge(f"BUSH_{g}", "leafy", parts, lod_out=140.0)
-    creeping = vines(road, shapes, blocks, held, ground, origin=origin)
+    creeping = vines(road, shapes, blocks, held, floor, origin=origin)
     if creeping:
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
         for g in np.unique(group):

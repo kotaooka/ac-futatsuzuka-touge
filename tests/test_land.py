@@ -3,8 +3,9 @@ import io
 import numpy as np
 import pytest
 from PIL import Image
+from scipy.spatial import cKDTree
 
-from futatsuzuka import land
+from futatsuzuka import drawn, land
 from futatsuzuka.grid import Raster
 from futatsuzuka.mesh import inside_polygon
 
@@ -40,14 +41,20 @@ def test_a_side_road_lies_just_above_the_ground():
     assert (out["lane"][0][2][:, 1] > 0.9).all()
 
 
-def test_the_ground_is_lowered_only_under_a_side_road():
+def test_the_ground_runs_under_a_side_road_and_meets_its_edge():
     shape = land.outline("road", KNOTS, (0, 0))
     spots = np.random.default_rng(1).uniform([-10, -20], [100, 50], (3000, 2))
     before = np.c_[spots, Slope().sample(*spots.T)]
-    after = land.sunk(before, [shape])
-    moved = after[:, 2] < before[:, 2]
-    assert moved.any() and inside_polygon(spots[moved], shape).all()
-    assert (before[moved, 2] - after[moved, 2]) == pytest.approx(land.SUNK)
+    lane = drawn.Floor(land.lanes([("side", "road", KNOTS)], Slope(), (0, 0)), None, (0, 0))
+    before[:, 2] += 2.0
+    after = land.sunk(before, [shape], lane)
+    top = lane.sample(*spots.T)
+    under, gap = inside_polygon(spots, shape), cKDTree(land.ringed(shape, 0.1)).query(spots)[0]
+    deep = under & (gap > 0.3) & np.isfinite(top)
+    assert (top[deep] - after[deep, 2]) == pytest.approx(land.SUNK, abs=0.01)
+    beside = ~under & (gap < 0.3)
+    assert beside.any() and (np.abs(after[beside, 2] - Slope().sample(*spots[beside].T)) < 0.15).all()
+    assert (after[gap > 7, 2] == before[gap > 7, 2]).all()
 
 
 def test_a_yard_covers_its_whole_outline():
