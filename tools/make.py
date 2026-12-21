@@ -54,7 +54,7 @@ def make_track(out):
     buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
     materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings)
     floor = drawn.Floor([m for m in meshes if m.name.startswith("1")] + land.lanes(side_roads, everywhere, shapes=shapes), everywhere)
-    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE))
+    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface)
     rings = buildings + structures.views(things, road, rows, ORIGIN)
     around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor))
     for extra in (furniture, around):

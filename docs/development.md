@@ -67,7 +67,7 @@ uv run python tools/make.py track --install
 
 - `data/surface.csv`：赤い舗装（`red` は補修跡の上から塗られた車線全体の赤、`red_cut` は補修跡が赤を切っている区間。どちらも白線からセンターラインの際まで）、横断する補修跡（`across`）、縦の補修跡（`trench`）。`trench` の位置は「`s:中心からの m`」で、左が正
 - `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）
-- `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝（`1GUTTER_`）と縁石（`1KERB_`）は上を向いた面だけを走れる面にする
+- `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝（`1GUTTER_`）と縁石（`1KERB_`）は上を向いた面だけを走れる面にする。マンホール（`1MANHOLE_`、`marks.csv` の `manhole`）と道を横切る継ぎ目（`1SEAM_`、`surface.csv` の `across` の両側 0.4 m）は `verge.bumps` が路面の少し上に見えない面として置き、段差と振動を出す。高さは `verge.RIM_HIGH`・`LID_HIGH`・`SEAM_HIGH`
 - `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」（`chevron` は続けて「:片側の幅:奥行き」を書ける。省くと 0.75 m と 1 m）、`crosswalk`・`line`・`arrow` は原点からの「東:北」
 - 看板の文字は `src/futatsuzuka/signboards.py`。施設名は実名を使わず、`HALL`・`CEMETERY` などに決めたもじりの名前だけを書く。電話番号と実在の団体名は入れない
 - 根拠に「ストリートビュー（見るだけ）」とある物は、見て有無と文字を確かめただけで、位置は目測。画像は保存しない

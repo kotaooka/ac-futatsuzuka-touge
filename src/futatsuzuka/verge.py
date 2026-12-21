@@ -25,6 +25,12 @@ SHEET_HIGH = 2.0
 FLAG_HIGH = 6.6
 BAR = 0.45
 LID = 0.36
+RIM = 0.06
+LID_HIGH = 0.002
+RIM_HIGH = 0.008
+SEAM_AT = 0.4
+SEAM_WIDE = 0.08
+SEAM_HIGH = 0.004
 
 
 def slab(inner, outer, tile, deep=SUNK):
@@ -272,6 +278,43 @@ def lid(at, height, origin, count=20):
     n = (k + 1) % count
     t = np.concatenate([np.c_[np.zeros(count, int), 1 + k, 1 + n], np.c_[1 + k, 1 + count + k, 1 + count + n], np.c_[1 + k, 1 + count + n, 1 + n]])
     return hardware.wound(spots, 0.5 + flat / LID / 2, np.tile(UP, (len(spots), 1)), t)
+
+
+def ring(at, inner, outer, lift, height, origin, count=20):
+    a = np.linspace(0, 2 * np.pi, count, endpoint=False)
+    circle = np.c_[np.cos(a), np.sin(a)]
+    plan = at + np.concatenate([np.zeros((1, 2)) if inner == 0 else circle * inner, circle * outer])
+    spots = to_track(np.c_[plan, np.full(len(plan), height(at[None])[0] + lift)], origin)
+    k = np.arange(count)
+    n = (k + 1) % count
+    if inner == 0:
+        t = np.c_[np.zeros(count, int), 1 + k, 1 + n]
+    else:
+        t = np.concatenate([np.c_[k, count + k, count + n], np.c_[k, count + n, n]])
+    return hardware.wound(spots, plan * 0.0, np.tile(UP, (len(spots), 1)), t)
+
+
+def seam(road, s, height, origin, step=0.5):
+    i = np.searchsorted(road.s, s)
+    half = [np.linalg.norm(edge[i] - road.centre[i]) for edge in (road.left, road.right)]
+    off = np.linspace(-half[1], half[0], max(round(sum(half) / step), 1) + 1)
+    rows = np.stack([np.c_[np.full(len(off), s + d), off] for d in (-SEAM_WIDE / 2, SEAM_WIDE / 2)], 1)
+    flat = on_line(road, rows.reshape(-1, 2))
+    spots = to_track(np.c_[flat, height(flat) + SEAM_HIGH], origin)
+    return hardware.wound(spots, flat * 0.0, np.tile(UP, (len(spots), 1)), hardware.lattice(len(off), 2)[:, ::-1])
+
+
+def bumps(road, marks, surface, dem, origin):
+    height = ground_height(road, dem, origin)
+    out = {"MANHOLE": [], "SEAM": []}
+    for kind, points, _, _ in marks:
+        if kind == "manhole":
+            at = on_line(road, points)[0]
+            out["MANHOLE"] += [ring(at, 0, LID, LID_HIGH, height, origin), ring(at, LID, LID + RIM, RIM_HIGH, height, origin)]
+    for kind, start, _, _ in surface:
+        if kind == "across":
+            out["SEAM"] += [seam(road, start + d, height, origin) for d in (-SEAM_AT, SEAM_AT)]
+    return out
 
 
 def painted(road, marks, dem, origin):

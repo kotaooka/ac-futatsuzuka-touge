@@ -134,3 +134,29 @@ def test_the_chevron_arms_end_parallel_to_the_edge_line():
         tip = p[np.abs(np.abs(p[:, 0] - 2.05) - 1.78) < 0.01]
         assert len(tip) == 3
         assert np.ptp(tip[:, 2]) == pytest.approx(0.35 * np.hypot(1.0, 1.78) / 1.78, abs=0.01)
+
+
+def upward(mesh):
+    p, _, _, t = mesh
+    return np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])[:, 1]
+
+
+def test_a_manhole_has_a_raised_rim_and_a_low_lid_you_can_feel():
+    marks = [("manhole", np.array([[50.0, 2.0]]), 0.0, "")]
+    made = verge.bumps(straight(), marks, [], Flat(), (0, 0))
+    lid, rim = made["MANHOLE"]
+    assert lid[0][:, 1].max() == pytest.approx(verge.LID_HIGH) and rim[0][:, 1].max() == pytest.approx(verge.RIM_HIGH)
+    reach = np.hypot(rim[0][:, 0] - 2.0, rim[0][:, 2] - 50.0)
+    assert reach.min() == pytest.approx(verge.LID, abs=0.01) and reach.max() == pytest.approx(verge.LID + verge.RIM, abs=0.01)
+    assert all((upward(m) > 0).all() for m in made["MANHOLE"])
+
+
+def test_a_patch_across_the_road_has_a_low_ridge_at_both_seams_from_edge_to_edge():
+    made = verge.bumps(straight(), [], [("across", 100.0, 100.0, []), ("red", 20, 60, [])], Flat(), (0, 0))
+    strips = made["SEAM"]
+    assert len(strips) == 2
+    for strip, at in zip(strips, (100.0 - verge.SEAM_AT, 100.0 + verge.SEAM_AT)):
+        p = strip[0]
+        assert p[:, 2].mean() == pytest.approx(at, abs=0.01) and np.ptp(p[:, 2]) == pytest.approx(verge.SEAM_WIDE, abs=0.01)
+        assert p[:, 1].max() == pytest.approx(verge.SEAM_HIGH) and np.ptp(p[:, 0]) > 7.0
+        assert (upward(strip) > 0).all()

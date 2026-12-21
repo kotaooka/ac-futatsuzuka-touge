@@ -238,14 +238,16 @@ def masts(road, rows, things, dem, origin=ORIGIN):
     return np.array(feet)[:, [0, 2]]
 
 
-def under(road, rows, dem, shapes, origin):
+def under(road, rows, dem, shapes, origin, marks=(), surface=()):
     out = merge("1WALL_RIM", "rail", closing.enclosure(road, shapes, dem, origin), renderable=False, shadows=False) if len(shapes) else []
     for key, parts in verge.lying(road, rows, dem, origin).items():
         out += merge(f"1{key}", "rail", parts, renderable=False, shadows=False)
+    for key, parts in verge.bumps(road, marks, surface, dem, origin).items():
+        out += merge(f"1{key}", "rail", parts, renderable=False, shadows=False) if parts else []
     return out
 
 
-def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None):
+def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, surface=()):
     rows = roadside.beside_fence(rows)
     made, hits = roadside.gathered(road, [row for row in rows if row.kind not in verge.MAKERS], dem, origin, kit)
     others = structures.gathered(things, dem, origin, kit), verge.gathered(road, [row for row in rows if row.kind in verge.MAKERS], dem, origin), (verge.painted(road, marks, dem, origin), [])
@@ -259,7 +261,7 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None):
         shadows = name not in FLAT
         near = FROM.get(name, 0.0) if kit else 0.0
         meshes += merge(f"OBJ_{name}", SAME.get(name, name), made[name], GROUP.get(name, LIMIT), shadows=shadows, lod_in=near, lod_out=SEEN.get(name, 0.0))
-    return [material(name) for name in sorted({SAME.get(name, name) for name in made} - set(PAINT))], meshes + merge("1WALL_SIDE", "rail", hits, renderable=False, shadows=False) + under(road, rows, dem, shapes, origin)
+    return [material(name) for name in sorted({SAME.get(name, name) for name in made} - set(PAINT))], meshes + merge("1WALL_SIDE", "rail", hits, renderable=False, shadows=False) + under(road, rows, dem, shapes, origin, marks, surface)
 
 
 HELD = {"wall": 1.2, "frame": 3.5, "sheet": 1.2}
