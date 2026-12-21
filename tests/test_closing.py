@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 from test_roadside import Flat, straight
 
 from futatsuzuka import closing, junction, roadside, structures, verge
@@ -58,3 +59,18 @@ def test_the_gutter_can_be_driven_on():
     p, _, _, t = verge.lying(straight(), [row], Flat(), (0, 0))["GUTTER"][0]
     up = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     assert len(t) and (up[:, 1] > 0).all()
+
+
+def test_a_barricade_stands_on_its_legs_with_the_stripes_toward_the_road():
+    face = np.array([1.0, 0.0, 0.0])
+    made = closing.barricade(np.zeros(3), face)
+    n = np.concatenate([q[2] for q in made["barricade"]])
+    assert (n @ face > 0.9).any() and (n @ -face > 0.9).any()
+    for p, _, normal, t in made["barricade"]:
+        turn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        assert ((turn * normal[t[:, 0]]).sum(1) > 0).all()
+    p = np.concatenate([q[0] for q in made["barricade"]])
+    assert p[:, 1].max() == pytest.approx(closing.BARRICADE[1], abs=0.01)
+    legs = np.concatenate([q[0] for q in made["barricade_leg"]])
+    assert legs[:, 1].min() == pytest.approx(0.0, abs=0.01)
+    assert np.ptp(legs[:, 0]) > 0.4 and np.ptp(legs[:, 2]) > closing.BARRICADE[0] - 0.1

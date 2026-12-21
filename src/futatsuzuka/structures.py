@@ -371,6 +371,14 @@ def gathered(things, dem, origin, kit=None):
             got, ends = closing.closure(foot, face, facing_picture)
             for ahead in (0.0, closing.AHEAD):
                 hits += closing.curtain(np.array(ends) + face * ahead, 1.0, 2.5)
+        elif thing.kind == "barricade":
+            right = np.cross(UP, face) * closing.BARRICADE[0] / 2
+            got = {}
+            for at in foot:
+                for name, parts in closing.barricade(at, face).items():
+                    got.setdefault(name, []).extend(parts)
+                hits.append(roadside.barrier(np.array([at - right, at + right])))
+            got["cone"] = [part for a, b in pairwise(foot) for part in closing.cone((a + b) / 2)]
         elif thing.kind == "pillar":
             got = {"fence": [hardware.block(foot[0] + UP * (thing.high - 0.6) / 2, ([1, 0, 0], UP, [0, 0, 1]), (PILLAR, thing.high + 0.6, PILLAR))]}
             hits.append(post(foot[0], PILLAR))

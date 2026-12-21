@@ -18,6 +18,7 @@ WALL_DEEP = 1.5
 BESIDE_ROAD = 4.0
 BESIDE_JUNCTION = 2.5
 CELL = 0.25
+BARRICADE = (1.2, 0.8, 0.5)
 
 
 def cone(foot):
@@ -51,6 +52,24 @@ def board(foot, face, style, picture):
         top = side + face * 0.16 + UP * 0.18 + lean * high * 0.92 - front * 0.045
         steel += [hardware.rod(side + face * 0.15 - UP * 0.15, top, 0.014, 8), hardware.rod(side - face * 0.46 - UP * 0.15, top, 0.014, 8)]
     return {f"sign_{style}": [picture(q + front * 0.004, front)], "steel": steel}
+
+
+def barricade(foot, face):
+    wide, high, spread = BARRICADE
+    right = np.cross(UP, face)
+    top = foot + UP * high
+    legs = [hardware.rod(foot + right * k * wide / 2 + face * j * spread / 2, top + right * k * wide / 2, 0.025, 6) for k in (-0.92, 0.92) for j in (-1, 1)]
+    legs += [hardware.rod(foot + right * k * wide / 2 + face * j * spread * 0.4 + UP * 0.15, foot + right * k * wide / 2 - face * j * spread * 0.4 + UP * 0.15, 0.015, 6) for k in (-0.92, 0.92) for j in (-1,)]
+    panels = []
+    for side in (1, -1):
+        lean = hardware.unit(UP * high - face * side * spread / 2)
+        out = hardware.unit(np.cross(right, lean)) * side
+        out = out if out @ face * side > 0 else -out
+        half = right * wide / 2 * side
+        low, high_edge = top - lean * 0.28 + out * 0.03, top + out * 0.03
+        q = np.array([low - half, low + half, high_edge + half, high_edge - half])
+        panels.append(hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(out, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    return {"barricade": panels, "barricade_leg": legs}
 
 
 def closure(foot, face, picture, boards=("closed", "works")):

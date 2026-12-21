@@ -73,7 +73,7 @@ uv run python tools/make.py track --install
 - 根拠に「ストリートビュー（見るだけ）」とある物は、見て有無と文字を確かめただけで、位置は目測。画像は保存しない
 - `data/structures.csv`：交差点の信号・建物・門・高いフェンスなど、道からの距離で書けない物。`points` は原点からの「東:北」（m）で、建物は「東:北:屋根の標高」。`base` は建物の床の標高、`high` は地面からの高さ（`hip` だけは棟の標高）、`facing` は向く方角（北 0、東 90）。`rail` は点を並べた向きの左側が表
 
-  - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）、`pillar`（緑の角柱の門柱。`high` は高さ。開いた門扉は `net` で書く）
+  - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）、`barricade`（A 型のバリケード。点ごとに 1 台、間にコーン。`facing` は表の向き）、`pillar`（緑の角柱の門柱。`high` は高さ。開いた門扉は `net` で書く）
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
 - `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）

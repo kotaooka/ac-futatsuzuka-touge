@@ -294,7 +294,7 @@ def aerial(cache):
 
 
 def textures(cache):
-    code = "".join(inspect.getsource(part) for part in (looks, looks.metalpaint, looks.signboards, texture)) + repr(CUTOUT)
+    code = "".join(inspect.getsource(part) for part in (looks, looks.metalpaint, looks.signboards, looks.fx, texture)) + repr(CUTOUT)
     path = Path(cache) / "tiles" / f"looks_{hashlib.sha256(code.encode()).hexdigest()[:20]}.pkl"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)

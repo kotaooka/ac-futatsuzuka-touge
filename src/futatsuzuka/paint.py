@@ -150,8 +150,8 @@ def paint(field, key, pixels=2048, coarse=256):
     middle = 0.3 * np.exp(-((off / 0.3) ** 2)) * smooth(mid + big * 0.5, 0.2, 1.4) * ~yard
     red, patch, seam = (layer * trusted * ~yard for layer in repairs(field, s, off, half, small))
     cracks = 0.45 * crack_lines(s, off, east, north) * trusted * (1 - patch) * ~yard
-    tone = 0.43 + 0.018 * big + 0.016 * mid + 0.014 * small + 0.014 * grain - 0.024 * wheel - 0.085 * patch
-    tone = tone * (1 - 0.35 * cracks) * (1 - 0.22 * seam)
+    tone = 0.43 + 0.018 * big + 0.016 * mid + 0.014 * small + 0.014 * grain - 0.024 * wheel - 0.035 * patch
+    tone = tone * (1 - 0.35 * cracks) * (1 - 0.4 * seam)
     stain = smooth(noise(east, north, 1.5, 14) + 0.6 * small, 1.2, 2.2)
     tone = tone * (1 - 0.18 * stain)
     damp = smooth(noise(east, north, 3.2, 16) + 0.35 * mid, 0.5, 1.3) * smooth(-gap, 0.1, 0.9)

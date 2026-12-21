@@ -9,7 +9,7 @@ ROADS = ("road_?", "lane")
 LINES = ("white", "yellow", "road_red", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gutter_?", "face_?", "wall_concrete", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
-SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "lamp_glow", "lamp_cone", "wall_metal", "roof_red", "roof_grey", "pole_parts")
+SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "wall_metal", "roof_red", "roof_grey", "pole_parts")
 ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "tuft", "hedge", "bark_?", "net")
 SOAKED = (*ROADS, *STONE)
 COVERED = (*ROADS, *LINES, *STONE, "hedge", "wall_?")
@@ -150,4 +150,10 @@ def pictures():
     cone[240:] = (34, 34, 34)
     bar = np.empty((64, 16, 3), np.uint8)
     bar[:32], bar[32:] = (222, 178, 24), (28, 28, 28)
-    return {"cone": Image.fromarray(cone), "bar": Image.fromarray(bar), "lamp_cone": Image.new("RGB", (16, 16), (190, 40, 24))}
+    stripes = np.empty((64, 256, 3), np.uint8)
+    y, x = np.mgrid[:64, :256]
+    stripes[:] = (232, 112, 132)
+    stripes[((x + y) // 32) % 2 == 0] = (236, 214, 96)
+    stripes[:6], stripes[-6:] = (232, 112, 132), (232, 112, 132)
+    out = {"cone": Image.fromarray(cone), "bar": Image.fromarray(bar), "lamp_cone": Image.new("RGB", (16, 16), (190, 40, 24))}
+    return out | {"barricade": Image.fromarray(stripes), "barricade_leg": Image.new("RGB", (16, 16), (226, 104, 128))}

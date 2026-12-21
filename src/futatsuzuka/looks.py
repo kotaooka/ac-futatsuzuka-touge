@@ -118,7 +118,9 @@ def stones(grain, rng, size=1024, count=7):
     tone = rng.uniform(0.78, 1.12, (count, count))[i, j]
     body = np.array([104, 101, 92]) * tone[..., None] * (0.55 + 0.45 * ramp(edge, 0.02, 0.16)) * grain
     moss = cloud(rng, (size, size), 60) + 0.6 * cloud(rng, (size, size), 8)
-    body = blend(body, np.array([58, 66, 34]), 0.8 * ramp(moss, 0.1, 1.6))
+    body = blend(body, np.array([58, 66, 34]), 0.35 * ramp(moss, 0.6, 1.8))
+    streak = cloud(rng, (size, size), (90, 4))
+    body = blend(body, np.array([52, 50, 44]), 0.45 * ramp(streak, 0.3, 1.4))
     return picture(blend(body, np.array([28, 28, 22]), 0.85 * (1 - ramp(edge, 0.015, 0.05))))
 
 
