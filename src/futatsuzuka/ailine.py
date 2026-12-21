@@ -351,7 +351,7 @@ def ideal_line(made, tail=None, depth=UNDER, count=RAMP, step=STEP):
     return Spline(points, extra, nearest_grid(points["position"][:n]))
 
 
-def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65):
+def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, lead=30.0):
     length = made.points["length"].astype(float)
     total = length[-1]
     kmh = made.extra["speed"].astype(float) * 3.6
@@ -376,8 +376,10 @@ def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=
     count = 0
     for start in np.arange(0, total, span):
         end = min(start + span, total)
-        inside = (length >= start) & (length <= end)
-        if risky[inside].any():
-            out.append(f"[MAXSPEED_{count}]\nSTART={start / total:.5f}\nEND={end / total:.5f}\nVALUE={max(np.ceil(kmh[inside].max()), least):.0f}\n")
+        here = (length >= start) & (length <= end)
+        soon = (length >= min(start + lead, total)) & (length <= min(end + lead, total))
+        if risky[here | soon].any():
+            most = min(kmh[here].max(), kmh[soon].max())
+            out.append(f"[MAXSPEED_{count}]\nSTART={start / total:.5f}\nEND={end / total:.5f}\nVALUE={max(np.ceil(most), least):.0f}\n")
             count += 1
     return "\n".join(out)

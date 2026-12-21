@@ -1,7 +1,9 @@
+import configparser
+
 import numpy as np
 import pytest
 
-from futatsuzuka import loop, track
+from futatsuzuka import ailine, loop, track
 from futatsuzuka.ailine import turning
 from futatsuzuka.aispline import parse, serialise
 from futatsuzuka.road import Road
@@ -115,3 +117,16 @@ def test_the_lap_is_planned_within_the_grip_kept_for_one_lane(course):
     _, _, lane, _ = course
     pull = lane.extra["speed"].astype(float) ** 2 / np.minimum(lane.extra["radius"].astype(float), 1e6) / 9.81
     assert pull.max() <= loop.LANE_GRIP + 0.01
+
+
+def test_the_ai_is_told_to_slow_down_before_the_turn_begins(course):
+    _, _, lane, _ = course
+    length = lane.points["length"].astype(float)
+    kmh = lane.extra["speed"].astype(float) * 3.6
+    text = configparser.ConfigParser()
+    text.read_string(ailine.hints(lane))
+    caps = [(float(text[k]["START"]) * length[-1], float(text[k]["END"]) * length[-1], float(text[k]["VALUE"])) for k in text if k.startswith("MAXSPEED")]
+    slow = length[kmh < 25]
+    for turn in (slow[slow < length[-1] / 2], slow[slow > length[-1] / 2]):
+        early = turn.min() - 20
+        assert any(start <= early <= end and value <= 55 for start, end, value in caps), early

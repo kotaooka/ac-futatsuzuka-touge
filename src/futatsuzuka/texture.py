@@ -38,12 +38,48 @@ def level(image, size, cutout, share):
     return Image.fromarray(a.astype(np.uint8))
 
 
+def packed(colour):
+    r, g, b = np.rint(np.clip(colour, 0, 255) / 255 * [31, 63, 31]).astype(np.uint16).T
+    return r << 11 | g << 5 | b
+
+
+def unpacked(word):
+    return np.stack([(word >> 11) / 31, (word >> 5 & 63) / 63, (word & 31) / 31], -1).astype(np.float32) * 255
+
+
+def two_colours(a):
+    h, w = a.shape[:2]
+    p = a.reshape(h // 4, 4, w // 4, 4, 3).swapaxes(1, 2).reshape(-1, 16, 3).astype(np.float32)
+    middle = p.mean(1, keepdims=True)
+    d = p - middle
+    spread = np.einsum("nki,nkj->nij", d, d)
+    axis = spread[np.arange(len(p)), np.einsum("nii->ni", spread).argmax(1)] + 1e-6
+    for _ in range(6):
+        axis = np.einsum("nij,nj->ni", spread, axis / np.abs(axis).max(1, keepdims=True)) + 1e-6
+    axis /= np.linalg.norm(axis, axis=1, keepdims=True)
+    along = np.einsum("nki,ni->nk", d, axis)
+    low, high = along.min(1, keepdims=True), along.max(1, keepdims=True)
+    inset = (high - low) / 32
+    a, b = packed(middle[:, 0] + axis * (high - inset)), packed(middle[:, 0] + axis * (low + inset))
+    a, b = np.maximum(a, b), np.minimum(a, b)
+    first, last = unpacked(a), unpacked(b)
+    palette = np.stack([first, last, (2 * first + last) / 3, (first + 2 * last) / 3], 1)
+    pick = ((p[:, :, None] - palette[:, None]) ** 2).sum(-1).argmin(-1).astype(np.uint32)
+    pick[a == b] = 0
+    out = np.empty(len(p), dtype=[("a", "<u2"), ("b", "<u2"), ("pick", "<u4")])
+    out["a"], out["b"] = a, b
+    out["pick"] = (pick << (2 * np.arange(16, dtype=np.uint32))).sum(1, dtype=np.uint32)
+    return out.tobytes()
+
+
 def blocks(image, kind):
     w, h = image.size
     if w % 4 or h % 4:
         full = Image.new(image.mode, (max(4, w), max(4, h)))
         full.paste(image.resize(full.size, Image.NEAREST))
         image = full
+    if kind == "DXT1":
+        return two_colours(np.asarray(image.convert("RGB")))
     out = io.BytesIO()
     image.save(out, "DDS", pixel_format=kind)
     return out.getvalue()[HEADER:]

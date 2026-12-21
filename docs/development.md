@@ -28,6 +28,14 @@ uv run python tools/make.py data
 | `cache/ortho` | 航空写真（12 図郭） |
 | `cache/lp` | 点群 LAS（道が通る 6 図郭） |
 | `cache/osm.json` | OpenStreetMap |
+| `cache/cc0`、`cache/fonts` | 質感の写真素材（Poly Haven、CC0）と書体（OFL） |
+| `cache/branches` | 葉と草の絵 `leaf_a`・`leaf_b`・`leaf_c`・`grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す） |
+
+```powershell
+uv run python tools/make.py assets
+```
+
+質感の素材と書体を取得する。すでにあるファイルはダウンロードしない。
 
 ## 作る
 
@@ -47,7 +55,10 @@ uv run python tools/check_turns.py
 uv run python tools/make.py track --install
 ```
 
-コースを `build/` に書き出し、環境変数 `AC_GAME` のフォルダへ入れる。
+コースを `build/` に書き出し、環境変数 `AC_GAME` のフォルダへ入れる。路面と地面の絵は 102.4 m 四方ごとに塗って `cache/tiles` に残す。塗り方・線・道・`data/surface.csv` が変わったときだけ塗り直す（3 分ほど。塗り直しが無ければ 20 秒ほど）。`cache/tiles` は消してよい。
+
+- `data/surface.csv`：赤い舗装（`red`）、横断する補修跡（`across`）、縦の補修跡（`trench`）。`trench` の位置は「`s:中心からの m`」で、左が正
+- `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）
 
 ## 確かめる
 
@@ -79,7 +90,7 @@ uv run ruff check .
 
 ## 和田峠から写した部分
 
-`grid`・`fill`・`points`・`road`・`mesh`・`kn5`・`texture`・`aispline`・`ailine`・`track` の一部とそのテストは、[ac-wada-touge](https://github.com/kotaooka/ac-wada-touge) のコミット `f5f3776` から写した。
+`grid`・`fill`・`points`・`road`・`mesh`・`kn5`・`texture`・`aispline`・`ailine`・`track`・`paint`・`metalpaint`・`hardware`・`parts`・`looks` の一部とそのテストは、[ac-wada-touge](https://github.com/kotaooka/ac-wada-touge) のコミット `f5f3776` から写した。
 
 ## リリース
 

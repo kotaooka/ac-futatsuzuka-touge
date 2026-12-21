@@ -19,7 +19,7 @@ def race_text(base, track, layout, car, skin, sun, weather):
     r = c["RACE"]
     r["TRACK"], r["CONFIG_TRACK"], r["MODEL"], r["SKIN"], r["CARS"] = track, layout, car, skin, "1"
     c["CAR_0"]["SKIN"] = skin
-    for k in [k for k in c["LIGHTING"] if k.startswith("__TRACK") or k in ("__CM_DATE", "__CM_WEATHER_TYPE")]:
+    for k in [k for k in c["LIGHTING"] if k.startswith("__TRACK") or k in ("__CM_DATE", "__CM_WEATHER_TYPE", "__CM_WEATHER_CONTROLLER")]:
         del c["LIGHTING"][k]
     c["LIGHTING"].update({"SUN_ANGLE": str(sun), "TIME_MULT": "0", "__CM_DATE": "1785456000", "__CM_WEATHER_TYPE": str(weather)})
     c["LIGHTING"].update({"__TRACK_GEOTAG_LAT": "35.7576", "__TRACK_GEOTAG_LONG": "139.2535", "__TRACK_TIMEZONE_BASE_OFFSET": "32400"})
