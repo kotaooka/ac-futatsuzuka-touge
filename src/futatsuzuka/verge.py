@@ -230,6 +230,19 @@ def ribbon(line, width, height, origin, tile=1.6, step=0.5):
     return hardware.wound(spots, uv, np.tile(UP, (len(spots), 1)), hardware.lattice(len(t), 3))
 
 
+def arm(road, s, middle, half, deep, width, height, origin, step=0.25):
+    shift = width * np.hypot(deep, half) / abs(half)
+    f = np.linspace(0, 1, max(round(np.hypot(deep, half) / step), 1) + 1)
+    rows = np.stack([np.c_[s - deep * f - shift * k, middle + half * f] for k in (0, 0.5, 1)], 1)
+    flat = on_line(road, rows.reshape(-1, 2))
+    spots = to_track(np.c_[flat, height(flat) + PAINTED], origin)
+    uv = np.stack([np.tile([0, 0.5, 1], len(f)), np.repeat(f * np.hypot(deep, half) / 1.6, 3)], -1)
+    faces = hardware.lattice(len(f), 3)
+    if half < 0:
+        faces = faces[:, ::-1]
+    return hardware.wound(spots, uv, np.tile(UP, (len(spots), 1)), faces)
+
+
 def crossing(points, long):
     a, b = points
     way = (b - a) / np.hypot(*(b - a))
@@ -270,8 +283,7 @@ def painted(road, marks, dem, origin):
         elif kind == "chevron":
             for s, middle, *rest in points:
                 half, deep = rest if rest else (0.75, 1.0)
-                shape = on_line(road, np.array([[s - deep, middle + half], [s, middle], [s - deep, middle - half]]))
-                made.setdefault(colour, []).append(ribbon(shape, width, height, origin))
+                made.setdefault(colour, []).extend(arm(road, s, middle, k * half, deep, width, height, origin) for k in (-1, 1))
         else:
             plan = points + origin
             for line in crossing(plan, width) if kind == "crosswalk" else [plan]:

@@ -86,9 +86,9 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
     made = verge.painted(straight(), marks, Bank(), (0, 0))
     lid = made["manhole"][0][0]
     assert lid.mean(0) == pytest.approx([2.0, verge.PAINTED, 50.0], abs=0.02)
-    tip = made["white"][0][0]
+    tip = np.vstack([m[0] for m in made["white"][:2]])
     assert tip[:, 2].max() > 79.9 and abs(tip[tip[:, 2].argmax(), 0] - 2) < 0.2
-    bars = made["white"][1:]
+    bars = made["white"][2:]
     assert len(bars) == 8 and all(np.ptp(bar[0][:, 2]) == pytest.approx(4.0, abs=0.01) for bar in bars)
 
 
@@ -119,8 +119,18 @@ def test_flexible_posts_stand_upright():
 def test_a_wide_chevron_spans_the_lane_and_points_down_the_road():
     road = straight()
     made = verge.painted(road, [("chevron", np.array([[80.0, 2.05, 1.78, 1.0]]), 0.35, "white")], Flat(), (0, 0))
-    p = made["white"][0][0]
+    p = np.vstack([m[0] for m in made["white"]])
     across = p[:, 0]
     assert across.min() < 0.4 and across.max() > 3.7
     middle, edge = np.abs(across - 2.05) < 0.3, np.abs(across - 2.05) > 1.5
     assert p[middle, 2].mean() > p[edge, 2].mean() + 0.7
+
+
+def test_the_chevron_arms_end_parallel_to_the_edge_line():
+    road = straight()
+    made = verge.painted(road, [("chevron", np.array([[80.0, 2.05, 1.78, 1.0]]), 0.35, "white")], Flat(), (0, 0))
+    for mesh in made["white"]:
+        p = mesh[0]
+        tip = p[np.abs(np.abs(p[:, 0] - 2.05) - 1.78) < 0.01]
+        assert len(tip) == 3
+        assert np.ptp(tip[:, 2]) == pytest.approx(0.35 * np.hypot(1.0, 1.78) / 1.78, abs=0.01)

@@ -15,7 +15,8 @@ FOOTING = 4.0
 NET_POST = 2.5
 BASED = {"window": "tile", "brown": "plank", "brick": "band"}
 PANEL = 3.6
-NOTICES = {"hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, False), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True)}
+PILLAR = 0.32
+NOTICES = {"keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, False), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True)}
 TILE = {"red": (0.9, 1.8), "brown": (0.9, 1.8), "grey": (0.9, 1.8), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -370,6 +371,9 @@ def gathered(things, dem, origin, kit=None):
             got, ends = closing.closure(foot, face, facing_picture)
             for ahead in (0.0, closing.AHEAD):
                 hits += closing.curtain(np.array(ends) + face * ahead, 1.0, 2.5)
+        elif thing.kind == "pillar":
+            got = {"fence": [hardware.block(foot[0] + UP * (thing.high - 0.6) / 2, ([1, 0, 0], UP, [0, 0, 1]), (PILLAR, thing.high + 0.6, PILLAR))]}
+            hits.append(post(foot[0], PILLAR))
         elif thing.kind == "delineator":
             got = delineator(foot, thing.high)
         elif thing.kind == "pole":

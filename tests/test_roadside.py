@@ -65,6 +65,20 @@ def test_red_and_repairs_lie_where_they_are_listed():
     assert (patch > 0.5).tolist() == [False] * 4 + [True, True, False, True, True, False]
 
 
+def test_red_paint_covers_the_repairs_unless_they_cut_it_and_reaches_the_centre_line():
+    road = straight()
+    y = -np.arange(0, 200, 0.1)
+    lines = {name: np.c_[np.full(len(y), x), y] for name, x in (("centre", 0.0), ("left", 3.6), ("right", -3.6))}
+    rows = [("red", 20, 60, []), ("red_cut", 100, 140, []), ("trench", 10, 150, [(10, 2.0), (150, 2.0)])]
+    field = paint.Field(road, Flat(), lines, rows, [])
+    s = np.array([40, 120, 40, 40], float)
+    off = np.array([2, 2, 0.15, 3.45], float)
+    red, patch, seam = paint.repairs(field, s, off, np.full(4, 4.0), np.zeros(4))
+    assert (red > 0.5).tolist() == [True, True, True, True]
+    assert (patch > 0.5).tolist() == [False, True, False, False]
+    assert seam[0] < 0.05
+
+
 def test_the_lists_are_complete():
     rows = roadside.load(DATA / "roadside.csv")
     assert all(r.start <= r.end and (r.offsets >= 0).all() for r in rows)

@@ -104,11 +104,14 @@ def inside(shapes, key, pixels):
 
 
 def repairs(field, s, off, half, rough):
-    red, patch, seam = (np.zeros(s.shape, np.float32) for _ in range(3))
+    red, cover, patch, seam = (np.zeros(s.shape, np.float32) for _ in range(4))
     centre, left = (np.interp(s, field.road.s, field.lines[name]) for name in ("centre", "left"))
     for kind, start, end, knots in field.rows:
-        if kind == "red":
-            red = np.maximum(red, band(s, start, end, 0.06) * band(off, centre + 0.36, left - 0.08, 0.03))
+        if kind in ("red", "red_cut"):
+            lane = band(s, start, end, 0.06) * band(off, centre + 0.1, left - 0.08, 0.03)
+            red = np.maximum(red, lane)
+            if kind == "red":
+                cover = np.maximum(cover, lane)
             continue
         if kind == "across":
             x, wide, along = s - start, 0.4, band(off, -half, half, 0.05)
@@ -117,7 +120,7 @@ def repairs(field, s, off, half, rough):
         x = x + 0.005 * rough
         patch = np.maximum(patch, band(x, -wide, wide, 0.02) * along)
         seam = np.maximum(seam, np.exp(-(((np.abs(x) - wide) / 0.016) ** 2)) * along)
-    return red, patch, seam
+    return red, patch * (1 - cover), seam * (1 - cover)
 
 
 def paint(field, key, pixels=2048, coarse=256):
@@ -154,8 +157,8 @@ def paint(field, key, pixels=2048, coarse=256):
     damp = smooth(noise(east, north, 3.2, 16) + 0.35 * mid, 0.5, 1.3) * smooth(-gap, 0.1, 0.9)
     tone = tone * (1 - 0.12 * damp) * (1 - 0.1 * smooth(-gap + 0.2 * mid, 0.7, 0.1))
     road = np.stack([tone * 1.01, tone * 1.0, tone * 0.98], -1)
-    faded = (red * (1 - patch) * (0.86 - 0.22 * wheel + 0.08 * mid))[..., None]
-    road = road * (1 - faded) + road * np.array([1.36, 0.80, 0.70]) * faded
+    faded = (red * (1 - patch) * (0.95 - 0.05 * wheel + 0.03 * mid))[..., None]
+    road = road * (1 - faded) + road * np.array([1.30, 0.66, 0.62]) * faded
     dirt = np.clip(litter * 0.75 + middle * 0.12, 0, 1)[..., None]
     road = road * (1 - dirt) + np.array([0.34, 0.31, 0.26]) * (0.85 + 0.12 * mid[..., None]) * dirt
     road = road * (1 - 0.6 * moss[..., None]) + np.array([0.27, 0.33, 0.16]) * 0.6 * moss[..., None]

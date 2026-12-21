@@ -149,6 +149,14 @@ def test_a_retaining_wall_stays_low_where_there_is_no_bank():
     assert p[p[:, 1] > 2, 2].max() < 0
 
 
+def test_a_gate_pillar_is_square_and_goes_into_the_ground_with_a_collider():
+    made, hits = one("pillar", [[0, 0]], high=2.3)
+    box = made["fence"][0][0]
+    assert box[:, 1].max() == pytest.approx(2.3, abs=0.01) and box[:, 1].min() < 0
+    assert np.ptp(box[:, 0]) == pytest.approx(structures.PILLAR, abs=0.01) and np.ptp(box[:, 2]) == pytest.approx(structures.PILLAR, abs=0.01)
+    assert len(hits) == 1
+
+
 def test_graves_and_solar_panels_stand_on_the_ground():
     for kind, part in (("graves", "grave"), ("solar", "panel")):
         made, _ = one(kind, [[0, 0], [12, 0]], high=2.0)
