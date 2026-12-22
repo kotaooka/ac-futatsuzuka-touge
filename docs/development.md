@@ -51,7 +51,7 @@ uv run python tools/far_trees.py "C:/Program Files/Blender Foundation/Blender 5.
 uv run python tools/make.py road
 ```
 
-センターラインと左右の白線は、東京都の航空写真と点群の反射から読み取った値（`data/lanes.csv`。追跡したセンターラインからの位置、左が正、m）をなめらかにつなぐ。舗装はその 0.4 m 外まで。センターラインの種類は `data/centreline.csv`。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m。Y 字路は白線の約 0.35 m 外）。
+センターラインと左右の白線は、東京都の航空写真と点群の反射から読み取った値（`data/lanes.csv`。追跡したセンターラインからの位置、左が正、m）をなめらかにつなぐ。舗装はその 0.4 m 外まで。センターラインの種類は `data/centreline.csv`。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m。Y 字路は白線の約 0.35 m 外）。脇道とつながる辺は、脇道の端（道に直角）に合わせ、2 cm 重ねて両脇を 5 cm 広げる。舗装の間に地面が出ないようにするため。脇道の始まりの 3 m は、交差点の舗装の高さへなめらかに上げて段をなくす（`land.joined`）。脇道の下で交差点の縁に接する地面の三角形は描かない（`build.under_joint`）。T 字路の東西の脇道は、センターラインの位置（`land.MIDDLES`、始まりからの m と中心から左への m）と赤く塗る範囲（`land.REDS`。`None` はセンターラインの際、`"edge"` は白線の際）を航空写真に合わせる。
 
 ```powershell
 uv run python tools/check_turns.py
@@ -68,14 +68,14 @@ uv run python tools/make.py track --install
 - `data/surface.csv`：赤い舗装（`red` は補修跡の上から塗られた車線全体の赤、`red_cut` は補修跡が赤を切っている区間。どちらも白線からセンターラインの際まで）、横断する補修跡（`across`）、縦の補修跡（`trench`）。`trench` の位置は「`s:中心からの m`」で、左が正
 - `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）
 - `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝（`1GUTTER_`）と縁石（`1KERB_`）は上を向いた面だけを走れる面にする。マンホール（`1MANHOLE_`、`marks.csv` の `manhole`）と道を横切る継ぎ目（`1SEAM_`、`surface.csv` の `across` の両側 0.4 m）は `verge.bumps` が路面の少し上に見えない面として置き、段差と振動を出す。高さは `verge.RIM_HIGH`・`LID_HIGH`・`SEAM_HIGH`
-- `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」（`chevron` は続けて「:片側の幅:奥行き」を書ける。省くと 0.75 m と 1 m）、`crosswalk`・`line`・`curve`・`arrow` は原点からの「東:北」。`line` は点を直線でつなぎ（ゼブラの枠など角のある線）、`curve` は点を全部通る滑らかな曲線にする（交差点の縁の線や中央線など曲がる線。`verge.smooth`）。`arrow` は直進、`arrow_right` は右折、`arrow_straight_left` は直進と左折の矢印で、点は「根元;先」（長さ 5 m）。形は、道路標識、区画線及び道路標示に関する命令の別表第六「進行方向（204）」と、KICTEC の「進行方向別通行区分（110）」の図に合わせる（`verge.outline` が輪郭を返す）。軸の幅は 0.15 m、直進の頭は長さ 2.5 m・幅 0.45 m。右折は、軸の先を右へ曲げて首にし、平たい三角の頭につなぐ。頭は、長い辺（2.2 m）を軸の右 0.15 m に進む向きと平行に置き、とがった角を右へ 0.55 m 出す。首の外側は半径 0.3 m、内側は半径 0.15 m の弧にする。直進と左折は、直進の頭を長さ 2.2 m にする。根元から 0.3〜2.5 m の左に右折と同じ形の頭を左右逆に置き、斜めの首で軸とつなぐ。輪郭は三角形に分け、路面に沿うよう 0.4 m より細かく割る。`area` は点で囲んだ多角形を塗る（東から入る 2 車線の赤い舗装、`colour` は `road_red`）。白線より少し低く置き、路面に沿うよう 0.4 m の網目にする。交差点の線は、交差点の舗装の輪郭（`junctions.json`）から線の幅の半分より 5 cm 以上内側に引く
+- `data/marks.csv`：路面の印。`manhole` と `chevron` の `points` は「`s`:中心から左への m」（`chevron` は続けて「:片側の幅:奥行き」を書ける。省くと 0.75 m と 1 m）、`crosswalk`・`line`・`curve`・`arrow` は原点からの「東:北」。`line` は点を直線でつなぎ（ゼブラの枠など角のある線）、`curve` は点を全部通る滑らかな曲線にする（交差点の縁の線や中央線など曲がる線。`verge.smooth`）。`arrow` は直進、`arrow_right` は右折、`arrow_straight_left` は直進と左折の矢印で、点は「根元;先」（長さ 5 m）。形は、道路標識、区画線及び道路標示に関する命令の別表第六「進行方向（204）」と、KICTEC の「進行方向別通行区分（110）」の図に合わせる（`verge.outline` が輪郭を返す）。軸の幅は 0.15 m、直進の頭は長さ 2.5 m・幅 0.45 m。右折は、軸の先を右へ曲げて首にし、平たい三角の頭につなぐ。頭は、長い辺（2.2 m）を軸の右 0.15 m に進む向きと平行に置き、とがった角を右へ 0.55 m 出す。首の外側は半径 0.3 m、内側は半径 0.15 m の弧にする。直進と左折は、直進の頭を長さ 2.2 m にする。根元から 0.3〜2.5 m の左に右折と同じ形の頭を左右逆に置き、斜めの首で軸とつなぐ。輪郭は三角形に分け、路面に沿うよう 0.4 m より細かく割る。`area` は点で囲んだ多角形を塗る（東から入る 2 車線と西へ出る車線の赤い舗装、`colour` は `road_red`）。T 字路の東西の車線には、航空写真のとおり矢印を 2 組ずつ（交差点の近くと、その 9〜13 m 手前）描く。白線より少し低く置き、路面に沿うよう 0.4 m の網目にする。交差点の線は、交差点の舗装の輪郭（`junctions.json`）から線の幅の半分より 5 cm 以上内側に引く
 - 看板の文字は `src/futatsuzuka/signboards.py`。施設名は実名を使わず、`HALL`・`CEMETERY` などに決めたもじりの名前だけを書く。電話番号と実在の団体名は入れない
 - 根拠に「ストリートビュー（見るだけ）」とある物は、見て有無と文字を確かめただけで、位置は目測。画像は保存しない
 - `data/structures.csv`：交差点の信号・建物・門・高いフェンスなど、道からの距離で書けない物。`points` は原点からの「東:北」（m）で、建物は「東:北:屋根の標高」。`base` は建物の床の標高、`high` は地面からの高さ（`hip` だけは棟の標高）、`facing` は向く方角（北 0、東 90）。`rail` は点を並べた向きの左側が表
 
   - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）、`barricade`（A 型のバリケード。点ごとに 1 台、間にコーン。`facing` は表の向き）、`pillar`（緑の角柱の門柱。`high` は高さ。開いた門扉は `net` で書く）
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
-- `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。看板の絵は `signboards.closed`、作りは `closing.py`
+- `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）
 
 ### 夜の窓明かり

@@ -38,6 +38,16 @@ def test_every_way_out_is_closed_outside_the_turning_room():
     assert not any(inside_polygon(spots, shape).any() for shape in shapes.values())
 
 
+def test_the_crossing_is_closed_beyond_the_far_arrows_so_no_arrow_lies_under_a_barrier():
+    from futatsuzuka import verge
+
+    ways = [t.points[:, 0].mean() for t in structures.load(DATA / "structures.csv") if t.kind == "closure" and t.points[:, 1].mean() > 500 and abs(t.points[:, 0].mean()) > 20]
+    arrows = [points[:, 0] for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
+    west, east = min(ways), max(ways)
+    assert all(a.min() > west + 1.5 for a in arrows if a.mean() < 0)
+    assert all(a.max() < east - 1.5 for a in arrows if a.mean() > 0)
+
+
 def test_the_outer_wall_goes_round_the_whole_road():
     road = straight()
     line = closing.outline(road, [np.array([[-6.0, -6], [6, -6], [6, 6], [-6, 6]])])

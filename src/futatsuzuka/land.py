@@ -201,7 +201,7 @@ def woven(p, uv):
 STEEPEST = 0.08
 
 
-def road_parts(knots, dem, origin=ORIGIN, count=9, red=None):
+def road_parts(knots, dem, origin=ORIGIN, count=9, red=None, centred=None):
     line, t = lined(knots)
     side, half = sideways(line), line[:, 2] / 2
     f = np.linspace(-1, 1, count)
@@ -226,14 +226,19 @@ def road_parts(knots, dem, origin=ORIGIN, count=9, red=None):
     out = {"lane": [woven(to_track(np.concatenate([at, level[..., None]], -1), origin), np.stack([f[None] * half[:, None] / 4, np.repeat(t[:, None] / 4, count, 1)], -1))]}
     edge = np.maximum(half - SIDE_LINE, 0.5)
     if red is not None:
-        strip(np.full(len(t), red[2]), np.full(len(t), red[3]), "road_red", 0.009, (t > red[0]) & (t < red[1]), 13)
+        centre = np.interp(t, *np.transpose(centred)) if centred is not None else np.zeros(len(t))
+        low = centre + GAP if red[2] is None else -edge + GAP if red[2] == "edge" else np.full(len(t), red[2])
+        high = centre - GAP if red[3] is None else edge - GAP if red[3] == "edge" else np.full(len(t), red[3])
+        strip(low, high, "road_red", 0.009, (t > red[0]) & (t < red[1]), 13)
     for sign in (-1, 1):
         strip(sign * edge - 0.075, sign * edge + 0.075, "white", keep=t > 1.0)
     return out, strip, t
 
 
-def lanes(rows, dem, origin=ORIGIN, shapes=()):
+def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None):
     roads = [road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"]
+    if floor:
+        roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
     lots = [lot_parts(k[:, :2] + origin, under, origin) for _, kind, k in rows if kind == "lot"]
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
@@ -267,34 +272,70 @@ def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
     return wound(p, (xy - origin) / 4.0, normal, tris)
 
 
-REDS = {"west": (6.0, 46.0, 0.35, 4.1), "east": (0.5, 32.0, -4.3, -0.4)}
+REDS = {"west": (0.5, 46.0, None, "edge"), "east": (0.5, 32.0, -4.3, None)}
+MIDDLES = {"west": ((0, 3.0), (11, 2.1), (22, 1.0), (33, -0.6), (40, -0.8), (55, 0.0)), "east": ((0, 1.7), (9, 1.27), (19, 1.3), (30, 0.6), (40, 0.6), (55, 0.0))}
+GAP = 0.125
+JOIN = 3.0
 CENTRED = {"west": "yellow", "east": "yellow", "south": "yellow", "hall": "white", "north": "white"}
 
 
-def paved(rows, dem, origin=ORIGIN, floor=None, shapes=()):
+def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds=REDS):
     made = {}
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     for name, kind, knots in rows:
         if kind == "lot":
             made.setdefault("lane", []).append(lot_parts(knots[:, :2] + origin, under, origin))
             continue
-        out, strip, t = road_parts(knots, dem, origin, red=REDS.get(name))
-        strip(np.full(len(t), -0.075), np.full(len(t), 0.075), CENTRED[name], keep=t > 3.0)
+        out, strip, t = road_parts(knots, dem, origin, red=reds.get(name), centred=middles.get(name))
+        centre = np.interp(t, *np.transpose(middles[name])) if name in middles else np.zeros(len(t))
+        strip(centre - 0.075, centre + 0.075, CENTRED[name], keep=t > (0.5 if name in middles else 3.0))
+        if floor:
+            for key, parts in out.items():
+                if key != "lane":
+                    out[key] = [(np.c_[p[:, 0], floor.sample(p[:, 0] + origin[0], origin[1] - p[:, 2]) + (0.014 if key == "road_red" else 0.022), p[:, 2]], uv, n, t) for p, uv, n, t in parts]
+            out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
     made["lane"] = tucked(made["lane"], shapes, origin)
-    if floor:
-        for key, parts in made.items():
-            if key != "lane":
-                made[key] = [(np.c_[p[:, 0], floor.sample(p[:, 0] + origin[0], origin[1] - p[:, 2]) + (0.014 if key == "road_red" else 0.022), p[:, 2]], uv, n, t) for p, uv, n, t in parts]
     return made
 
 
-def tucked(parts, shapes, origin, deep=0.06):
+def raised(parts, knots, shapes, floor, origin):
+    rise = joined(knots, parts[0][0], shapes, floor, origin)
+    return [(p + np.c_[np.zeros(len(p)), rise(p), np.zeros(len(p))], uv, n, t) for p, uv, n, t in parts]
+
+
+def joined(knots, lane, shapes, floor, origin, count=9, reach=JOIN, near=1.0):
+    line, t = lined(knots)
+    side, half = sideways(line), line[:, 2] / 2
+    rows = lane[:, 1].reshape(len(t), count)
+    f = np.linspace(-1, 1, count)
+    nothing = lambda p: np.zeros(len(p))
+    mouth = [s for s in shapes if cKDTree(ringed(s, 0.2)).query(line[0, :2] + origin)[0] < near]
+    if not mouth:
+        return nothing
+    ahead = line[0, :2] - line[1, :2]
+    ahead /= np.linalg.norm(ahead)
+    probe = line[0, :2] + side[0] * (f[:, None] * half[0] * 0.95) + ahead * 0.15
+    top = floor.sample(probe[:, 0] + origin[0], probe[:, 1] + origin[1])
+    step = np.clip(np.where(np.isfinite(top), top - rows[0] - 0.004, 0.0), 0.0, 0.3)
+    centres = cKDTree(line[:, :2])
+
+    def rise(points):
+        plan = np.c_[points[:, 0], -points[:, 2]]
+        i = centres.query(plan)[1]
+        across = np.clip(((plan - line[i, :2]) * side[i]).sum(1) / half[i], -1, 1)
+        return np.interp(across, f, step) * np.clip(1 - t[i] / reach, 0, 1)
+
+    return rise
+
+
+def tucked(parts, shapes, origin, deep=0.06, inset=0.3):
     out = []
+    rim = cKDTree(np.concatenate([ringed(s, 0.1) for s in shapes])) if len(shapes) else None
     for p, uv, n, t in parts:
         plan = np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]]
-        inside = np.any([inside_polygon(plan, s) for s in shapes], axis=0) if len(shapes) else np.zeros(len(p), bool)
+        inside = np.any([inside_polygon(plan, s) for s in shapes], axis=0) & (rim.query(plan)[0] > inset) if len(shapes) else np.zeros(len(p), bool)
         out.append((p - inside[:, None] * [0.0, deep, 0.0], uv, n, t))
     return out
 

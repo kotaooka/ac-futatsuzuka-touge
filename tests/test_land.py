@@ -41,6 +41,19 @@ def test_a_side_road_lies_just_above_the_ground():
     assert (out["lane"][0][2][:, 1] > 0.9).all()
 
 
+def test_a_side_road_can_set_its_centre_line_off_the_middle_and_paint_red_up_to_it():
+    straight = np.array([[0, 0, 10.0], [60, 0, 10.0]])
+    made = land.paved([("east", "road", straight)], Slope(), (0, 0), middles={"east": ((0, 1.7), (20, 1.3), (60, 0.0))}, reds={"east": (0.5, 40.0, -4.3, None)})
+    yellow = np.concatenate([q[0] for q in made["yellow"]])
+    red = np.concatenate([q[0] for q in made["road_red"]])
+    north = -yellow[:, 2]
+    near = np.abs(yellow[:, 0] - 10) < 0.3
+    assert near.any() and np.mean(north[near]) == pytest.approx(1.5, abs=0.02)
+    assert yellow[:, 0].min() < 1.5
+    redn = -red[:, 2][np.abs(red[:, 0] - 10) < 0.3]
+    assert redn.max() == pytest.approx(1.5 - 0.075 - 0.05, abs=0.02) and redn.min() == pytest.approx(-4.3, abs=0.02)
+
+
 def test_the_ground_runs_under_a_side_road_and_meets_its_edge():
     shape = land.outline("road", KNOTS, (0, 0))
     spots = np.random.default_rng(1).uniform([-10, -20], [100, 50], (3000, 2))
@@ -73,3 +86,61 @@ def test_every_place_belongs_to_one_photo_sheet():
     for spot, key in zip(spots, keys):
         uv = land.sheet_uv(spot[None], key, (0, 0))
         assert ((uv >= 0) & (uv <= 1)).all()
+
+
+class Raised:
+    def __init__(self, high):
+        self.high = high
+
+    def sample(self, east, north, order=1):
+        east = np.asarray(east, float)
+        return Slope().sample(east, north) + np.where(east < 0, self.high, 0.0)
+
+
+def test_a_side_road_climbs_smoothly_to_its_junction_instead_of_leaving_a_step():
+    straight = np.array([[0, 0, 8.0], [40, 0, 8.0]])
+    junction = np.array([[-10.0, -6], [0.02, -6], [0.02, 6], [-10, 6]])
+    flat = land.paved([("east", "road", straight)], Slope(), (0, 0), floor=Slope(), shapes=[junction], middles={}, reds={})
+    lifted = land.paved([("east", "road", straight)], Slope(), (0, 0), floor=Raised(0.1), shapes=[junction], middles={}, reds={})
+    a, b = flat["lane"][0][0], lifted["lane"][0][0]
+    rise = b[:, 1] - a[:, 1]
+    start, far = (a[:, 0] > 0.2) & (a[:, 0] < 1.2), a[:, 0] > 3.2
+    assert start.any() and rise[start].min() > 0.05 and np.abs(rise[far]).max() < 1e-9
+    assert np.all(np.diff(rise[np.abs(a[:, 2]) < 0.01][np.argsort(a[np.abs(a[:, 2]) < 0.01, 0])]) <= 1e-9)
+
+
+def rim_gap(point, shape):
+    a, b = shape, np.roll(shape, -1, 0)
+    t = np.clip(((point - a) * (b - a)).sum(1) / ((b - a) ** 2).sum(1), 0, 1)
+    return np.linalg.norm(point - (a + t[:, None] * (b - a)), axis=1).min()
+
+
+def test_a_red_lane_can_reach_the_white_edge_line():
+    straight = np.array([[0, 0, 10.0], [60, 0, 10.0]])
+    made = land.paved([("west", "road", straight)], Slope(), (0, 0), middles={"west": ((0, 1.0), (60, 1.0))}, reds={"west": (0.5, 40.0, None, "edge")})
+    red = np.concatenate([q[0] for q in made["road_red"]])
+    white = np.concatenate([q[0] for q in made["white"]])
+    north = -red[:, 2][np.abs(red[:, 0] - 10) < 0.3]
+    edge = (-white[:, 2][np.abs(white[:, 0] - 10) < 0.3]).max() - 0.075
+    assert north.min() == pytest.approx(1.125, abs=0.02) and north.max() == pytest.approx(edge - 0.125, abs=0.03)
+
+
+def test_every_side_road_meets_its_junction_with_no_strip_of_ground_between():
+    import json
+    from pathlib import Path
+
+    data = Path(__file__).resolve().parents[1] / "data"
+    shapes = [np.array(v) for v in json.loads((data / "junctions.json").read_text(encoding="utf-8")).values()]
+    for name, kind, knots in land.load(data / "paved.csv"):
+        if kind != "road":
+            continue
+        line, _ = land.lined(knots)
+        side = land.sideways(line)
+        for i, back in ((0, 1), (-1, -2)):
+            ahead = line[i, :2] - line[back, :2]
+            ahead /= np.linalg.norm(ahead)
+            half = line[i, 2] / 2
+            across = line[i, :2] + side[i] * np.linspace(-half, half, 41)[:, None] + ahead * 0.05
+            near = [s for s in shapes if rim_gap(line[i, :2], s) < 1.0]
+            if near:
+                assert np.any([inside_polygon(across, s) for s in near], axis=0).all(), (name, i)

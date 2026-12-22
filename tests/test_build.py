@@ -1,6 +1,6 @@
 import numpy as np
 
-from futatsuzuka.build import at_mouth, markings
+from futatsuzuka.build import at_mouth, markings, under_joint
 from futatsuzuka.road import Road
 
 
@@ -12,6 +12,13 @@ def straight(length=200.0):
 
 def test_the_junction_pavement_stops_beside_the_road():
     assert at_mouth(straight(), np.array([[5.0, -5.0], [5.0, -100.0], [5.0, -198.0]])).tolist() == [True, False, True]
+
+
+def test_ground_is_left_out_only_where_a_side_road_covers_a_triangle_touching_its_junction():
+    square = np.array([[0.0, 0], [10, 0], [10, 10], [0, 10]])
+    side = np.array([[10.0, 3], [40, 3], [40, 7], [10, 7]])
+    corners = np.array([[[10.0, 4], [11.5, 4], [11, 6]], [[11, 4], [12, 4], [11.5, 6]], [[20, 4], [21, 4], [20, 6]], [[10.5, 6], [11.5, 6], [11, 8]], [[4, 4], [6, 4], [5, 6]]])
+    assert under_joint(corners, [side], [square]).tolist() == [True, False, False, False, False]
 
 
 def test_the_centre_line_is_double_or_single_as_listed():

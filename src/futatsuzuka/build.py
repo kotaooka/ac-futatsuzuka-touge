@@ -34,6 +34,7 @@ RINGS = ((12, 0.5), (35, 1.0), (90, 2.5), (140, 6.0), (300, 12.0), (1300, 25.0))
 PLAIN = {"ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.02, "ksSpecularEXP": 8, "ksEmissive": 0, "ksAlphaRef": 0}
 GRASSY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.24, "ksSpecular": 0}
 NEAR = 45.0
+JOINT = 2.0
 LINE = 0.15
 LIFT = 0.015
 NO_LINES = 14.0
@@ -86,6 +87,20 @@ def markings(road, lines, dividers, origin, floor=None):
     return out
 
 
+def under_joint(corners, outlines, shapes, reach=JOINT):
+    if not len(outlines) or not len(shapes):
+        return np.zeros(len(corners), bool)
+    rim = cKDTree(np.concatenate([land.ringed(shape, 0.2) for shape in shapes]))
+    flat = corners.reshape(-1, 2)
+    covered = np.any([inside_polygon(flat, o) for o in outlines], axis=0).reshape(len(corners), -1).all(1)
+    touching = np.any([inside_polygon(flat, s) | (rim_of(s).query(flat)[0] < 0.01) for s in shapes], axis=0).reshape(len(corners), -1).any(1)
+    return covered & touching & (rim.query(corners.mean(1))[0] < reach)
+
+
+def rim_of(shape):
+    return cKDTree(land.ringed(shape, 0.05))
+
+
 def at_mouth(road, spots):
     s = road.s[cKDTree(road.centre).query(spots)[1]]
     return (s < MOUTH["north"]) | (s > road.s[-1] - MOUTH["south"])
@@ -133,7 +148,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
         points = land.sunk(points, outlines, drawn.Floor(lanes, None, origin), shapes)
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & at_mouth(road, middle)
-    near = cKDTree(road.centre).query(middle)[0] < NEAR
+    hidden = under_joint(points[:, :2][tris], outlines, shapes)
+    near = (cKDTree(road.centre).query(middle)[0] < NEAR) & ~hidden
     spot = to_track(points, origin)
     whole = Mesh("x", spot, spot[:, [0, 2]], tris, "x").normals()
     jobs, meshes = {}, []
@@ -146,7 +162,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
         for key, used, tri in by_tile(points, tris[mine]):
             jobs[key] = jobs.get(key, False) or look == "road"
             meshes.append(Mesh(f"{name}_{len(meshes):03d}", spot[used], paint.tile_uv(points[used], key), tri, f"{look}_{key[0]}_{key[1]}", normal=whole[used]))
-    far = ~near & ~paved
+    far = ~near & ~paved & ~hidden
     sheets = land.sheet_of(middle[far], origin)
     for number, used, tri in split_by_chunk(points, tris[far], sheets[:, 0] * 100 + sheets[:, 1]):
         key = divmod(number, 100)

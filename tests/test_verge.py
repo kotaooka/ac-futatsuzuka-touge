@@ -258,6 +258,24 @@ def test_the_lanes_before_the_crossing_are_equally_wide(x, low, high):
     assert len(gaps) == 3 and max(gaps) - min(gaps) < 0.15
 
 
+def test_every_lane_before_the_crossing_has_two_arrows_of_its_kind_8_to_14_metres_apart_as_in_the_aerial_photo():
+    arrows = [(kind, points[:, :2]) for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
+    assert len(arrows) == 8
+    for kind in ("arrow", "arrow_right", "arrow_straight_left"):
+        same = [p for k, p in arrows if k == kind]
+        for p in same:
+            mates = [q for q in same if q is not p and abs(q[0, 1] - p[0, 1]) < 2.5 and np.sign(q[0, 0]) == np.sign(p[0, 0])]
+            assert len(mates) == 1 and 8 < np.hypot(*(mates[0][1] - p[1])) < 14
+
+
+def test_the_lane_leaving_to_the_west_is_red_like_the_road_beyond():
+    from futatsuzuka.mesh import inside_polygon
+
+    areas = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind == "area" and colour == "road_red"]
+    spots = np.array([[-28.5, 531.8], [-21.0, 532.5]])
+    assert np.any([inside_polygon(spots, a) for a in areas], axis=0).all()
+
+
 def test_both_lanes_entering_from_the_east_are_red_up_to_the_stop_line():
     from futatsuzuka.mesh import inside_polygon
 
@@ -266,22 +284,29 @@ def test_both_lanes_entering_from_the_east_are_red_up_to_the_stop_line():
     assert np.any([inside_polygon(spots, a) for a in areas], axis=0).all()
 
 
+def edge_gap(points, shape):
+    a, b = shape, np.roll(shape, -1, 0)
+    t = np.clip(((points[:, None] - a) * (b - a)).sum(2) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)
+    return np.linalg.norm(points[:, None] - (a + t[..., None] * (b - a)), axis=2).min(1)
+
+
 def test_junction_paint_stays_on_the_pavement():
     import json
 
+    from futatsuzuka import land
     from futatsuzuka.mesh import inside_polygon
 
     shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
+    roads = [land.outline(kind, knots, (0, 0)) for _, kind, knots in land.load(DATA / "paved.csv") if kind == "road"]
     for kind, points, width, _ in verge.load_marks(DATA / "marks.csv"):
         if kind not in ("line", "curve", "crosswalk"):
             continue
         p = points[:, :2]
         dense = verge.smooth(p, 0.05) if kind == "curve" else np.vstack([np.linspace(a, b, 60) for a, b in itertools.pairwise(p)])
         need = 0.05 if kind == "crosswalk" else width / 2 + 0.05
-        for shape in shapes:
-            a, b = shape, np.roll(shape, -1, 0)
-            t = np.clip(((dense[:, None] - a) * (b - a)).sum(2) / ((b - a) ** 2).sum(1), 0, 1)
-            gap = np.linalg.norm(dense[:, None] - (a + t[..., None] * (b - a)), axis=2).min(1)
-            d = np.where(inside_polygon(dense, shape), gap, -gap)
-            near = np.abs(d) < 2
-            assert not near.any() or d[near].min() >= need, (kind, points.tolist())
+        rim = np.concatenate([land.ringed(shape, 0.05) for shape in shapes])
+        open_rim = rim[~np.any([inside_polygon(rim, r) | (edge_gap(rim, r) < 0.1) for r in roads], axis=0)]
+        gap = np.hypot(*(dense[:, None] - open_rim[None]).transpose(2, 0, 1)).min(1)
+        on = np.any([inside_polygon(dense, shape) for shape in shapes], axis=0) | np.any([inside_polygon(dense, r) for r in roads], axis=0)
+        near = gap < 2
+        assert on[near].all() and (not near.any() or gap[near].min() >= need), (kind, points.tolist())
