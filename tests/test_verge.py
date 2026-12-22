@@ -95,7 +95,7 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
@@ -190,27 +190,74 @@ def heads(kind):
     return tips, every
 
 
-def test_a_straight_arrow_points_down_the_lane():
-    tips, _ = heads("arrow")
-    assert len(tips) == 1 and tips[0][2] == pytest.approx([0, 5], abs=1e-6)
+def shape(tip):
+    apex, base = tip[2], tip[:2].mean(0)
+    axis = apex - base
+    return apex, np.hypot(*axis), np.hypot(*(tip[1] - tip[0])), np.degrees(np.arctan2(axis[0], axis[1]))
 
 
-def test_a_right_turn_arrow_bends_and_points_to_the_right():
+def stem(every):
+    low = every[every[:, 1] < 1.0]
+    return low[:, 0].max() - low[:, 0].min()
+
+
+def test_a_straight_arrow_is_five_metres_with_a_long_narrow_head_as_in_the_order():
+    tips, every = heads("arrow")
+    apex, long, wide, lean = shape(tips[0])
+    assert len(tips) == 1 and apex == pytest.approx([0, 5], abs=1e-6)
+    assert long == pytest.approx(2.5, abs=0.01) and wide == pytest.approx(0.45, abs=0.01) and lean == pytest.approx(0, abs=0.1)
+    assert stem(every) == pytest.approx(0.15, abs=0.005) and every[:, 1].min() == pytest.approx(0, abs=0.01)
+
+
+def test_a_right_turn_arrow_bends_its_stem_and_leans_its_head_to_the_right_as_in_the_order():
     tips, every = heads("arrow_right")
-    assert len(tips) == 1
-    apex, base = tips[0][2], tips[0][:2].mean(0)
-    assert apex[0] - base[0] > 1.2 and abs(apex[1] - base[1]) < 0.1
-    assert np.abs(every[:, 0]).max() < 1.6 and every[:, 1].min() > -0.01 and every[:, 1].max() < 5.01
+    apex, long, wide, lean = shape(tips[0])
+    assert len(tips) == 1 and apex[1] == pytest.approx(5, abs=0.01) and 0.3 < apex[0] < 0.9
+    assert long == pytest.approx(2.2, abs=0.01) and wide == pytest.approx(0.6, abs=0.01) and 8 < lean < 25
+    assert stem(every) == pytest.approx(0.15, abs=0.005) and every[:, 0].min() > -0.4 and every[:, 1].min() == pytest.approx(0, abs=0.01)
 
 
-def test_a_straight_and_left_arrow_has_a_second_head_to_the_front_left():
+def test_a_straight_and_left_arrow_has_a_short_branch_leaning_to_the_left_as_in_the_order():
     tips, every = heads("arrow_straight_left")
-    apexes = sorted((t[2] for t in tips), key=lambda a: a[0])
-    assert len(apexes) == 2
-    left, ahead = apexes
-    assert ahead == pytest.approx([0, 5], abs=1e-6)
-    assert left[0] < -1.0 and 1.0 < left[1] < 4.5
-    assert np.abs(every[:, 0]).max() < 1.6
+    tips = sorted(tips, key=lambda t: t[2][0])
+    assert len(tips) == 2
+    (bend, _, _, lean), (ahead, long, wide, upright) = shape(tips[0]), shape(tips[1])
+    assert ahead == pytest.approx([0, 5], abs=1e-6) and long == pytest.approx(2.2, abs=0.01) and wide == pytest.approx(0.45, abs=0.01) and upright == pytest.approx(0, abs=0.1)
+    assert -0.9 < bend[0] < -0.4 and bend[1] == pytest.approx(2.5, abs=0.01) and -25 < lean < -8
+    assert every[:, 0].max() < 0.4 and every[:, 1].min() == pytest.approx(0, abs=0.01)
+
+
+def test_a_red_area_is_filled_under_the_white_paint():
+    square = np.array([[-1.0, 1.0], [1.0, 1.0], [1.0, 3.0], [-1.0, 3.0]])
+    made = verge.painted(straight(), [("area", square, 0.0, "road_red"), ("line", np.array([[0.0, 0.0], [0.0, 4.0]]), 0.15, "white")], Bank(), (0, 0))
+    p, _, _, t = made["road_red"][0]
+    a, b, c = (p[t[:, k]][:, [0, 2]] for k in range(3))
+    u, v = b - a, c - a
+    assert np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2 == pytest.approx(4.0, abs=1e-6)
+    assert p[:, 1].max() < made["white"][0][0][:, 1].min()
+
+
+def across(points, x):
+    for a, b in itertools.pairwise(points):
+        if min(a[0], b[0]) <= x <= max(a[0], b[0]):
+            return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+    return None
+
+
+@pytest.mark.parametrize(("x", "low", "high"), [(-28.5, 529.5, 540.5), (-24.5, 529.5, 541.5), (17.5, 527, 539), (29.5, 525, 537)])
+def test_the_lanes_before_the_crossing_are_equally_wide(x, low, high):
+    rows = [(points[:, :2], width) for kind, points, width, colour in verge.load_marks(DATA / "marks.csv") if kind in ("line", "curve") and colour in ("white", "yellow")]
+    edges = sorted((y, w) for y, w in ((across(verge.smooth(p, 0.05) if len(p) > 2 else p, x), w) for p, w in rows) if y is not None and low < y < high)
+    gaps = [b - a - (wa + wb) / 2 for (a, wa), (b, wb) in itertools.pairwise(edges)]
+    assert len(gaps) == 3 and max(gaps) - min(gaps) < 0.15
+
+
+def test_both_lanes_entering_from_the_east_are_red_up_to_the_stop_line():
+    from futatsuzuka.mesh import inside_polygon
+
+    areas = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind == "area" and colour == "road_red"]
+    spots = np.array([[17.0, 528.9], [17.0, 531.9], [29.0, 527.6], [29.0, 530.9]])
+    assert np.any([inside_polygon(spots, a) for a in areas], axis=0).all()
 
 
 def test_junction_paint_stays_on_the_pavement():
