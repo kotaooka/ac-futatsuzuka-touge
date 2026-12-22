@@ -122,8 +122,10 @@ def stones(grain, rng, size=1024, count=7, stock=None):
     body = np.array([100, 98, 86]) * tone[..., None] * (0.75 + 0.25 * ramp(edge, 0.02, 0.16)) * grain
     moss = cloud(rng, (size, size), 70) + 0.5 * cloud(rng, (size, size), 10)
     lush = rng.uniform(0, 1, (count, count))[i, j]
-    body = blend(body, np.array([92, 104, 40]) * grain, 0.85 * ramp(moss + 0.6 * lush, 0.45, 1.5))
-    body = blend(body, np.array([62, 72, 30]), 0.35 * ramp(cloud(rng, (size, size), 25), 0.6, 1.8))
+    body = blend(body, np.array([78, 84, 50]) * grain, 0.6 * ramp(moss + 0.6 * lush, 0.6, 1.9))
+    body = blend(body, np.array([56, 62, 36]), 0.35 * ramp(cloud(rng, (size, size), 25), 0.6, 1.8))
+    if stock is not None:
+        body = body * surface(stock, "worn_mossy_plasterwall", size=size, keep=0.6, gain=0.7)
     streak = cloud(rng, (size, size), (90, 4))
     body = blend(body, np.array([52, 50, 40]), 0.3 * ramp(streak, 0.4, 1.5))
     return picture(blend(body, np.array([30, 32, 22]), 0.85 * (1 - ramp(edge, 0.01, 0.035))))
@@ -216,46 +218,54 @@ def walker(lit):
     return image.resize((128, 256), Image.LANCZOS)
 
 
+def surface(stock, name, across=1, down=1, size=1024, keep=0.0, gain=1.0):
+    a = photo(stock, name, size)
+    a = a / a.mean((0, 1)) * keep + a.mean(-1, keepdims=True) / a.mean() * (1 - keep)
+    a = np.clip(1 + (a - 1) * gain, 0.2, 2.2)
+    picked = np.linspace(0, across, size, endpoint=False) % 1, np.linspace(0, down, size, endpoint=False) % 1
+    return a[(picked[1] * size).astype(int)][:, (picked[0] * size).astype(int)]
+
+
 def houses(stock, concrete, rng):
-    out, shape = {}, (512, 512)
-    stain = cloud(rng, shape, (110, 6))
-    grey = np.asarray(Image.fromarray(concrete.clip(0, 255).astype(np.uint8)).resize(shape[::-1]), float).mean(-1, keepdims=True)
-    grain = 1 + (grey / grey.mean() - 1) * 0.5
-    y, x = np.mgrid[0:512, 0:512]
+    out, shape = {}, (1024, 1024)
+    stain = cloud(rng, shape, (220, 12))
+    grain, plaster = surface(stock, "concrete_wall_008", gain=0.9), surface(stock, "beige_wall_001", 2, 2, keep=0.4)
+    y, x = np.mgrid[0:1024, 0:1024] / 2
 
     def aged(base, amount=0.3):
-        return blend(base, GRIME, amount * ramp(stain, 0.5, 2.6))
+        return blend(base, GRIME, 0.55 * amount * ramp(stain, 0.5, 2.6))
 
     siding = np.array([186, 178, 158]) * grain * np.where(y % 64 < 3, 0.72, 1.0)[..., None]
     out["wall_siding"] = picture(aged(siding, 0.2))
     tile = np.array([168, 160, 146]) * grain * np.where((y % 32 < 2) | ((x + 32 * (y // 32 % 2)) % 64 < 2), 0.8, 1.0)[..., None]
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([150, 149, 142]) * grain, 0.45))
-    bricks = np.where((y % 16 < 2) | ((x + 16 * (y // 16 % 2)) % 32 < 2), 0.72, 1.0)[..., None]
+    bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
+    out["wall_post"] = picture(aged(np.array([112, 112, 104]) * surface(stock, "worn_mossy_plasterwall", keep=0.7, gain=0.9) * (0.6 + 0.4 * grain), 0.55))
     band = np.array([188, 182, 170]) * grain
-    out["wall_plank"] = picture(aged(np.array([98, 84, 72]) * grain * np.where(y % 32 < 2, 0.75, 1.0)[..., None], 0.25))
+    out["wall_plank"] = picture(aged(np.array([104, 94, 88]) * grain, 0.25))
     out["wall_band"] = picture(aged(band, 0.3))
     out["wall_metal"] = picture(aged(np.array([176, 170, 150]) * grain * np.where(x % 32 < 4, 0.8, 1.0)[..., None], 0.3))
-    for name, colour, box in (("window", (176, 170, 156), (96, 416)), ("brown", (166, 142, 114), (150, 362)), ("brick", (138, 74, 56), (120, 392))):
-        lines = {"brick": bricks, "brown": np.where(y % 32 < 2, 0.75, 1.0)[..., None]}.get(name, 1.0)
-        face = np.array(colour) * grain * lines
+    for name, colour, box in (("window", (176, 170, 156), (96, 416)), ("brown", (178, 156, 138), (150, 362)), ("brick", (138, 74, 56), (120, 392))):
+        face = np.array(colour) * {"brick": bricks, "brown": plaster}.get(name, grain)
         if name == "brick":
             face = np.where((y > 448)[..., None], band, face)
-        window = Image.fromarray(np.clip(aged(face, 0.25), 0, 255).astype(np.uint8))
+        window = picture(aged(face, 0.25))
         draw = ImageDraw.Draw(window)
-        a, b = box
+        a, b = (2 * v for v in box)
         half = (b - a) // 2
-        draw.rectangle([a, 150, b, 372], fill=(196, 196, 190))
-        for left in (a + 12, a + half + 6):
-            for row in range(200):
-                draw.line([(left, 161 + row), (left + half - 18, 161 + row)], fill=tuple(int(v * (1.25 - row / 380)) for v in (54, 64, 68)))
-        draw.rectangle([a - 12, 372, b + 12, 384], fill=(120, 118, 110))
+        draw.rectangle([a - 6, 294, b + 6, 744], fill=(70, 68, 64))
+        draw.rectangle([a, 300, b, 744], fill=(172, 172, 166))
+        for left in (a + 24, a + half + 12):
+            for row in range(400):
+                draw.line([(left, 322 + row), (left + half - 36, 322 + row)], fill=tuple(int(v * (0.62 if row < 14 else 1.25 - row / 760)) for v in (54, 64, 68)))
+        draw.rectangle([a - 24, 744, b + 24, 768], fill=(120, 118, 110))
+        draw.rectangle([a - 24, 768, b + 24, 776], fill=(74, 72, 66))
         out[f"wall_{name}"] = window
     glass = np.array([[54, 64, 68]]) * (1.25 - np.arange(64)[:, None] / 64 * 200 / 380)
     out["window_glow"] = Image.fromarray(np.repeat(glass[:, None], 16, 1).clip(0, 255).astype(np.uint8))
-    metal = photo(stock, "box_profile_metal_sheet", 512)
-    ribs = metal.mean(-1, keepdims=True) / metal.mean()
-    for name, colour in (("red", (82, 54, 53)), ("brown", (78, 57, 50)), ("grey", (98, 90, 82))):
+    ribs = surface(stock, "corrugated_iron_02")
+    for name, colour in (("red", (54, 29, 25)), ("brown", (78, 57, 50)), ("grey", (98, 90, 82))):
         out[f"roof_{name}"] = picture(aged(np.array(colour) * ribs, 0.3))
     out["roof_flat"] = picture(aged(np.array([158, 162, 162]) * grain, 0.35))
     out["roof_concrete"] = out["wall_concrete"]
@@ -296,7 +306,8 @@ def pictures(cache):
     out["beam_white"] = picture(blend(np.array([206, 208, 204]) * (0.94 + 0.06 * speck), np.array([128, 122, 104]), 0.3 * ramp(cloud(own, speck.shape[:2], (60, 14)), 0.9, 2.6)))
     out["band_orange"] = picture(np.array([226, 116, 34]) * (0.9 + 0.1 * speck))
     out["sill_rust"] = picture(blend(np.array([112, 54, 42]) * (0.8 + 0.2 * speck), np.array([66, 40, 34]), 0.55 * ramp(cloud(own, speck.shape[:2], 45), 0.2, 1.8)))
-    out["road_green"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [118, 150, 128])
+    out["road_green"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [58, 70, 59])
+    out["road_pale"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * 0.6 * [67, 64, 56] + 0.4 * np.array([67, 64, 56]))
     out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [112, 58, 48])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))

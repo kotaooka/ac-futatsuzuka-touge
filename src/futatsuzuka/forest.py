@@ -7,6 +7,7 @@ from . import canopy, land, trees
 from .grid import ORIGIN
 from .hardware import unit
 from .mesh import dense_edge, inside_polygon, to_track
+from .paint import weeds
 from .parts import merge
 
 NEAR = 34.0
@@ -27,6 +28,8 @@ LEAFY = 0.008
 STEEP = 1.2
 TRUNK = 48
 TWIG = 15
+TILT = 0.55
+UNDER = 11.0
 
 
 def spread(points, gap, taken=None):
@@ -243,8 +246,9 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
         return []
     out = unit(np.c_[-rise[:, 0], np.ones(len(rise)), rise[:, 1]])
     foot = to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin) + out * rng.uniform(0.08, 0.22, len(spots))[:, None]
-    along = unit(np.cross(out, [0.0, 1.0, 0.0]))
-    down = np.cross(along, out)
+    leaf = unit(out + rng.uniform(-TILT, TILT, out.shape))
+    along = unit(np.cross(leaf, [0.0, 1.0, 0.0]))
+    down = np.cross(along, leaf)
     turn = rng.uniform(0, 2 * np.pi, len(spots))[:, None]
     a, b = along * np.cos(turn) + down * np.sin(turn), down * np.cos(turn) - along * np.sin(turn)
     half = size * rng.uniform(0.7, 1.25, len(spots))[:, None] / 2
@@ -254,6 +258,28 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     normal = np.repeat(unit(out + [0, 0.7, 0]), 4, 0)
     quad = np.array([[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]])
     return [(p[k], uv[k], normal[4 * k : 4 * k + 4], quad) for k in np.lexsort((foot[:, 2], foot[:, 0]))]
+
+
+def undergrowth(road, shapes, blocks, held, tall, ground, origin=ORIGIN, step=0.95, seed=15):
+    rng = np.random.default_rng(seed)
+    lo, hi = road.centre.min(0) - UNDER - 8, road.centre.max(0) + UNDER + 8
+    spots = jittered(*lo, *hi, step, rng)
+    gap = cKDTree(np.concatenate(rims(road, shapes))).query(spots)[0]
+    spots = spots[(gap > 1.5) & (gap < UNDER) & ~on_paving(road, shapes, spots)]
+    shade = np.max([np.nan_to_num(tall.sample(spots[:, 0] + dx, spots[:, 1] + dy, order=0)) for dx, dy in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))], axis=0)
+    level = [ground.sample(spots[:, 0] + dx, spots[:, 1] + dy) for dx, dy in ((0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4))]
+    slope = np.hypot(level[0] - level[1], level[2] - level[3]) / 0.8
+    spots = spots[(shade > 5) & (slope < STEEP * 1.6) & (rng.random(len(spots)) < 0.25 + 0.7 * weeds(spots[:, 0], spots[:, 1]))]
+    flat = np.c_[spots, np.zeros(len(spots))]
+    spots = off(flat[(above(road, held, flat, rng) == flat).all(1)], blocks)[:, :2]
+    foot = to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin)
+    out = []
+    for at in foot[np.lexsort((foot[:, 2], foot[:, 0]))]:
+        p, uv, normal, tris = trees.bush(rng.uniform(0.38, 0.75), rng, count=7)
+        root = (p.reshape(-1, 6, 3)[:, :2].mean(1) + at).repeat(6, 0)
+        lift = np.nan_to_num(ground.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - at[1])
+        out.append((p + at + lift[:, None] * [0, 1, 0], uv, normal, tris))
+    return out
 
 
 def dropped(part, bad, per):
@@ -359,5 +385,10 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
         for g in np.unique(group):
             meshes += merge(f"VINE_{g}", "leafy", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False)
+    lower = undergrowth(road, shapes, blocks, held, tall, floor, origin)
+    if lower:
+        group = cells(np.array([part[0][0, [0, 2]] for part in lower]), TILE)
+        for g in np.unique(group):
+            meshes += merge(f"BUSH_LOW_{g}", "leafy", [lower[i] for i in np.flatnonzero(group == g)], shadows=False, lod_out=90.0)
     solid = np.flatnonzero(gap < STILL)
-    return meshes, [(foot[i], 0.011 * spots[i, 2]) for i in solid], {"trees": len(spots), "near": int(near.sum()), "shrubs": len(low) + len(creeping), "conifer": int((kind == "conifer").sum())}
+    return meshes, [(foot[i], 0.011 * spots[i, 2]) for i in solid], {"trees": len(spots), "near": int(near.sum()), "shrubs": len(low) + len(creeping) + len(lower), "conifer": int((kind == "conifer").sum())}

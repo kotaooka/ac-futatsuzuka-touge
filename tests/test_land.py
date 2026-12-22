@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,6 +9,8 @@ from scipy.spatial import cKDTree
 from futatsuzuka import drawn, land
 from futatsuzuka.grid import Raster
 from futatsuzuka.mesh import inside_polygon
+
+DATA = Path(__file__).parents[1] / "data"
 
 
 class Slope:
@@ -184,3 +187,40 @@ def test_the_south_east_corner_is_paved_right_up_to_the_junction():
     corner = next(knots[:, :2] for name, _, knots in land.load(data / "paved.csv") if name == "corner")
     beside = rim[(rim[:, 0] > 3) & (rim[:, 0] < 13.5) & (rim[:, 1] > 519) & (rim[:, 1] < 529)]
     assert len(beside) > 80 and inside_polygon(beside, corner).all()
+
+
+def test_every_movable_barrier_at_the_y_junction_stands_on_paving():
+    from pathlib import Path
+
+    from futatsuzuka import junction, structures
+    from futatsuzuka.grid import ORIGIN
+
+    data = Path(__file__).resolve().parents[1] / "data"
+    paving = [junction.load(data / "junctions.json")["y"] - ORIGIN] + [knots[:, :2] for _, kind, knots in land.load(data / "paved.csv") if kind == "lot"]
+    barriers = [thing for thing in structures.load(data / "structures.csv") if thing.kind == "movable"]
+    assert len(barriers) == 12
+    for thing in barriers:
+        line = np.linspace(thing.points[0, :2], thing.points[1, :2], 9)
+        assert np.any([inside_polygon(line, shape) for shape in paving], axis=0).all(), thing.points
+
+
+@pytest.mark.data
+def test_no_paved_lot_runs_over_the_white_line_at_the_edge_of_the_road():
+    import pickle
+
+    from futatsuzuka.build import NO_LINES
+
+    saved = DATA.parent / "cache" / "road.pkl"
+    if not saved.exists():
+        pytest.skip("needs a measured road")
+    held = pickle.loads(saved.read_bytes())
+    road, lines = held["road"], held["lines"]
+    s = road.s[cKDTree(road.centre).query(lines["centre"])[1]]
+    for name, kind, knots in land.load(DATA / "paved.csv"):
+        if kind != "lot":
+            continue
+        shape = knots[:, :2] + land.ORIGIN
+        for side in ("left", "right"):
+            line = lines[side][s > NO_LINES, :2]
+            assert not inside_polygon(line, shape).any(), (name, side)
+            assert cKDTree(land.ringed(shape, 0.05)).query(line)[0].min() > 0.08, (name, side)

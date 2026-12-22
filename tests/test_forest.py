@@ -84,3 +84,38 @@ def test_no_tree_stands_in_the_middle_of_a_large_building():
     spots = np.array([[10, 10, 8.0], [30, 10, 8.0], [19.5, 10, 8.0]])
     kept = forest.roomy(spots, [hall])
     assert kept[:, :2].tolist() == [[30, 10]]
+
+
+class Steep:
+    def sample(self, east, north, order=1):
+        return np.broadcast_arrays(np.maximum(np.abs(np.asarray(east, float)) - 4.0, 0) * 2.0, np.asarray(north, float))[0]
+
+
+def test_creepers_on_a_steep_bank_are_tilted_every_way_instead_of_lying_flat_on_it(road):
+    normals = []
+    for p, *_ in forest.vines(road, [], [], [], Steep(), origin=(0, 0)):
+        n = np.cross(p[1] - p[0], p[3] - p[0])
+        normals.append(n / np.linalg.norm(n) * np.sign(n[1]))
+    normals = np.array(normals)
+    bank = np.array([-2.0, 1.0, 0.0]) / np.sqrt(5)
+    east = np.abs(normals @ bank) > np.abs(normals @ (bank * [-1, 1, 1]))
+    lean = np.degrees(np.arccos(np.clip(np.abs(normals[east] @ bank), 0, 1)))
+    assert np.median(lean) > 15 and lean.max() < 70
+
+
+class Gentle:
+    def sample(self, east, north, order=1):
+        return np.broadcast_arrays(np.maximum(np.abs(np.asarray(east, float)) - 4.0, 0) * 0.7, np.asarray(north, float))[0]
+
+
+def test_undergrowth_grows_only_under_trees_and_off_the_road_and_stands_on_the_bank(road):
+    tall = Raster(np.where(np.arange(120)[None] >= 60, 12.0, 0.0).repeat(240, 0).astype(np.float32), -30.0, 10.0, 0.5)
+    parts = forest.undergrowth(road, [], [], [], tall, Gentle(), origin=(0, 0))
+    assert len(parts) > 100
+    p = np.concatenate([part[0] for part in parts])
+    root = np.array([part[0].mean(0) for part in parts])
+    root = root[(root[:, 2] > 2) & (root[:, 2] < 98)]
+    assert (root[:, 0] > 4.8).all() and (root[:, 0] < 4 + forest.UNDER + 0.5).all()
+    above = p[:, 1] - Gentle().sample(p[:, 0], -p[:, 2])
+    assert np.percentile(above, 95) < 0.9 and above.max() > 0.3
+    assert min((part[0][:, 1] - Gentle().sample(part[0][:, 0], -part[0][:, 2])).min() for part in parts) > -0.6

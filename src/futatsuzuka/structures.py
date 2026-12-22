@@ -20,7 +20,7 @@ LIT = 0.4
 PANEL = 3.6
 PILLAR = 0.32
 NOTICES = {"arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
-TILE = {"red": (0.9, 1.8), "brown": (0.9, 1.8), "grey": (0.9, 1.8), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
+TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
 @dataclass
@@ -330,7 +330,7 @@ def post(foot, wide, high=3.0):
 def gatepost(foot, high, face, style, wide=0.85, deep=0.55):
     right = np.cross(UP, face)
     axes = (right, UP, face)
-    made = {"wall_concrete": [hardware.block(foot + UP * (high - 0.6) / 2, axes, (wide, high + 0.6, deep))]}
+    made = {"wall_post": [hardware.block(foot + UP * (high - 0.6) / 2, axes, (wide, high + 0.6, deep))]}
     made["steel"] = [hardware.block(foot + UP * (high - 0.35) + face * (deep / 2 + 0.04) + right * k * 0.12, axes, (0.12, 0.1, 0.08)) for k in (-1, 1)]
     if style:
         made[f"sign_{style}"] = [picture(foot + UP * (high - 1.6) + face * (deep / 2 + 0.02), face, 0.45, 1.2)]

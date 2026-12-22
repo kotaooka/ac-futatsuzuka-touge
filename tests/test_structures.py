@@ -266,7 +266,7 @@ def test_a_standing_notice_blocks_a_car_across_its_whole_board():
 
 def test_a_gatepost_is_a_tall_concrete_pillar_with_its_name_plate_on_the_road_face():
     made, hits = one("gatepost", [[0, 0]], high=2.9, style="home_plate", facing=180)
-    pillar = np.concatenate([q[0] for q in made["wall_concrete"]])
+    pillar = np.concatenate([q[0] for q in made["wall_post"]])
     assert pillar[:, 1].max() == pytest.approx(2.9, abs=0.02)
     assert 0.7 < np.ptp(pillar[:, 0]) < 1.0 and 0.4 < np.ptp(pillar[:, 2]) < 0.7
     plate = made["sign_home_plate"][0][0]

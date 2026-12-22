@@ -8,6 +8,7 @@ API = "https://api.polyhaven.com/files/"
 TEXTURES = (
     "asphalt_02", "leafy_grass", "forest_ground_04", "forest_leaves_04", "concrete_moss", "mossy_rock",
     "concrete_wall_006", "box_profile_metal_sheet", "japanese_cedar_bark", "jolcham_oak_bark_01",
+    "beige_wall_001", "red_brick_03", "concrete_wall_008", "corrugated_iron_02", "worn_mossy_plasterwall",
 )
 MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fence": ("wire_diff", "posts_diff")}
 MAPS = ("Diffuse", "nor_dx")

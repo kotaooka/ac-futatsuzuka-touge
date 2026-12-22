@@ -8,7 +8,7 @@ from .mesh import to_track
 VOXEL = 0.4
 REACH = 60.0
 SKIP = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR", "LINE")
-THIN = ("wire", "net", "tuft", "spray", "flag", "white", "yellow", "road_red", "road_green")
+THIN = ("wire", "net", "tuft", "spray", "flag", "white", "yellow", "road_red", "road_green", "road_pale")
 FLOOR = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER")
 PAVED = ("1ROAD",)
 SHIFT = 1 << 20

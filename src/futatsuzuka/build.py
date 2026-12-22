@@ -218,7 +218,7 @@ SEEN = {"spray": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"arm": "steel", "post_white": "beam_white", "pole_white": "beam_white"}
-FLAT = ("wire", "tuft", "window_glow", "fence_parts", "white", "yellow", "manhole", "flag", "road_red", "road_green")
+FLAT = ("wire", "tuft", "window_glow", "fence_parts", "white", "yellow", "manhole", "flag", "road_red", "road_green", "road_pale")
 PAINT = ("white", "yellow")
 
 

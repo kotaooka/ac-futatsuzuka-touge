@@ -445,3 +445,17 @@ def test_the_two_way_arrow_is_a_broad_solid_arrow_on_a_yellow_board():
     assert np.flatnonzero(high).min() < 0.08 * len(high) and np.flatnonzero(high).max() > 0.92 * len(high)
     wide, tall, _ = structures.NOTICES["arrow_both"]
     assert 1.3 < wide / tall < 1.5
+
+
+class Creeping:
+    def sample(self, east, north, order=1):
+        away = np.broadcast_arrays(np.asarray(east, float), np.asarray(north, float))[0] - 4.0
+        return np.interp(away, [0, 0.4, 0.6, 1.0, 1.2, 1.5, 2.0, 2.5, 5.0], [0, 0.12, 0.21, 0.6, 1.04, 1.64, 2.78, 3.57, 5.4])
+
+
+def test_the_foot_of_a_leaning_wall_covers_the_bank_that_rises_before_it():
+    p = verge.wall(straight(), row("wall", 20, 60, "left", [1.1, 4.6], "stone"), Creeping(), (0, 0))["face_stone"][0][0]
+    middle = p[np.abs(p[:, 2] - 40) < 0.51]
+    middle = middle[np.argsort(middle[:, 0])]
+    at = np.linspace(4.75, 5.1, 8)
+    assert (np.interp(at, middle[:, 0], middle[:, 1]) > Creeping().sample(at, 0) - 0.02).all()

@@ -270,11 +270,9 @@ def leaves(groups, floor, trunks, report):
             report.tell(f"{name}：枝から離れた葉", wrong)
             continue
         if name == "VINE":
-            n = np.concatenate([m.points[1::4] - m.points[::4] for m in groups[name]])
-            n = np.cross(n, np.concatenate([m.points[3::4] - m.points[::4] for m in groups[name]]))
-            n /= np.linalg.norm(n, axis=1)[:, None]
             card = np.concatenate([m.points.reshape(-1, 4, 3).mean(1) for m in groups[name]])
-            gap = np.minimum(cast(floor, card, n), cast(floor, card, -n))
+            ways = np.array([(0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (1, -1, 0), (-1, -1, 0), (0, -1, 1), (0, -1, -1)], float)
+            gap = np.min([cast(floor, card, np.tile(way / np.linalg.norm(way), (len(card), 1))) for way in ways], axis=0)
             report.tell("VINE：崖から離れている", [(gap[k], name, card[k]) for k in np.flatnonzero(gap > 0.6)])
             continue
         h = above(floor, p)

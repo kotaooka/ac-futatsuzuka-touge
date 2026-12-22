@@ -44,4 +44,4 @@ def test_a_damaged_file_is_not_kept(tmp_path):
 
 
 def test_the_list_covers_what_the_pictures_use():
-    assert {row[0] for row in looks.DETAILS.values()} | {"asphalt_02", "concrete_wall_006", "box_profile_metal_sheet", "japanese_cedar_bark", "jolcham_oak_bark_01"} == set(assets.TEXTURES)
+    assert {row[0] for row in looks.DETAILS.values()} | {"asphalt_02", "concrete_wall_006", "box_profile_metal_sheet", "japanese_cedar_bark", "jolcham_oak_bark_01", "beige_wall_001", "red_brick_03", "concrete_wall_008", "corrugated_iron_02", "worn_mossy_plasterwall"} == set(assets.TEXTURES)

@@ -6,9 +6,9 @@ from .grid import ORIGIN
 from .mesh import to_track
 
 ROADS = ("road_?", "lane")
-LINES = ("white", "yellow", "road_red", "road_green", "manhole")
+LINES = ("white", "yellow", "road_red", "road_green", "road_pale", "manhole")
 GRASS = ("ground_?", "land_?")
-STONE = ("gutter_?", "face_?", "wall_concrete", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
+STONE = ("gutter_?", "face_?", "wall_concrete", "wall_post", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
 SMOOTH = ("rail", "steel", "beam_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "wall_metal", "roof_red", "roof_grey", "pole_parts")
 ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "tuft", "hedge", "bark_?", "net")
 SOAKED = (*ROADS, *STONE)

@@ -126,11 +126,12 @@ def terrain(dem, road, rings=RINGS, pads=(), shelves=(), fine=None):
         clouds.append(g)
         inner = reach
     g = np.concatenate(clouds)
+    across = np.linspace(0, 1, road.heights.shape[1])
     sides = [
         dense_edge(np.c_[road.left, road.heights[:, -1]]),
         dense_edge(np.c_[road.right, road.heights[:, 0]]),
-        dense_edge(np.c_[road.position([0, 1])[0], road.heights[0, [0, -1]]]),
-        dense_edge(np.c_[road.position([0, 1])[-1], road.heights[-1, [0, -1]]]),
+        dense_edge(np.c_[road.position(across)[0], road.heights[0]]),
+        dense_edge(np.c_[road.position(across)[-1], road.heights[-1]]),
     ]
     edges3 = np.concatenate([sides[0], sides[1], *(x[1:-1] for x in sides[2:])])
     for line in shelves:

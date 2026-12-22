@@ -21,6 +21,7 @@ PAINTED = 0.016
 CLEAR = 0.006
 FACED = 0.14
 FOOT = 1.0
+LEAN = 0.45
 BULGE = 0.2
 RIB = 0.22
 RIB_GAP = 2.0
@@ -91,13 +92,22 @@ def fronted(road, row, dem, origin):
     return p, n, p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
 
 
+def footing(face, toe):
+    down = face[:, :1] - face[:, 1:2]
+    flat = down * [1, 0, 1]
+    long = np.linalg.norm(flat, axis=-1, keepdims=True)
+    reach = np.minimum(FOOT * long / np.maximum(-down[..., 1:2], 0.2), LEAN * toe)
+    return face[:, :1] + flat / np.maximum(long, 1e-6) * reach - UP * FOOT
+
+
 def wall(road, row, dem, origin):
     lumpy = row.style == "boulder"
     p, n, face = fronted(road, row, dem, origin)
-    face = np.concatenate([face[:, :1] - UP * FOOT, face, p[:, -1:] - UP * 0.3], 1)
+    face = np.concatenate([footing(face, row.offsets[0]), face, p[:, -1:] - UP * 0.3], 1)
     normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
     up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
+    up += FOOT - up[:, 1:2]
     uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
     if lumpy:
         height, _ = boulders.field(uv[..., 0], uv[..., 1])
@@ -214,7 +224,7 @@ def faced(road, row, dem, origin):
     else:
         p, n = slope(road, row, dem, origin)
         p = p + n * (FACED + 0.03)
-    p = np.concatenate([p[:, :1] - UP * 0.5, p], 1)
+    p = np.concatenate([footing(p, row.offsets[0]) if row.kind == "wall" else p[:, :1] - UP * 0.5, p], 1)
     n = np.concatenate([n[:, :1], n], 1)
     return hardware.wound(p.reshape(-1, 3), np.zeros((p.shape[0] * p.shape[1], 2)), n.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
 

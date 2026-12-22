@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from test_road import synthetic
 
 from futatsuzuka.mesh import (
@@ -176,3 +177,25 @@ def test_ground_inside_a_fold_of_the_road_edge_is_kept_and_ground_under_the_road
     tris = np.array([[0, 1, 4], [0, 4, 3], [0, 6, 7], [0, 7, 2]])
     kept = mended(road, points, tris, np.ones(4, bool))
     assert kept.tolist() == tris[2:].tolist()
+
+
+def test_the_ground_meets_the_end_of_a_crowned_road_without_a_lip():
+    from scipy.spatial import cKDTree
+
+    from futatsuzuka.mesh import terrain
+    from futatsuzuka.road import Road
+
+    s = np.arange(0.0, 60.5, 0.5)
+    centre = np.c_[np.zeros(len(s)), -s]
+    crowned = Road(centre, centre + [4, 0], centre - [4, 0], np.tile([0.0, 0.03, 0.05, 0.03, 0.0], (len(s), 1)), np.zeros(len(s), bool))
+
+    class Level:
+        def sample(self, east, north, order=1):
+            return np.zeros(np.broadcast_shapes(np.shape(east), np.shape(north)))
+
+    points, _ = terrain(Level(), crowned)
+    for end in (0, -1):
+        rim = crowned.position(np.linspace(0, 1, 5))[end]
+        gap, i = cKDTree(points[:, :2]).query(rim)
+        assert gap.max() < 0.02
+        assert points[i, 2] == pytest.approx(crowned.heights[end], abs=0.002)
