@@ -141,8 +141,8 @@ def rocks(stock, rng, size=1024):
 def gravel(rng, size=512):
     stones = gaussian_filter(rng.normal(0, 1, (size, size)), 1.2, mode="wrap")
     coarse = gaussian_filter(rng.normal(0, 1, (size, size)), 6, mode="wrap")
-    grey = 168 + 34 * stones / stones.std() + 10 * coarse / coarse.std()
-    grey -= 40 * (rng.random((size, size)) < 0.04)
+    grey = 72 + 15 * stones / stones.std() + 5 * coarse / coarse.std()
+    grey -= 18 * (rng.random((size, size)) < 0.04)
     grey = gaussian_filter(grey, 0.6, mode="wrap")
     tint = np.array([1.0, 0.985, 0.95])
     return Image.fromarray(np.clip(grey[..., None] * tint, 0, 255).astype(np.uint8), "RGB")
