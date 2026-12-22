@@ -276,75 +276,111 @@ def crossing(points, long):
     return [np.array([m - across, m + across]) for m in middle]
 
 
-SHAFT = 0.15
+SHAFT = 0.075
 AHEAD = (2.5, 0.225)
-TURN = (2.2, 0.3)
-LEAN = (15.0, 1.0, 0.3)
-BRANCH = (0.3, 17.0, 0.5, 2.5, 1.0, 0.25)
+SPLIT = (2.2, 0.225)
+HEAD = ((0.38, 5.0), (0.74, 3.96), (0.225, 2.76), 4.1)
+BRANCH = ((-0.6, 2.5), (-0.85, 1.45), (-0.225, 0.3), 2.1)
+CURVES = (1.0, 0.5)
 SUNK = 0.011
+FINE = 0.4
 
 
-def pointer(tip, way, height, origin, long=AHEAD[0], half=AHEAD[1]):
-    side = np.array([-way[1], way[0]])
-    neck = tip - way * long
-    head = np.array([neck - side * half, neck + side * half, tip])
-    spots = to_track(np.c_[head, height(head) + PAINTED], origin)
-    return hardware.wound(spots, np.array([[0.2, 0], [0.8, 0], [0.5, 0.6]]), np.tile(UP, (3, 1)), np.array([[0, 1, 2]]))
+def swerve(top, low_x, steps=10):
+    x, y = top
+    big, small = CURVES
+    turn = np.arccos(1 - abs(x - low_x) / (big + small))
+    sign = np.sign(low_x - x)
+    a = np.linspace(0, turn, steps)[:, None]
+    first = np.c_[x + sign * big * (1 - np.cos(a)), y - big * np.sin(a)]
+    bottom = y - (big + small) * np.sin(turn)
+    second = np.c_[low_x - sign * small * (1 - np.cos(a[::-1])), bottom + small * np.sin(a[::-1])]
+    return np.vstack([first, second[1:]])
 
 
-def turned(root, way, turn, lean, radius, knee, reach, long):
-    a = np.radians(lean)
-    t = np.linspace(0, a, 9)[:, None]
-    arc = root + way * knee + turn * radius * (1 - np.cos(t)) + way * radius * np.sin(t)
-    axis = way * np.cos(a) + turn * np.sin(a)
-    tip = arc[-1] + axis * reach
-    return np.vstack([root, arc, tip - axis * (long - 0.02)]), tip, axis
+def outline(turn="", long=5.0):
+    h = SHAFT
+    if turn == "right":
+        tip, barb, heel, start = HEAD
+        tip, barb, heel = (np.array(p) + [0, long - 5.0] for p in (tip, barb, heel))
+        down = swerve((tip[0], start + long - 5.0), -h)
+        return np.vstack([[-h, 0], [h, 0], [h, heel[1]], heel, barb, tip, down])
+    size, half = SPLIT if turn == "straight_left" else AHEAD
+    base = long - size
+    straight = np.array([[-h, 0], [h, 0], [h, base], [half, base], [0, long], [-half, base], [-h, base]])
+    if turn != "straight_left":
+        return straight
+    tip, barb, heel, start = BRANCH
+    up = swerve((tip[0], start), -h)[::-1]
+    return np.vstack([straight[:-1], [-h, base], up, tip, barb, heel, [-h, heel[1]]])
+
+
+def ears(plan):
+    x, y = plan.T
+    order = list(range(len(plan))) if (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() > 0 else list(range(len(plan)))[::-1]
+    tris = []
+    while len(order) > 3:
+        for k in range(len(order)):
+            i, j, m = order[k - 1], order[k], order[(k + 1) % len(order)]
+            a, b, c = plan[i], plan[j], plan[m]
+            if (b - a)[0] * (c - a)[1] - (b - a)[1] * (c - a)[0] <= 1e-12:
+                continue
+            rest = plan[[q for q in order if q not in (i, j, m)]]
+            d = [(c - b)[0] * (rest - b)[:, 1] - (c - b)[1] * (rest - b)[:, 0], (a - c)[0] * (rest - c)[:, 1] - (a - c)[1] * (rest - c)[:, 0], (b - a)[0] * (rest - a)[:, 1] - (b - a)[1] * (rest - a)[:, 0]]
+            if len(rest) and ((d[0] >= 0) & (d[1] >= 0) & (d[2] >= 0)).any():
+                continue
+            tris.append([i, j, m])
+            order.pop(k)
+            break
+        else:
+            raise ValueError("輪郭が交差している")
+    return plan, np.array(tris + [order])
+
+
+def finer(plan, tris, step=FINE):
+    points, out = [tuple(p) for p in plan], []
+    index = {p: k for k, p in enumerate(points)}
+
+    def at(p):
+        key = (round(p[0], 9), round(p[1], 9))
+        if key not in index:
+            index[key] = len(points)
+            points.append(key)
+        return index[key]
+
+    todo = [tuple(t) for t in tris]
+    while todo:
+        i, j, m = todo.pop()
+        a, b, c = (np.array(points[q]) for q in (i, j, m))
+        sides = [np.hypot(*(b - a)), np.hypot(*(c - b)), np.hypot(*(a - c))]
+        if max(sides) <= step:
+            out.append([i, j, m])
+            continue
+        k = int(np.argmax(sides))
+        (p, q, r) = [(i, j, m), (j, m, i), (m, i, j)][k]
+        mid = at((np.array(points[p]) + np.array(points[q])) / 2)
+        todo += [(p, mid, r), (mid, q, r)]
+    return np.array(points, float), np.array(out)
+
+
+def fill(plan, height, origin, lift, uv=None):
+    flat, tris = finer(*ears(np.asarray(plan, float)))
+    spots = to_track(np.c_[flat, height(flat) + lift], origin)
+    return hardware.wound(spots, (flat - flat.min(0)) / 4 if uv is None else uv(flat), np.tile(UP, (len(flat), 1)), tris)
 
 
 def arrow(points, height, origin, turn=""):
     tail, tip = points
     long = np.hypot(*(tip - tail))
     way = (tip - tail) / long
-    left = np.array([-way[1], way[0]])
-    if turn == "right":
-        lean, radius, neck = LEAN
-        reach = neck + TURN[0]
-        knee = long - radius * np.sin(np.radians(lean)) - reach * np.cos(np.radians(lean))
-        line, end, axis = turned(tail, way, -left, lean, radius, knee, reach, TURN[0])
-        return [ribbon(line, SHAFT, height, origin), pointer(end, axis, height, origin, *TURN)]
-    head = (TURN[0], AHEAD[1]) if turn == "straight_left" else AHEAD
-    made = [ribbon(np.array([tail, tip - way * (head[0] - 0.02)]), SHAFT, height, origin), pointer(tip, way, height, origin, *head)]
-    if turn == "straight_left":
-        start, lean, radius, top, size, half = BRANCH
-        reach = (top - start - radius * np.sin(np.radians(lean))) / np.cos(np.radians(lean))
-        line, end, axis = turned(tail + way * start, way, left, lean, radius, 0, reach, size)
-        made += [ribbon(line, SHAFT, height, origin), pointer(end, axis, height, origin, size, half)]
-    return made
+    right = np.array([way[1], -way[0]])
+    local = outline(turn, long)
+    plan = tail + local[:, :1] * right + local[:, 1:] * way
+    return [fill(plan, height, origin, PAINTED, lambda flat: np.c_[(flat - tail) @ right / 2 + 0.5, (flat - tail) @ way / 1.6])]
 
 
-def area(points, height, origin, step=0.4):
-    plan = np.asarray(points, float)
-    x, y = plan.T
-    if (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() < 0:
-        plan = plan[::-1]
-    spots, tris = [], []
-    for k in range(1, len(plan) - 1):
-        a, b, c = plan[0], plan[k], plan[k + 1]
-        n = max(int(np.ceil(max(np.hypot(*(b - a)), np.hypot(*(c - b)), np.hypot(*(a - c))) / step)), 1)
-        index = {}
-        for i in range(n + 1):
-            for j in range(n + 1 - i):
-                index[i, j] = sum(map(len, spots)) + len(index)
-        corner = np.array([a + (b - a) * i / n + (c - a) * j / n for i, j in index])
-        for (i, j), at in index.items():
-            if (i + 1, j) in index and (i, j + 1) in index:
-                tris.append([at, index[i + 1, j], index[i, j + 1]])
-            if (i + 1, j) in index and (i + 1, j - 1) in index and j > 0:
-                tris.append([at, index[i + 1, j - 1], index[i + 1, j]])
-        spots.append(corner)
-    flat = np.concatenate(spots)
-    lifted = to_track(np.c_[flat, height(flat) + SUNK], origin)
-    return hardware.wound(lifted, (flat - flat.min(0)) / 4, np.tile(UP, (len(flat), 1)), np.array(tris))
+def area(points, height, origin):
+    return fill(points, height, origin, SUNK)
 
 
 def lid(at, height, origin, count=20):

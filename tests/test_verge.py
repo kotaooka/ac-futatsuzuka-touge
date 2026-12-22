@@ -183,48 +183,64 @@ def test_a_line_keeps_its_corners():
     assert angle.max() > 40
 
 
-def heads(kind):
+def near(outline, point, tol=0.02):
+    return np.hypot(*(outline - point).T).min() < tol
+
+
+def radius(a, b, c):
+    ab, bc, ca = np.hypot(*(b - a)), np.hypot(*(c - b)), np.hypot(*(a - c))
+    twice = abs((b - a)[0] * (c - a)[1] - (b - a)[1] * (c - a)[0])
+    return ab * bc * ca / (2 * twice)
+
+
+def flat_area(outline):
+    x, y = outline.T
+    return abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum()) / 2
+
+
+def painted_area(kind):
     made = verge.painted(straight(), [(kind, np.array([[0.0, 0.0], [0.0, 5.0]]), 0.0, "white")], Bank(), (0, 0))
-    tips = [q[0][:, [0, 2]] * [1, -1] for q in made["white"] if len(q[0]) == 3]
-    every = np.concatenate([q[0][:, [0, 2]] * [1, -1] for q in made["white"]])
-    return tips, every
+    total = 0.0
+    for p, _, _, t in made["white"]:
+        q = p[:, [0, 2]] * [1, -1]
+        u, v = q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]
+        cross = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+        assert (cross > 0).all()
+        total += cross.sum() / 2
+    return total
 
 
-def shape(tip):
-    apex, base = tip[2], tip[:2].mean(0)
-    axis = apex - base
-    return apex, np.hypot(*axis), np.hypot(*(tip[1] - tip[0])), np.degrees(np.arctan2(axis[0], axis[1]))
+def test_a_straight_arrow_follows_the_order_drawing():
+    o = verge.outline("")
+    assert near(o, [0, 5]) and near(o, [-0.225, 2.5]) and near(o, [0.225, 2.5])
+    assert near(o, [-0.075, 0]) and near(o, [0.075, 0]) and o[:, 0].max() == pytest.approx(0.225)
 
 
-def stem(every):
-    low = every[every[:, 1] < 1.0]
-    return low[:, 0].max() - low[:, 0].min()
+def test_a_right_turn_arrow_steps_out_and_bends_with_radii_one_metre_and_half_a_metre_as_in_the_order():
+    o = verge.outline("right")
+    assert near(o, [0.38, 5]) and near(o, [0.74, 3.96]) and near(o, [0.225, 2.76]) and near(o, [0.075, 2.76])
+    assert o[:, 0].min() == pytest.approx(-0.075) and o[:, 0].max() == pytest.approx(0.74)
+    bend = o[(o[:, 0] < 0.37) & (o[:, 0] > -0.07) & (o[:, 1] > 2.9) & (o[:, 1] < 4.1)]
+    bend = bend[np.argsort(-bend[:, 1])]
+    upper, lower = bend[: len(bend) // 2], bend[len(bend) // 2 :]
+    assert radius(*upper[[0, len(upper) // 2, -1]]) == pytest.approx(1.0, abs=0.02)
+    assert radius(*lower[[0, len(lower) // 2, -1]]) == pytest.approx(0.5, abs=0.02)
 
 
-def test_a_straight_arrow_is_five_metres_with_a_long_narrow_head_as_in_the_order():
-    tips, every = heads("arrow")
-    apex, long, wide, lean = shape(tips[0])
-    assert len(tips) == 1 and apex == pytest.approx([0, 5], abs=1e-6)
-    assert long == pytest.approx(2.5, abs=0.01) and wide == pytest.approx(0.45, abs=0.01) and lean == pytest.approx(0, abs=0.1)
-    assert stem(every) == pytest.approx(0.15, abs=0.005) and every[:, 1].min() == pytest.approx(0, abs=0.01)
+def test_a_straight_and_left_arrow_has_a_branch_bending_away_with_the_same_radii():
+    o = verge.outline("straight_left")
+    assert near(o, [0, 5]) and near(o, [-0.225, 2.8]) and near(o, [0.225, 2.8])
+    assert near(o, [-0.6, 2.5]) and near(o, [-0.225, 0.3]) and o[:, 0].max() == pytest.approx(0.225)
+    bend = o[(o[:, 0] > -0.59) & (o[:, 0] < -0.08) & (o[:, 1] > 0.9) & (o[:, 1] < 2.1)]
+    bend = bend[np.argsort(-bend[:, 1])]
+    upper, lower = bend[: len(bend) // 2], bend[len(bend) // 2 :]
+    assert radius(*upper[[0, len(upper) // 2, -1]]) == pytest.approx(1.0, abs=0.02)
+    assert radius(*lower[[0, len(lower) // 2, -1]]) == pytest.approx(0.5, abs=0.02)
 
 
-def test_a_right_turn_arrow_bends_its_stem_and_leans_its_head_to_the_right_as_in_the_order():
-    tips, every = heads("arrow_right")
-    apex, long, wide, lean = shape(tips[0])
-    assert len(tips) == 1 and apex[1] == pytest.approx(5, abs=0.01) and 0.3 < apex[0] < 0.9
-    assert long == pytest.approx(2.2, abs=0.01) and wide == pytest.approx(0.6, abs=0.01) and 8 < lean < 25
-    assert stem(every) == pytest.approx(0.15, abs=0.005) and every[:, 0].min() > -0.4 and every[:, 1].min() == pytest.approx(0, abs=0.01)
-
-
-def test_a_straight_and_left_arrow_has_a_short_branch_leaning_to_the_left_as_in_the_order():
-    tips, every = heads("arrow_straight_left")
-    tips = sorted(tips, key=lambda t: t[2][0])
-    assert len(tips) == 2
-    (bend, _, _, lean), (ahead, long, wide, upright) = shape(tips[0]), shape(tips[1])
-    assert ahead == pytest.approx([0, 5], abs=1e-6) and long == pytest.approx(2.2, abs=0.01) and wide == pytest.approx(0.45, abs=0.01) and upright == pytest.approx(0, abs=0.1)
-    assert -0.9 < bend[0] < -0.4 and bend[1] == pytest.approx(2.5, abs=0.01) and -25 < lean < -8
-    assert every[:, 0].max() < 0.4 and every[:, 1].min() == pytest.approx(0, abs=0.01)
+@pytest.mark.parametrize("kind", ["arrow", "arrow_right", "arrow_straight_left"])
+def test_an_arrow_is_painted_as_its_whole_outline_facing_up(kind):
+    assert painted_area(kind) == pytest.approx(flat_area(verge.outline(kind[6:])), rel=1e-6)
 
 
 def test_a_red_area_is_filled_under_the_white_paint():
