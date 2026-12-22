@@ -112,6 +112,19 @@ def test_every_board_named_has_a_picture_and_no_real_facility_is_named():
     assert not any(word in text for word in ("ひので", "山の子", "谷戸沢", "メモリアル", "グランド", "組合", "042"))
 
 
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_the_no_overtaking_sign_shows_a_short_arrow_and_a_longer_one_swinging_right_as_sign_314():
+    image = np.asarray(signboards.boards(FONT)["nopass"]).astype(int)
+    blue = (image[..., 2] > 120) & (image[..., 0] < 80)
+    left, right = blue[:, 160:205], blue[:, 240:]
+    assert left.any() and right.any()
+    assert np.nonzero(left)[0].min() > 230 and np.nonzero(right)[0].min() < 130
+    swing = blue[280:300].nonzero()[1]
+    assert swing.max() > 310 and blue[380:400].nonzero()[1].min() > 240
+    red = (image[..., 0] > 150) & (image[..., 1] < 80)
+    assert red[205:240, 180:220].any() and red[350:390, 360:400].any()
+
+
 def test_flexible_posts_stand_upright():
     made = structures.delineator(np.array([[0.0, 0.0, 0.0]]), 0.8)
     assert made["flag"][0][0][:, 1].max() == pytest.approx(0.81)
@@ -310,3 +323,52 @@ def test_junction_paint_stays_on_the_pavement():
         on = np.any([inside_polygon(dense, shape) for shape in shapes], axis=0) | np.any([inside_polygon(dense, r) for r in roads], axis=0)
         near = gap < 2
         assert on[near].all() and (not near.any() or gap[near].min() >= need), (kind, points.tolist())
+
+
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_no_roadside_board_shows_a_plain_face():
+    boards = signboards.boards(FONT)
+    shown = {plate[3] for r in roadside.load(DATA / "roadside.csv") if r.kind == "sign" for plate in roadside.PLATES[r.style]}
+    inner = {name: np.asarray(boards[name]).astype(int)[boards[name].height // 8:-boards[name].height // 8, boards[name].width // 8:-boards[name].width // 8] for name in shown}
+    plain = sorted(name for name, image in inner.items() if image.std(axis=(0, 1)).max() < 6)
+    assert plain == []
+
+
+def test_the_faded_board_stands_on_two_legs():
+    assert roadside.LEGS["faded"] == 2
+
+
+@pytest.mark.parametrize("style", ["stone", "boulder"])
+def test_both_ends_of_a_wall_are_closed_and_its_foot_reaches_well_below_the_ground(style):
+    parts = verge.wall(straight(), row("wall", 20, 60, "left", [1, 2], style), Bank(2.0), (0, 0))[f"face_{style}"]
+    p = np.concatenate([part[0] for part in parts])
+    tris = [part[0][part[3]] for part in parts]
+    normal = np.concatenate([np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) for t in tris])
+    centre = np.concatenate([t.mean(1) for t in tris])
+    endwise = np.abs(normal[:, 2]) > 0.7 * np.linalg.norm(normal, axis=1)
+    assert endwise.any() and centre[endwise, 2].min() < 20.5 and centre[endwise, 2].max() > 59.5
+    assert p[:, 1].min() < Bank(2.0).sample(5.0, 0) - 0.9
+
+
+def test_a_boulder_wall_bulges_stone_by_stone():
+    plain = verge.wall(straight(), row("wall", 20, 60, "left", [1, 2], "stone"), Bank(2.0), (0, 0))["face_stone"][0][0]
+    lumpy = verge.wall(straight(), row("wall", 20, 60, "left", [1, 2], "boulder"), Bank(2.0), (0, 0))["face_boulder"][0][0]
+    reach = np.abs(lumpy[:, 0]) - np.interp(lumpy[:, 1], np.sort(plain[:, 1]), np.abs(plain[np.argsort(plain[:, 1]), 0]))
+    assert len(lumpy) > 4 * len(plain) and np.std(np.abs(lumpy[:, 0])) > 0.04
+    assert reach.max() - reach.min() > 0.12
+
+
+def test_the_red_paint_runs_on_across_the_joint_into_the_side_roads_without_a_grey_strip():
+    from futatsuzuka import land
+    from futatsuzuka.mesh import inside_polygon
+
+    areas = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind == "area" and colour == "road_red"]
+    rows = {name: knots for name, kind, knots in land.load(DATA / "paved.csv")}
+    for name in ("east", "west"):
+        start, _, _, _ = land.REDS[name]
+        mouth = rows[name][0, :2]
+        ahead = rows[name][1, :2] - mouth
+        ahead /= np.linalg.norm(ahead)
+        inner = mouth - ahead * 0.2 + np.array([-ahead[1], ahead[0]]) * (-1.6 if name == "east" else 4.5)
+        assert start == 0.0
+        assert np.any([inside_polygon(inner[None], a) for a in areas])

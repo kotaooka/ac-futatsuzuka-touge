@@ -35,6 +35,7 @@ PLAIN = {"ksAmbient": 0.3, "ksDiffuse": 0.3, "ksSpecular": 0.02, "ksSpecularEXP"
 GRASSY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.24, "ksSpecular": 0}
 NEAR = 45.0
 JOINT = 2.0
+SKIRT = 0.3
 LINE = 0.15
 LIFT = 0.015
 NO_LINES = 14.0
@@ -95,6 +96,18 @@ def under_joint(corners, outlines, shapes, reach=JOINT):
     covered = np.any([inside_polygon(flat, o) for o in outlines], axis=0).reshape(len(corners), -1).all(1)
     touching = np.any([inside_polygon(flat, s) | (rim_of(s).query(flat)[0] < 0.01) for s in shapes], axis=0).reshape(len(corners), -1).any(1)
     return covered & touching & (rim.query(corners.mean(1))[0] < reach)
+
+
+def skirt(points, tris):
+    edges = np.sort(np.r_[tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]], 1)
+    kinds, count = np.unique(edges, axis=0, return_counts=True)
+    a, b = kinds[count == 1].T
+    n = len(a)
+    drop = np.array([0, SKIRT, 0])
+    p = np.r_[points[a], points[b], points[b] - drop, points[a] - drop]
+    k = np.arange(n)
+    one = np.r_[np.c_[k, n + k, 2 * n + k], np.c_[k, 2 * n + k, 3 * n + k]]
+    return p, np.r_[one, one[:, ::-1]], np.r_[a, b, b, a]
 
 
 def rim_of(shape):
@@ -168,6 +181,9 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
         key = divmod(number, 100)
         meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", spot[used], land.sheet_uv(points[used], key, origin), tri, f"land_{key[0]}_{key[1]}", normal=whole[used]))
     meshes += markings(road, lines, dividers, origin, drawn.Floor(meshes, None, origin))
+    for number, (key, used, tri) in enumerate(by_tile(points, tris[paved])):
+        hung, flap, source = skirt(spot[used], tri)
+        meshes.append(Mesh(f"SKIRT_J_{number:03d}", hung, paint.tile_uv(points[used], key)[source], flap, f"road_{key[0]}_{key[1]}", normal=np.tile([0.0, 1.0, 0.0], (len(hung), 1))))
     materials = [Material(name, "ksPerPixel", GRASSY, {"txDiffuse": f"{name}.dds"}) for name in sorted({m.material for m in meshes if m.material.startswith("land_")})]
     lined = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksAlphaRef": 0.4}
     materials += [Material(n, "ksPerPixelAT", lined, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("yellow", "white")]
@@ -288,8 +304,8 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines)
     for name, parts in land.paved(side_roads, dem, origin, floor, shapes).items():
-        solid = name == "lane"
-        meshes += merge("1ROAD_SIDE" if solid else f"LINE_SIDE_{name}", name, parts, shadows=False)
+        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane")}
+        meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
     meshes += land.outer(cache, origin)
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
     meshes += merge("1WALL_TREE", "bark_leafy", walls, renderable=False, shadows=False)

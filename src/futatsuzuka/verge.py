@@ -4,7 +4,7 @@ from itertools import pairwise
 import numpy as np
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
 
-from . import hardware, roadside
+from . import boulders, hardware, roadside
 from .ailine import draped
 from .drawn import Floor
 from .hardware import UP
@@ -16,6 +16,8 @@ PROUD = 0.012
 SUNK = 0.35
 PAINTED = 0.016
 FACED = 0.14
+FOOT = 1.0
+BULGE = 0.2
 RIB = 0.22
 RIB_GAP = 2.0
 RIB_ROWS = 1.2
@@ -79,16 +81,34 @@ def slope(road, row, dem, origin, step=1.0, across=0.5):
 
 
 def wall(road, row, dem, origin):
-    p, n = slope(road, row, dem, origin)
+    lumpy = row.style == "boulder"
+    p, n = slope(road, row, dem, origin, *((0.25, 0.2) if lumpy else (1.0, 0.5)))
     rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
     proud = np.maximum(rough - p[..., 1], 0) * n[..., 1]
     face = p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
-    face = np.concatenate([face[:, :1] - UP * 0.5, face, p[:, -1:] - UP * 0.3], 1)
+    face = np.concatenate([face[:, :1] - UP * FOOT, face, p[:, -1:] - UP * 0.3], 1)
     normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
     up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
     uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
-    return {f"face_{row.style}": [hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))]}
+    if lumpy:
+        height, _ = boulders.field(uv[..., 0], uv[..., 1])
+        face = face + normal * (BULGE * height)[..., None]
+    back = np.concatenate([p[:, :1] - UP * FOOT, p, p[:, -1:] - UP * 0.3], 1) - normal * 0.3
+    caps = [cap(face[i], back[i], hardware.unit(face[i, 1] - face[j, 1])) for i, j in ((0, 1), (-1, -2))]
+    made = hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))
+    return {f"face_{row.style}": [made, *caps]}
+
+
+def cap(front, back, outward):
+    p = np.r_[front, back]
+    k = len(front)
+    t = np.array([[a, a + 1, k + a] for a in range(k - 1)] + [[a + 1, k + a + 1, k + a] for a in range(k - 1)])
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    flip = face @ outward < 0
+    t[flip] = t[flip][:, ::-1]
+    uv = np.c_[np.r_[np.zeros(k), np.full(k, 0.1)], np.r_[-np.arange(k), -np.arange(k)] * 0.1]
+    return hardware.wound(p, uv, np.tile(outward, (len(p), 1)), t)
 
 
 def beam(a, b, normal, wide):

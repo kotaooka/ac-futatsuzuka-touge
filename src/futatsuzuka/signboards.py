@@ -1,4 +1,5 @@
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
 BROWN, ZINC = (46, 34, 30), (176, 178, 176)
@@ -53,10 +54,13 @@ def discs(font):
     out["limit"], draw = disc()
     draw.text((256, 250), "30", font=ImageFont.truetype(str(font), 270), fill=BLUE, anchor="mm")
     out["nopass"], draw = disc()
-    draw.line([(185, 410), (185, 170)], fill=BLUE, width=30)
-    draw.polygon([(185, 100), (145, 190), (225, 190)], fill=BLUE)
-    draw.line([(300, 410), (300, 330), (225, 250)], fill=BLUE, width=30, joint="curve")
-    draw.line([(118, 118), (394, 394)], fill=RED, width=44)
+    draw.line([(112, 150), (398, 388)], fill=RED, width=44)
+    swing = [(262, 404), (318, 346), (326, 292), (304, 240), (282, 196)]
+    for colour, wide, grow in ((WHITE, 54, 12), (BLUE, 30, 0)):
+        draw.line(swing, fill=colour, width=wide, joint="curve")
+        draw.line([(200, 376), (200, 318)], fill=colour, width=wide)
+        draw.polygon([(270, 108 - grow), (222 - grow, 200 + grow / 2), (318 + grow, 200 + grow / 2)], fill=colour)
+        draw.polygon([(200, 256 - grow), (164 - grow, 326 + grow / 2), (236 + grow, 326 + grow / 2)], fill=colour)
     out["nopark"] = Image.new("RGB", (512, 512), RED)
     draw = ImageDraw.Draw(out["nopark"])
     draw.ellipse([60, 60, 451, 451], fill=BLUE)
@@ -117,9 +121,10 @@ def facilities(font):
         ("埋立期間　昭和59年4月〜平成10年4月", 512, 320, 56, INK, {**flat, "width": 900}), ("名称　" + LANDFILL, 512, 420, 56, INK, flat)])
     ImageDraw.Draw(out["landfill"]).rectangle([0, 0, 1023, 511], outline=(96, 62, 40), width=20)
     out["landfill_plate"] = plate(font, (128, 512), (66, 62, 56), [(LANDFILL, 64, 28, 74, (206, 200, 186))])
-    out["parking"] = plate(font, (1024, 512), WHITE, [
-        ("社会福祉法人　" + CORPORATION, 512, 75, 74, INK, flat), (HOME + "第二駐車場", 512, 200, 104, INK, {**flat, "width": 960}),
-        ("関係者以外の立ち入りを禁ずる", 512, 330, 72, RED, {**flat, "width": 940}), (HOME, 760, 440, 64, INK, flat)])
+    for name, number in (("parking", "第二"), ("parking3", "第三")):
+        out[name] = plate(font, (1024, 512), WHITE, [
+            ("社会福祉法人　" + CORPORATION, 512, 75, 74, INK, flat), (HOME + number + "駐車場", 512, 200, 104, INK, {**flat, "width": 960}),
+            ("関係者以外の立ち入りを禁ずる", 512, 330, 72, RED, {**flat, "width": 940}), (HOME, 760, 440, 64, INK, flat)])
     return out
 
 
@@ -137,6 +142,26 @@ def closed(font):
         for x in range(-180, 512, 128):
             draw.polygon([(x, top + 180), (x + 180, top), (x + 244, top), (x + 64, top + 180)], fill=INK)
     return {name: image.resize((512, 1024), Image.LANCZOS) for name, image in (("closed", stop), ("works", works))}
+
+
+def concrete():
+    rng = np.random.default_rng(7)
+    grain = rng.normal(0, 1, (512, 128))
+    grain = np.asarray(Image.fromarray(((grain - grain.min()) / np.ptp(grain) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), float)
+    tone = 150 + (grain - grain.mean()) * 0.9 + np.linspace(0, -18, 512)[:, None]
+    image = Image.fromarray(np.clip(np.stack([tone, tone, tone * 0.97], -1), 0, 255).astype(np.uint8))
+    ImageDraw.Draw(image).line([(0, 470), (127, 470)], fill=(118, 118, 114), width=3)
+    return image
+
+
+def faded(font):
+    image = plate(font, (256, 512), (214, 212, 202), [("ゴミを", 128, 110, 50, (150, 156, 170), {"upright": False}), ("捨てないで", 128, 190, 50, (150, 156, 170), {"upright": False, "width": 220}), ("ください", 128, 270, 50, (150, 156, 170), {"upright": False}), ("不法投棄禁止", 128, 380, 40, (196, 150, 146), {"upright": False, "width": 210})])
+    image = image.filter(ImageFilter.GaussianBlur(5))
+    draw = ImageDraw.Draw(image)
+    for x, long, tone in ((30, 300, (170, 150, 120)), (96, 180, (184, 170, 150)), (178, 420, (160, 140, 112)), (226, 240, (180, 164, 140))):
+        draw.line([(x, 0), (x + 4, long)], fill=tone, width=3)
+    draw.rectangle([0, 0, 255, 511], outline=(150, 150, 146), width=6)
+    return image
 
 
 def boards(font):
@@ -159,12 +184,14 @@ def boards(font):
     out["slow_in"] = plate(font, (512, 1024), WHITE, [("徐行", 256, 320, 180, RED, flat), ("SLOW", 256, 620, 110, INK, flat), ("出入口", 256, 860, 96, INK, flat)], (40, 120, 70))
     out["road_closed"] = plate(font, (256, 1024), YELLOW, [("この先", 128, 50, 110, INK), ("通行止", 128, 460, 150, RED)], INK)
     out["blank"] = plate(font, (256, 256), ZINC, [])
-    out["blank_blue"] = plate(font, (256, 512), (196, 204, 210), [], (40, 90, 160))
+    out["notice_blue"] = plate(font, (256, 512), WHITE, [("不法投棄禁止", 128, 120, 52, RED, {"upright": False, "width": 200}), ("ゴミを", 128, 250, 46, BLUE, {"upright": False}), ("捨てないで", 128, 320, 46, BLUE, {"upright": False, "width": 200}), ("ください", 128, 390, 46, BLUE, {"upright": False})], (40, 90, 160))
+    out["faded"] = faded(font)
+    out["concrete"] = concrete()
     care = plate(font, (128, 512), WHITE, [("注意", 64, 200, 116, BLUE)])
     ImageDraw.Draw(care).polygon([(64, 40), (16, 104), (44, 104), (44, 160), (84, 160), (84, 104), (112, 104)], fill=RED)
     out["care"] = care
     for name, words in (("night", "夜間点滅式"), ("apart", "歩車分離式")):
         out[name] = plate(font, (256, 1024), WHITE, [(words, 128, 60, 172, BLUE)])
-    out["push"] = plate(font, (512, 128), WHITE, [("押ボタン式", 256, 64, 84, BLUE, {**flat, "width": 470})])
+    out["push"] = plate(font, (128, 512), WHITE, [("押ボタン式", 64, 34, 84, BLUE)], BLUE)
     out["name"] = plate(font, (1024, 256), WHITE, [("二ツ塚峠", 512, 100, 150, BLUE, flat), ("Futatsuzuka Pass", 512, 212, 54, BLUE, flat)])
     return out

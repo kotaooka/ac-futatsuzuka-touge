@@ -1,5 +1,7 @@
 import numpy as np
+import pytest
 
+from futatsuzuka import build
 from futatsuzuka.build import at_mouth, markings, under_joint
 from futatsuzuka.road import Road
 
@@ -31,3 +33,19 @@ def test_the_centre_line_is_double_or_single_as_listed():
     assert 19 < yellow[:, 2].min() < 21 and 59 < yellow[:, 2].max() < 61
     middle = np.concatenate([m.points for m in made if m.name.startswith("LINE_C1")])
     assert np.abs(middle[:, 0]).max() < 0.08
+
+
+def test_a_skirt_hangs_under_every_open_edge_of_the_junction_paving_and_faces_both_ways():
+    points = np.array([[0, 0, 0], [2, 0, 0], [2, 0, 2], [0, 0, 2], [1, 0, 1]], float)
+    tris = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+    p, t, source = build.skirt(points, tris)
+    assert np.allclose(p[:, [0, 2]], points[source][:, [0, 2]])
+    assert len(t) == 4 * 2 * 2
+    assert p[:, 1].min() == pytest.approx(-build.SKIRT) and p[:, 1].max() == 0
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    assert np.allclose(face[:, 1], 0) and (np.abs(face).sum(1) > 0).all()
+    edges = {tuple(sorted(map(tuple, p[t[k, :2]].round(6)))) for k in range(len(t))}
+    assert len(edges) >= 4
+    centre = p[t].mean(1)
+    outward = face[:, [0, 2]] @ np.array([1.0, 0.0]) * np.sign(centre[:, 0] - 1)
+    assert (outward[np.abs(centre[:, 0] - 1) > 0.9] > 0).sum() == (outward[np.abs(centre[:, 0] - 1) > 0.9] < 0).sum()

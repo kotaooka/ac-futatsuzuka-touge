@@ -151,7 +151,7 @@ def roomy(spots, buildings, least=0.8):
     keep = np.ones(len(spots), bool)
     for ring in buildings:
         rim = dense_edge(np.c_[np.vstack([ring, ring[:1]]), np.zeros(len(ring) + 1)], 0.4)[:, :2]
-        keep &= cKDTree(rim).query(spots[:, :2])[0] > room
+        keep &= (cKDTree(rim).query(spots[:, :2])[0] > room) & ~inside_polygon(spots[:, :2], ring)
     return spots[keep]
 
 

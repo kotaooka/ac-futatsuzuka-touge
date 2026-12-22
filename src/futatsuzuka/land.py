@@ -12,7 +12,7 @@ from scipy.spatial import Delaunay, cKDTree
 
 from .drawn import Floor
 from .grid import ORIGIN, mosaic
-from .hardware import wound
+from .hardware import lattice, wound
 from .kn5 import Mesh
 from .mesh import dense_edge, inside_polygon, to_track
 
@@ -25,6 +25,7 @@ CANOPY = 17.0
 SHEET = 400
 PIXELS = 2048
 LIFT = 0.035
+KERB = 0.15
 SUNK = 0.45
 SIDE_LINE = 0.4
 _LONLAT = Transformer.from_crs(6677, 4326, always_xy=True)
@@ -174,7 +175,7 @@ def lined(knots, step=1.0):
 
 
 def outline(kind, knots, origin=ORIGIN):
-    if kind == "lot":
+    if kind in ("lot", "walkway", "gravel"):
         return knots[:, :2] + origin
     line, _ = lined(knots)
     side = sideways(line)
@@ -240,7 +241,8 @@ def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None):
     if floor:
         roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
-    lots = [lot_parts(k[:, :2] + origin, under, origin) for _, kind, k in rows if kind == "lot"]
+    lots = [lot_parts(k[:, :2] + origin, under, origin) for _, kind, k in rows if kind in ("lot", "gravel")]
+    lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
 
 
@@ -255,6 +257,34 @@ class Below:
             return level
         top = self.floor.sample(east, north)
         return np.where(np.isfinite(top), top - LIFT - 0.03, level)
+
+
+class Lifted:
+    def __init__(self, dem, by):
+        self.dem, self.by = dem, by
+
+    def sample(self, east, north, order=1):
+        return self.dem.sample(east, north) + self.by
+
+
+def walkway_parts(shape, dem, origin=ORIGIN):
+    top = lot_parts(shape, Lifted(dem, KERB), origin, step=0.75)
+    ring = np.vstack([shape, shape[:1]])
+    rim = dense_edge(np.c_[ring, np.zeros(len(ring))], 0.5)[:, :2]
+    ground = dem.sample(*rim.T)
+    way = np.gradient(rim, axis=0)
+    out = np.c_[way[:, 1], -way[:, 0]] / np.hypot(*way.T)[:, None]
+    if inside_polygon((rim[:1] + out[:1] * 0.05), shape)[0]:
+        out = -out
+    p = to_track(np.stack([np.c_[rim, ground + LIFT + KERB], np.c_[rim, ground - 0.2]], 1).reshape(-1, 3), origin)
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(rim, axis=0).T))]
+    uv = np.stack([np.repeat(along / 4, 2), np.tile([0.0, (KERB + 0.2) / 4], len(rim))], -1)
+    n = np.repeat(np.c_[out[:, 0], np.zeros(len(out)), -out[:, 1]], 2, 0)
+    tris = lattice(len(rim), 2)
+    face = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+    if (face * n[tris[:, 0]]).sum() < 0:
+        tris = tris[:, ::-1]
+    return [top, wound(p, uv, n, tris)]
 
 
 def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
@@ -272,7 +302,7 @@ def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
     return wound(p, (xy - origin) / 4.0, normal, tris)
 
 
-REDS = {"west": (0.5, 46.0, None, "edge"), "east": (0.5, 32.0, -4.3, None)}
+REDS = {"west": (0.0, 46.0, None, "edge"), "east": (0.0, 32.0, -4.3, None)}
 MIDDLES = {"west": ((0, 3.0), (11, 2.1), (22, 1.0), (33, -0.6), (40, -0.8), (55, 0.0)), "east": ((0, 1.7), (9, 1.27), (19, 1.3), (30, 0.6), (40, 0.6), (55, 0.0))}
 GAP = 0.125
 JOIN = 3.0
@@ -283,8 +313,11 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     made = {}
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     for name, kind, knots in rows:
-        if kind == "lot":
-            made.setdefault("lane", []).append(lot_parts(knots[:, :2] + origin, under, origin))
+        if kind in ("lot", "gravel"):
+            made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin))
+            continue
+        if kind == "walkway":
+            made.setdefault("walkway", []).extend(walkway_parts(knots[:, :2] + origin, under, origin))
             continue
         out, strip, t = road_parts(knots, dem, origin, red=reds.get(name), centred=middles.get(name))
         centre = np.interp(t, *np.transpose(middles[name])) if name in middles else np.zeros(len(t))
@@ -296,7 +329,9 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
             out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
-    made["lane"] = tucked(made["lane"], shapes, origin)
+    for key in ("lane", "gravel"):
+        if key in made:
+            made[key] = tucked(made[key], shapes, origin)
     return made
 
 

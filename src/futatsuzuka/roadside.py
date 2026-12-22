@@ -23,9 +23,10 @@ NET_TILE = 1.0
 ARM = 1.7
 TAPER = (0.17, 0.1)
 ROUND = ("limit", "nopass", "nopark", "end")
+LEGS = {"faded": 2}
 PLATES = {
     "pair": [(1.9, 0.6, 0.6, "limit"), (1.25, 0.6, 0.6, "nopark")],
-    "pair_blank": [(2.2, 0.6, 0.6, "limit"), (1.6, 0.6, 0.6, "nopark"), (0.1, 0.62, 1.3, "blank_blue")],
+    "pair_notice": [(2.2, 0.6, 0.6, "limit"), (1.6, 0.6, 0.6, "nopark"), (0.1, 0.62, 1.3, "notice_blue")],
     "trio": [(2.55, 0.6, 0.6, "limit"), (1.9, 0.6, 0.6, "nopass"), (1.25, 0.6, 0.6, "nopark")],
     "quad": [(3.05, 0.4, 0.4, "end"), (2.4, 0.6, 0.6, "limit"), (1.77, 0.6, 0.6, "nopass"), (1.14, 0.6, 0.6, "nopark")],
     "zando": [(0.45, 0.45, 1.8, "zando")],
@@ -36,8 +37,9 @@ PLATES = {
     "permit": [(0.7, 0.75, 1.5, "permit")],
     "dumping": [(0.5, 0.6, 1.25, "dumping")],
     "blank": [(0.5, 0.9, 1.2, "blank")],
+    "faded": [(0.55, 0.9, 1.2, "faded")],
     "hall": [(1.35, 0.95, 0.4, "hall_blue"), (0.8, 0.5, 0.5, "hall_arrow")],
-    "pillar": [(0.0, 0.3, 1.4, "blank")],
+    "pillar": [(0.0, 0.3, 1.4, "concrete")],
 }
 
 
@@ -317,7 +319,9 @@ def board(road, row, dem, origin):
     highest = np.nanmax(np.r_[foot[1], level(dem, np.c_[across[:, 0] + origin[0], origin[1] - across[:, 2]], foot[1])])
     base = np.array([foot[0], max(z, highest + 0.06 - min(low for low, *_ in plates)), foot[2]])
     top = max(low + high for low, _, high, _ in plates) - 0.05
-    out = {"steel": [hardware.rod(foot - UP * 0.4, base + UP * top, 0.03, 10)]}
+    legs = LEGS.get(row.style, 1)
+    spread = (max(wide for _, wide, *_ in plates) / 2 - 0.08) * np.linspace(-1, 1, legs) if legs > 1 else [0.0]
+    out = {"steel": [hardware.rod(foot + right * k - UP * 0.4, base + right * k + UP * top, 0.03, 10) for k in spread]}
     for low, wide, high, look in plates:
         c = base + face * 0.045 + UP * low
         q, uv = panel(c, right, wide, high)

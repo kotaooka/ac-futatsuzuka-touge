@@ -77,3 +77,10 @@ def test_spread_points_keep_their_distance():
     kept = forest.spread(np.random.default_rng(5).uniform(0, 40, (500, 2)), 4.0)
     gap = np.hypot(*(kept[:, None] - kept[None]).transpose(2, 0, 1))
     assert gap[~np.eye(len(kept), dtype=bool)].min() > 4.0
+
+
+def test_no_tree_stands_in_the_middle_of_a_large_building():
+    hall = np.array([[0, 0], [20, 0], [20, 20], [0, 20]], float)
+    spots = np.array([[10, 10, 8.0], [30, 10, 8.0], [19.5, 10, 8.0]])
+    kept = forest.roomy(spots, [hall])
+    assert kept[:, :2].tolist() == [[30, 10]]

@@ -76,7 +76,7 @@ uv run python tools/make.py track --install
   - `notice`（看板。`high` は板の下端の高さ、大きさは `structures.NOTICES`）、`monument`（石の銘板）、`column`（石の門柱）、`barricade`（A 型のバリケード。点ごとに 1 台、間にコーン。`facing` は表の向き）、`pillar`（緑の角柱の門柱。`high` は高さ。開いた門扉は `net` で書く）
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
 - `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
-- `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（`lot`、輪郭の「東:北」）
+- `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（輪郭の「東:北」）。`lot` はアスファルト、`gravel` は砂利（材質 `gravel`、当たりは `1ROAD_GRAVEL`）、`walkway` は縁石で `land.KERB`（0.15 m）高くした歩道（上面と縁の面、当たりは `1ROAD_WALK`）。施設の入口は、コースの縁まで `lot` か `gravel` を伸ばしてつなぎ、入口にかかる沿道の物（ガードレール・生け垣・縁石）は入口の `s` を外して置く
 
 ### 夜の窓明かり
 
@@ -84,7 +84,9 @@ uv run python tools/make.py track --install
 
 ### 信号機
 
-車用の灯器（`structures.signal`）は横長の箱に丸いレンズ 3 つ（左から青・黄・赤、`LENS_GAP` 間隔）、上半分を覆うひさし、裏のリブ、腕に留める帯と金具で作る。レンズは色と役割ごとに別の材質 `signal_<色>_<on|off|flash>` にし、`style` が `go` なら青が on・黄が flash、`stop` なら赤が on になる。レンズの絵（`looks.lens`）は LED の粒を並べたもので、on だけが明るい。歩行者用（`walk`）には上と横の庇を付ける。
+車用の灯器（`structures.signal`）は横長の箱に丸いレンズ 3 つ（左から青・黄・赤、`LENS_GAP` 間隔）、上半分を覆うひさし、裏のリブ、腕に留める帯と金具で作る。レンズは色と役割ごとに別の材質 `signal_<色>_<on|off|flash>` にし、`style` が `go` なら青が on・黄が flash、`stop` なら赤が on になる。レンズの絵（`looks.lens`）は LED の粒を並べたもので、on だけが明るい。歩行者用（`walk`）は柱から横へ出した腕に縦長の灯器を吊り、柱と灯器の間に縦長の「押ボタン式」の板を付ける（二ツ塚の交差点の形）。
+
+門（`gate`）は `style` が空なら縦の格子の鉄の門、`mesh` なら緑の枠に金網を張った引き戸にする。視線誘導の柱（`delineator`）は点ごとに 1 本立てる。
 
 CSP（`fx.py`）では、昼は on のレンズと歩行者用を明るくし、夜は on を消して黄の flash と赤を 0.9 Hz で点滅させる（実物の補助板「夜間点滅式」に合わせた）。歩行者用は夜は消える。
 

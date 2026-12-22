@@ -144,3 +144,30 @@ def test_every_side_road_meets_its_junction_with_no_strip_of_ground_between():
             near = [s for s in shapes if rim_gap(line[i, :2], s) < 1.0]
             if near:
                 assert np.any([inside_polygon(across, s) for s in near], axis=0).all(), (name, i)
+
+
+def test_a_sidewalk_stands_a_kerb_high_above_the_ground_with_a_face_down_to_it_all_round():
+    ring = np.array([[0, 0], [8, 0], [8, 2], [0, 2]], float)
+    parts = land.walkway_parts(ring, Slope(), (0, 0))
+    p = np.concatenate([q[0] for q in parts])
+    ground = Slope().sample(p[:, 0], -p[:, 2])
+    top = p[:, 1] - ground > 0.05
+    assert np.abs(p[top, 1] - ground[top] - land.KERB - land.LIFT).max() < 0.01
+    assert (p[~top, 1] < ground[~top]).all()
+    side = parts[1]
+    rim = side[0][:, [0, 2]]
+    assert np.abs(rim[:, 0]).min() < 0.01 and np.abs(rim[:, 0] - 8).min() < 0.01 and np.abs(rim[:, 1]).min() < 0.01 and np.abs(-rim[:, 1] - 2).min() < 0.01
+
+
+def test_a_gravel_lot_comes_out_as_its_own_pale_stony_surface():
+    from futatsuzuka import looks
+
+    ring = [("park", "gravel", np.array([[0, 0], [12, 0], [12, 9], [0, 9]], float))]
+    made = land.paved(ring, Slope(), (0, 0), middles={}, reds={})
+    assert "gravel" in made and "lane" not in made
+    picture = np.asarray(looks.gravel(np.random.default_rng(1)), float)[..., :3]
+    grey = picture.mean(-1)
+    assert 140 < grey.mean() < 200
+    assert grey.std() > 18
+    assert np.abs(picture[..., 0] - picture[..., 2]).mean() < 14
+    assert land.outline("gravel", ring[0][2], (0, 0)).shape == (4, 2)

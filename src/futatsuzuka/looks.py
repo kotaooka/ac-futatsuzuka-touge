@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import fx, metalpaint, signboards
+from . import boulders, fx, metalpaint, signboards
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
 
 DETAILS = {
@@ -122,6 +122,30 @@ def stones(grain, rng, size=1024, count=7):
     streak = cloud(rng, (size, size), (90, 4))
     body = blend(body, np.array([52, 50, 44]), 0.45 * ramp(streak, 0.3, 1.4))
     return picture(blend(body, np.array([34, 34, 30]), 0.85 * (1 - ramp(edge, 0.006, 0.022))))
+
+
+def rocks(stock, rng, size=1024):
+    y, x = np.mgrid[0:size, 0:size] / size
+    height, cell = boulders.field(x, y)
+    rock = photo(stock, "mossy_rock", size)
+    grain = 0.55 + 0.45 * rock.mean(-1, keepdims=True) / rock.mean()
+    tone = rng.uniform(0.82, 1.12, boulders.COUNT ** 2)[cell][..., None]
+    brown = (rng.uniform(0, 1, boulders.COUNT ** 2) < 0.25)[cell][..., None]
+    body = np.where(brown, np.array([128, 112, 98]), np.array([158, 156, 150])) * tone * grain
+    lit = 0.9 + np.clip(np.gradient(gaussian_filter(height, 4), axis=0) * size * 0.03 - np.gradient(gaussian_filter(height, 4), axis=1) * size * 0.012, -0.3, 0.2)
+    body = body * lit[..., None]
+    body = blend(body, np.array([70, 64, 52]), 0.4 * ramp(cloud(rng, (size, size), (70, 6)), 0.6, 2.0))
+    return picture(blend(body, np.array([38, 36, 32]), 0.9 * (1 - ramp(height, 0.04, 0.3))))
+
+
+def gravel(rng, size=512):
+    stones = gaussian_filter(rng.normal(0, 1, (size, size)), 1.2, mode="wrap")
+    coarse = gaussian_filter(rng.normal(0, 1, (size, size)), 6, mode="wrap")
+    grey = 168 + 34 * stones / stones.std() + 10 * coarse / coarse.std()
+    grey -= 40 * (rng.random((size, size)) < 0.04)
+    grey = gaussian_filter(grey, 0.6, mode="wrap")
+    tint = np.array([1.0, 0.985, 0.95])
+    return Image.fromarray(np.clip(grey[..., None] * tint, 0, 255).astype(np.uint8), "RGB")
 
 
 def gutters(grain, rng):
@@ -260,6 +284,7 @@ def pictures(cache):
     shape = (512, 512)
     out = {name: detail(stock, *row) for name, row in DETAILS.items()}
     out["lane"] = toned(detail(stock, "asphalt_02", 0.3, 0.16), (1, 1, 1))
+    out["gravel"] = gravel(rng)
     out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [112, 58, 48])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))
@@ -271,7 +296,7 @@ def pictures(cache):
     tone = photo(stock, "box_profile_metal_sheet").mean(-1, keepdims=True)
     out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
     grain = 0.35 + 0.65 * grey / grey.mean()
-    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng), "manhole": cover(rng)}
+    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng), "face_boulder": rocks(stock, rng), "manhole": cover(rng)}
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
     out["flag"] = Image.new("RGB", (16, 16), (214, 46, 30))
     link = model_photo(stock, "modular_chainlink_fence", "wire")

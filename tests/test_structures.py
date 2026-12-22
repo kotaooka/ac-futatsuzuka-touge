@@ -230,3 +230,35 @@ def test_no_road_mark_is_drawn_under_a_signal_head():
         middle = (p[:-1] + p[1:]) / 2
         near = np.linalg.norm(np.concatenate([p, middle])[:, None] - heads[None], axis=2).min(0)
         assert (near > 0.8).all(), row["points"]
+
+
+def test_a_walk_signal_hangs_from_a_side_arm_with_a_tall_push_button_plate_beside_it():
+    made, _ = one("walk", [[0, 0]], high=2.9, style="go", facing=180)
+    lamp = made["walk_go"][0][0]
+    plate = made["sign_push"][0][0]
+    across = lambda p: np.hypot(p[:, 0], p[:, 2])
+    assert across(lamp).min() > 0.45
+    assert np.ptp(plate[:, 1]) > 2 * max(np.ptp(plate[:, 0]), np.ptp(plate[:, 2]))
+    assert across(plate).mean() < across(lamp).mean()
+    assert abs(plate[:, 1].mean() - lamp[:, 1].mean()) < 0.4
+    housing = made["signal"][0][0]
+    face = np.array([0.0, 0.0, 1.0]) if np.ptp(housing[:, 2]) < np.ptp(housing[:, 0]) else np.array([1.0, 0.0, 0.0])
+    assert np.ptp(housing @ face) < 0.16
+
+
+def test_a_mesh_gate_is_a_green_frame_filled_with_chain_link_across_its_whole_opening():
+    made, hits = one("gate", [[0, 0], [4, 0]], high=1.8, style="mesh")
+    assert "steel" not in made
+    frame = np.concatenate([q[0] for q in made["fence"]])
+    link = np.concatenate([q[0] for q in made["net"]])
+    assert np.ptp(link[:, 0]) > 3.8 and np.ptp(link[:, 1]) > 1.6
+    assert frame[:, 1].max() == pytest.approx(1.8, abs=0.08)
+    assert len(hits) == 1
+
+
+def test_a_standing_notice_blocks_a_car_across_its_whole_board():
+    _, hits = one("notice", [[0, 0]], high=0.9, style="landfill", facing=180)
+    across = np.concatenate([h[0] for h in hits])
+    wide = structures.NOTICES["landfill"][0]
+    assert np.ptp(across[:, 0]) >= wide - 0.01
+    assert across[:, 1].min() < 0.1 and across[:, 1].max() > 0.9 + structures.NOTICES["landfill"][1] - 0.1

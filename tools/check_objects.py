@@ -323,8 +323,8 @@ def paint(groups, floor, report):
 
 
 def seams(meshes, report):
-    side = [m for m in meshes if m.name.startswith("1ROAD_SIDE")]
-    under = scene([m for m in meshes if m.name.startswith(FLOOR) and not m.name.startswith("1ROAD_SIDE")])
+    side = [m for m in meshes if m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))]
+    under = scene([m for m in meshes if m.name.startswith(FLOOR) and not m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))])
     p, t, _ = pieces(side)
     spots, _ = sampled(p, t, 0.3)
     h = above(under, spots)

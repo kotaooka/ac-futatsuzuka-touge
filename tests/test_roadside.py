@@ -120,3 +120,10 @@ def test_every_texture_is_made():
     names = {name.removesuffix(".dds") for name in build.textures(DATA.parent / "cache")}
     used = {m.name for m in build.furnished(straight(1366.0), roadside.load(DATA / "roadside.csv"), structures.load(DATA / "structures.csv"), verge.load_marks(DATA / "marks.csv"), Flat(), [], (0, 0), kit.load(DATA.parent / "cache"))[0]}
     assert used <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names
+
+
+def test_no_sign_pole_or_mirror_stands_inside_a_cut_slope_or_wall():
+    rows = roadside.load(DATA / "roadside.csv")
+    slopes = [r for r in rows if r.kind in ("frame", "wall")]
+    buried = [(r.kind, r.start, r.side) for r in rows if r.kind in ("pole", "sign", "mirror") for f in slopes if f.side == r.side and f.start <= r.start <= f.end and r.offsets[0] > f.offsets[0] - 0.15]
+    assert buried == []
