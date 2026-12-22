@@ -217,3 +217,16 @@ def test_no_window_lights_up_below_the_ground():
     ring = [[0.0, 0.0, 9.9], [14.4, 0.0, 9.9], [14.4, -10.8, 9.9], [0.0, -10.8, 9.9]]
     made, _ = one("block", ring, base=-3.3, style="window/flat")
     assert made["window_glow"] and min(p[0][:, 1].min() for p in made["window_glow"]) > 0.3
+
+
+def test_no_road_mark_is_drawn_under_a_signal_head():
+    import csv
+
+    heads = np.array([thing.points[-1, :2] for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal"])
+    with open(DATA / "marks.csv", encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["kind"] == "line"]
+    for row in rows:
+        p = np.array([[float(v) for v in q.split(":")[:2]] for q in row["points"].split(";")])
+        middle = (p[:-1] + p[1:]) / 2
+        near = np.linalg.norm(np.concatenate([p, middle])[:, None] - heads[None], axis=2).min(0)
+        assert (near > 0.8).all(), row["points"]
