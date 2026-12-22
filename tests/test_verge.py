@@ -94,7 +94,7 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "arrow"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
@@ -160,3 +160,23 @@ def test_a_patch_across_the_road_has_a_low_ridge_at_both_seams_from_edge_to_edge
         assert p[:, 2].mean() == pytest.approx(at, abs=0.01) and np.ptp(p[:, 2]) == pytest.approx(verge.SEAM_WIDE, abs=0.01)
         assert p[:, 1].max() == pytest.approx(verge.SEAM_HIGH) and np.ptp(p[:, 0]) > 7.0
         assert (upward(strip) > 0).all()
+
+
+def turns(kind):
+    corner = np.array([[0.0, 0.0], [10.0, 0.0], [15.0, 5.0], [15.0, 15.0]])
+    made = verge.painted(straight(), [(kind, corner, 0.2, "white")], Bank(), (0, 0))
+    middle = made["white"][0][0][1::3][:, [0, 2]] * [1, -1]
+    way = np.diff(middle, axis=0)
+    angle = np.degrees(np.abs(np.diff(np.unwrap(np.arctan2(way[:, 1], way[:, 0])))))
+    return corner, middle, angle
+
+
+def test_a_curve_runs_smoothly_through_every_listed_point():
+    corner, middle, angle = turns("curve")
+    assert np.linalg.norm(middle[:, None] - corner[None], axis=2).min(0).max() < 0.01
+    assert angle.max() < 8
+
+
+def test_a_line_keeps_its_corners():
+    _, _, angle = turns("line")
+    assert angle.max() > 40

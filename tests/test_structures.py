@@ -224,7 +224,7 @@ def test_no_road_mark_is_drawn_under_a_signal_head():
 
     heads = np.array([thing.points[-1, :2] for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal"])
     with open(DATA / "marks.csv", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if r["kind"] == "line"]
+        rows = [r for r in csv.DictReader(f) if r["kind"] in ("line", "curve")]
     for row in rows:
         p = np.array([[float(v) for v in q.split(":")[:2]] for q in row["points"].split(";")])
         middle = (p[:-1] + p[1:]) / 2

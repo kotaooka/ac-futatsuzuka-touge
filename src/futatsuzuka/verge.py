@@ -223,6 +223,24 @@ def ground_height(road, dem, origin):
     return height
 
 
+def smooth(line, step=0.1):
+    p = np.vstack([2 * line[0] - line[1], line, 2 * line[-1] - line[-2]])
+    out = [line[:1]]
+    for k in range(1, len(p) - 2):
+        a, b, c, d = p[k - 1 : k + 3]
+        t1 = np.linalg.norm(b - a) ** 0.5
+        t2 = t1 + np.linalg.norm(c - b) ** 0.5
+        t3 = t2 + np.linalg.norm(d - c) ** 0.5
+        t = np.linspace(t1, t2, max(round(np.linalg.norm(c - b) / step), 1) + 1)[1:, None]
+        a1 = (t1 - t) / t1 * a + t / t1 * b
+        a2 = (t2 - t) / (t2 - t1) * b + (t - t1) / (t2 - t1) * c
+        a3 = (t3 - t) / (t3 - t2) * c + (t - t2) / (t3 - t2) * d
+        b1 = (t2 - t) / t2 * a1 + t / t2 * a2
+        b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
+        out.append((t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2)
+    return np.vstack(out)
+
+
 def ribbon(line, width, height, origin, tile=1.6, step=0.5):
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     t = np.unique(np.r_[np.linspace(0, along[-1], max(round(along[-1] / step), 1) + 1), along])
@@ -328,7 +346,7 @@ def painted(road, marks, dem, origin):
                 half, deep = rest if rest else (0.75, 1.0)
                 made.setdefault(colour, []).extend(arm(road, s, middle, k * half, deep, width, height, origin) for k in (-1, 1))
         else:
-            plan = points + origin
+            plan = smooth(points) + origin if kind == "curve" else points + origin
             for line in crossing(plan, width) if kind == "crosswalk" else [plan]:
                 made.setdefault(colour, []).extend(arrow(line, height, origin) if kind == "arrow" else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin)])
     return made
