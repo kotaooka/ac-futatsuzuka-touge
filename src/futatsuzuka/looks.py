@@ -154,19 +154,23 @@ def cover(rng, size=512):
     return picture(blend(np.where((r > 0.8)[..., None], ring, iron), GRIME, 0.3 * ramp(cloud(rng, (size, size), 30), 0.4, 2.2)))
 
 
-def lamps(lit):
-    image = Image.new("RGB", (744, 256), (30, 31, 30))
+LENSES = {"green": (70, 255, 190), "yellow": (255, 190, 40), "red": (255, 46, 40)}
+
+
+def lens(colour, on, size=256):
+    image = Image.new("RGB", (size, size), (34, 35, 34))
     draw = ImageDraw.Draw(image)
-    for k, (dark, bright) in enumerate((((26, 48, 44), (70, 255, 190)), ((56, 46, 22), (255, 190, 40)), ((58, 24, 24), (255, 46, 40)))):
-        colour, x, y = bright if k == lit else dark, 128 + k * 244, 128
-        draw.ellipse([x - 104, y - 104, x + 104, y + 104], fill=(52, 54, 52))
-        draw.ellipse([x - 98, y - 98, x + 98, y + 98], fill=tuple(int(v * 0.45) for v in colour))
-        for i in range(-9, 10):
-            for j in range(-10, 11):
-                a, b = x + (j + (i % 2) / 2) * 10.4, y + i * 9.4
-                if np.hypot(a - x, b - y) < 92:
-                    draw.ellipse([a - 4, b - 4, a + 4, b + 4], fill=colour)
-    return image.resize((1024, 256), Image.LANCZOS)
+    c = size / 2
+    dim = tuple(int(v * 0.28) for v in colour)
+    draw.ellipse([4, 4, size - 5, size - 5], fill=tuple(int(v * 0.12) + 20 for v in colour))
+    dot = colour if on else dim
+    for i in range(-11, 12):
+        for j in range(-12, 13):
+            a, b = c + (j + (i % 2) / 2) * size / 23, c + i * size / 25.5
+            if np.hypot(a - c, b - c) < size * 0.44:
+                r = size / 60
+                draw.ellipse([a - r, b - r, a + r, b + r], fill=dot)
+    return image
 
 
 def walker(lit):
@@ -230,7 +234,8 @@ def houses(stock, concrete, rng):
     panel = np.where((x % 64 < 2) | (y % 128 < 3), 118, 26)[..., None] * np.array([0.9, 1.0, 1.35])
     out["panel"] = picture(panel)
     out["signal"] = picture(np.array([112, 116, 112]) * grain)
-    out |= {"signal_go": lamps(0), "signal_stop": lamps(2), "walk_stop": walker(0), "walk_go": walker(1)}
+    out |= {f"signal_{name}_{state}": lens(colour, state == "on") for name, colour in LENSES.items() for state in ("on", "off", "flash")}
+    out |= {"walk_stop": walker(0), "walk_go": walker(1)}
     return out
 
 

@@ -204,24 +204,62 @@ def facing_picture(q, face):
     return hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(face, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]]))
 
 
+LENS_GAP = 0.4
+LENS = 0.15
+HOOD = 0.11
+LIGHTS = {"go": ("green_on", "yellow_flash", "red_off"), "stop": ("green_off", "yellow_off", "red_on")}
+
+
+def disc(centre, face, inner, outer, count=24):
+    right = np.cross(UP, face)
+    a = np.linspace(0, 2 * np.pi, count, endpoint=False)
+    ring = np.cos(a)[:, None] * right + np.sin(a)[:, None] * UP
+    if inner == 0:
+        p = np.concatenate([centre[None], centre + ring * outer])
+        uv = np.r_[[[0.5, 0.5]], np.c_[0.5 + np.cos(a) / 2, 0.5 - np.sin(a) / 2]]
+        k = np.arange(count)
+        t = np.c_[np.zeros(count, int), 1 + k, 1 + (k + 1) % count]
+    else:
+        p = np.concatenate([centre + ring * inner, centre + ring * outer])
+        uv = np.zeros((len(p), 2))
+        k = np.arange(count)
+        n = (k + 1) % count
+        t = np.concatenate([np.c_[k, count + k, count + n], np.c_[k, count + n, n]])
+    q = hardware.wound(p, uv, np.tile(face, (len(p), 1)), t)
+    turn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) @ face
+    return q if (turn > 0).all() else hardware.wound(p, uv, np.tile(face, (len(p), 1)), t[:, ::-1])
+
+
+def hood(centre, face, radius=LENS + 0.015, deep=HOOD, count=11):
+    right = np.cross(UP, face)
+    a = np.linspace(-0.15, np.pi + 0.15, count)
+    rim = centre + np.cos(a)[:, None] * right * radius + np.sin(a)[:, None] * UP * radius
+    p = np.stack([rim, rim + face * deep - UP * 0.015], 1).reshape(-1, 3)
+    n = np.repeat(np.cos(a)[:, None] * right + np.sin(a)[:, None] * UP, 2, 0)
+    uv = np.full((len(p), 2), 0.4)
+    t = hardware.lattice(count, 2)
+    return [hardware.wound(p, uv, n, t.copy()), hardware.wound(p, uv, -n, t[:, ::-1].copy())]
+
+
 def signal(foot, tip, high, face, style):
     head = np.array([tip[0], foot[1] + high, tip[2]])
     right = np.cross(UP, face)
+    axes = (right, UP, face)
     top = foot + UP * (high + 0.9)
     back = head - face * 0.2
-    shell = [hardware.block(head, (right, UP, face), (1.25, 0.42, 0.14))]
-    for k in (-1, 0, 1):
-        lens = head + right * k * 0.38 + face * 0.07
-        a = np.linspace(0.1, np.pi - 0.1, 9)
-        rim = lens + np.cos(a)[:, None] * right * 0.17 + np.sin(a)[:, None] * UP * 0.17
-        p = np.stack([rim, rim + face * 0.2 - UP * 0.03], 1).reshape(-1, 3)
-        n = np.repeat(np.cos(a)[:, None] * right + np.sin(a)[:, None] * UP, 2, 0)
-        uv = np.full((len(p), 2), 0.4)
-        t = hardware.lattice(9, 2)
-        shell += [hardware.wound(p, uv, n, t.copy()), hardware.wound(p, uv, -n, t.copy())]
+    shell = [hardware.block(head, axes, (1.26, 0.40, 0.1))]
+    shell += [hardware.lathe(head + right * k * 0.63, UP, [0.05, 0.05], [-0.2, 0.2], 10) for k in (-1, 1)]
+    shell += [hardware.block(head - face * 0.06 + UP * y, axes, (1.1, 0.025, 0.02)) for y in (-0.13, 0.0, 0.13)]
+    made = {}
+    for k, name in zip((-1, 0, 1), LIGHTS[style]):
+        centre = head + right * k * LENS_GAP + face * 0.051
+        shell += [disc(centre + face * 0.002, face, LENS, LENS + 0.022), *hood(centre, face)]
+        made[f"signal_{name}"] = [disc(centre + face * 0.003, face, 0, LENS)]
+    band = [hardware.block(head + UP * 0.2 + right * k * 0.3 - face * 0.02, axes, (0.06, 0.05, 0.14)) for k in (-1, 1)]
     arm = [hardware.rod(foot + UP * (high + h), back * [1, 0, 1] + UP * (head[1] + h * 0.4), 0.035, 8) for h in (0.1, 0.55)]
     steel = [hardware.rod(foot - UP * 0.5, top, 0.09, 12), *arm, hardware.rod(back - UP * 0.1, back + UP * 0.3, 0.03, 8), hardware.rod(back, head, 0.03, 8)]
-    made = {"steel": steel, "signal": shell, f"signal_{style}": [picture(head + face * 0.075, face, 1.2, 0.38)]}
+    steel += band + [hardware.rod(head + UP * 0.2 + right * k * 0.3 - face * 0.05, back * [1, 0, 1] + right * k * 0.3 + UP * (head[1] + 0.32), 0.015, 6) for k in (-1, 1)]
+    made |= {"steel": steel, "signal": shell}
     way = hardware.unit((foot - head) * [1, 0, 1])
     for k, name in enumerate(("night", "apart")):
         spot = head + way * (0.95 + 0.45 * k) + UP * 0.05
@@ -249,7 +287,10 @@ def walk(foot, high, face, style):
     steel = [hardware.rod(foot - UP * 0.5, foot + UP * (high + 0.5), 0.06, 12)]
     steel += [hardware.rod(foot + UP * (high + h), head + UP * h - face * 0.1, 0.02, 8) for h in (-0.2, 0.2)]
     steel.append(hardware.rod(foot + UP * (high + 0.45), head + UP * 0.6 + face * 0.1, 0.02, 8))
-    return {"steel": steel, "signal": [hardware.block(head, (right, UP, face), (0.42, 0.9, 0.2))], f"walk_{style}": [picture(head + face * 0.105, face, 0.36, 0.82)], "sign_push": [picture(head + UP * 0.6 + face * 0.105, face, 0.6, 0.16)]}
+    axes = (right, UP, face)
+    visors = [hardware.block(head + UP * y + face * 0.17, axes, (0.42, 0.012, 0.14)) for y in (0.44, 0.0)]
+    visors += [hardware.block(head + right * k * 0.205 + UP * y + face * 0.17, axes, (0.012, 0.3, 0.14)) for k in (-1, 1) for y in (0.29, -0.15)]
+    return {"steel": steel, "signal": [hardware.block(head, axes, (0.42, 0.9, 0.2)), *visors], f"walk_{style}": [picture(head + face * 0.105, face, 0.36, 0.82)], "sign_push": [picture(head + UP * 0.6 + face * 0.105, face, 0.6, 0.16)]}
 
 
 def post(foot, wide, high=3.0):

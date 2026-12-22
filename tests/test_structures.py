@@ -60,17 +60,30 @@ def test_a_hip_roof_rises_from_the_eaves_to_the_listed_ridge():
 @pytest.mark.parametrize(("facing", "way"), [(0, (0, -1)), (90, (1, 0)), (180, (0, 1)), (270, (-1, 0))])
 def test_a_signal_hangs_over_the_road_and_looks_the_listed_way(facing, way):
     made, _ = one("signal", [[0, 0], [4, 0]], high=5.4, style="stop", facing=facing)
-    lens = made["signal_stop"][0]
-    assert lens[0].mean(0)[[0, 2]] == pytest.approx([4, 0], abs=0.1)
-    assert lens[0][:, 1].mean() == pytest.approx(5.4)
-    assert lens[2][0, [0, 2]] == pytest.approx(way, abs=1e-9)
-    right = np.cross([0, 1, 0], lens[2][0])
-    assert (lens[0][1] - lens[0][0]) @ right > 0 and lens[1][1, 0] > lens[1][0, 0]
+    p, uv, n, _ = made["signal_red_on"][0]
+    right = np.cross([0, 1, 0], n[0])
+    assert p.mean(0)[[0, 2]] - right[[0, 2]] * structures.LENS_GAP == pytest.approx([4, 0], abs=0.1)
+    assert p[:, 1].mean() == pytest.approx(5.4, abs=0.01)
+    assert n[0, [0, 2]] == pytest.approx(way, abs=1e-9)
+    assert np.corrcoef(p @ right, uv[:, 0])[0, 1] > 0.99
 
 
-def test_the_red_light_is_on_the_right():
-    a = np.asarray(looks.lamps(2)).astype(int)
-    assert a[..., 0][:, 760:940].mean() > 100 and a[:, 90:270].max() < 110
+@pytest.mark.parametrize(("style", "lenses"), [("go", ("green_on", "yellow_flash", "red_off")), ("stop", ("green_off", "yellow_off", "red_on"))])
+def test_the_lenses_go_green_yellow_red_from_left_to_right_under_hoods(style, lenses):
+    made, _ = one("signal", [[0, 0], [4, 0]], high=5.4, style=style, facing=180)
+    face = np.array([0.0, 0.0, 1.0])
+    right = np.cross([0, 1, 0], face)
+    centres = [made[f"signal_{name}"][0][0].mean(0) @ right for name in lenses]
+    assert centres == sorted(centres)
+    assert np.ptp([made[f"signal_{name}"][0][0].mean(0) @ face for name in lenses]) < 1e-6
+    hoods = np.concatenate([q[0] for q in made["signal"]])
+    assert (hoods @ face).max() > made[f"signal_{lenses[2]}"][0][0].mean(0) @ face + 0.08
+
+
+def test_lit_lenses_are_bright_and_dark_lenses_are_dim():
+    bright, dim = (np.asarray(looks.lens((255, 46, 40), on)).astype(float) for on in (True, False))
+    assert bright[..., 0].max() > 200 and dim[..., 0].max() < 130
+    assert bright[0, 0].sum() == dim[0, 0].sum()
 
 
 def test_a_rail_faces_the_left_of_its_path():

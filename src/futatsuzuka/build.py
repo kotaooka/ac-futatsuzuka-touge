@@ -182,7 +182,6 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
 CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-LIT = (1.6, 1.6, 1.6)
 SEEN = {"spray": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
@@ -201,7 +200,7 @@ def material(name):
         values = {**PLAIN, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
         return Material(name, "ksPerPixelReflection", values, picture)
     if name.startswith(("signal_", "walk_")):
-        return Material(name, "ksPerPixel", {**PLAIN, "ksEmissive": LIT}, picture)
+        return Material(name, "ksPerPixel", PLAIN, picture)
     if name in ("canopy", "meadow"):
         return Material(name, "ksPerPixel", GRASSY, picture)
     if name.startswith("bark_"):

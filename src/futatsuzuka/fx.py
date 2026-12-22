@@ -9,7 +9,7 @@ ROADS = ("road_?", "lane")
 LINES = ("white", "yellow", "road_red", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gutter_?", "face_?", "wall_concrete", "wall_band", "wall_brick", "wall_tile", "roof_flat", "roof_concrete", "grave", "pole")
-SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_?", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "wall_metal", "roof_red", "roof_grey", "pole_parts")
+SMOOTH = ("rail", "steel", "orange", "mirror", "sign_?", "signal", "signal_*", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "wall_metal", "roof_red", "roof_grey", "pole_parts")
 ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "tuft", "hedge", "bark_?", "net")
 SOAKED = (*ROADS, *STONE)
 COVERED = (*ROADS, *LINES, *STONE, "hedge", "wall_?")
@@ -85,6 +85,49 @@ KEY_0=ksEmissive
 VALUE_0=255,170,100,0.008
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
+
+[CONDITION_3]
+NAME=FUTATSUZUKA_DAY
+INPUT=SUN
+LUT=(|0=1|86=1|88=0|180=0|)
+
+[CONDITION_4]
+NAME=FUTATSUZUKA_SIGNALS
+INPUT=SUN
+LUT=(|0=0|86=0|88=1|180=1|)
+FLASHING_FREQUENCY=0.9
+FLASHING_SMOOTHNESS=0.15
+FLASHING_SKIP_OFF_STATE=0
+FLASHING_NOISE_AMPLITUDE=0
+FLASHING_MIN_VALUE=0.0
+FLASHING_SYNCED=1
+
+[MATERIAL_ADJUSTMENT_3]
+ACTIVE=1
+DESCRIPTION=signals lit by day
+MATERIALS=signal_green_on, signal_red_on, walk_go, walk_stop
+KEY_0=ksAmbient
+VALUE_0=1.1
+VALUE_0_OFF=0.3
+CONDITION=FUTATSUZUKA_DAY
+
+[MATERIAL_ADJUSTMENT_4]
+ACTIVE=1
+DESCRIPTION=signals flashing at night
+MATERIALS=signal_yellow_flash
+KEY_0=ksEmissive
+VALUE_0=255,150,20,0.02
+VALUE_0_OFF=0,0,0
+CONDITION=FUTATSUZUKA_SIGNALS
+
+[MATERIAL_ADJUSTMENT_5]
+ACTIVE=1
+DESCRIPTION=red signals flashing at night
+MATERIALS=signal_red_on
+KEY_0=ksEmissive
+VALUE_0=255,30,20,0.006
+VALUE_0_OFF=0,0,0
+CONDITION=FUTATSUZUKA_SIGNALS
 """
 
 WEATHER = """[CONDITION_1]
