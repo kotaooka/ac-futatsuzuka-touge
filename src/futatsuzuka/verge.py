@@ -279,40 +279,37 @@ def crossing(points, long):
 SHAFT = 0.075
 AHEAD = (2.5, 0.225)
 SPLIT = (2.2, 0.225)
-HEAD = ((0.38, 5.0), (0.74, 3.96), (0.225, 2.76), 4.1)
-BRANCH = ((-0.6, 2.5), (-0.85, 1.45), (-0.225, 0.3), 2.1)
-CURVES = (1.0, 0.5)
+HEAD = (0.225, 5.0, 2.8, 3.9, 0.55)
+NECK = ((3.57, 0.15), (3.98, 0.3))
+BRANCH = (-0.225, 2.5, 0.3, 1.4, -0.55)
+SLANT = ((0.9, 1.01), (1.63, 1.73))
 SUNK = 0.011
 FINE = 0.4
 
 
-def swerve(top, low_x, steps=10):
-    x, y = top
-    big, small = CURVES
-    turn = np.arccos(1 - abs(x - low_x) / (big + small))
-    sign = np.sign(low_x - x)
-    a = np.linspace(0, turn, steps)[:, None]
-    first = np.c_[x + sign * big * (1 - np.cos(a)), y - big * np.sin(a)]
-    bottom = y - (big + small) * np.sin(turn)
-    second = np.c_[low_x - sign * small * (1 - np.cos(a[::-1])), bottom + small * np.sin(a[::-1])]
-    return np.vstack([first, second[1:]])
+def quarter(centre, r, start, end, steps=8):
+    a = np.radians(np.linspace(start, end, steps))[:, None]
+    return np.asarray(centre) + r * np.c_[np.cos(a), np.sin(a)]
 
 
 def outline(turn="", long=5.0):
     h = SHAFT
+    shift = long - 5.0
     if turn == "right":
-        tip, barb, heel, start = HEAD
-        tip, barb, heel = (np.array(p) + [0, long - 5.0] for p in (tip, barb, heel))
-        down = swerve((tip[0], start + long - 5.0), -h)
-        return np.vstack([[-h, 0], [h, 0], [h, heel[1]], heel, barb, tip, down])
+        base, front, rear, middle, barb = HEAD
+        (low, small), (high, big) = NECK
+        inner = quarter((base, low + shift), small, 180, 90)
+        outer = quarter((base, high + shift), big, 90, 180)
+        head = [[base, rear + shift], [barb, middle + shift], [base, front + shift]]
+        return np.vstack([[-h, 0], [h, 0], inner, head, outer])
     size, half = SPLIT if turn == "straight_left" else AHEAD
-    base = long - size
-    straight = np.array([[-h, 0], [h, 0], [h, base], [half, base], [0, long], [-half, base], [-h, base]])
+    top = long - size
+    straight = np.array([[-h, 0], [h, 0], [h, top], [half, top], [0, long], [-half, top], [-h, top]])
     if turn != "straight_left":
         return straight
-    tip, barb, heel, start = BRANCH
-    up = swerve((tip[0], start), -h)[::-1]
-    return np.vstack([straight[:-1], [-h, base], up, tip, barb, heel, [-h, heel[1]]])
+    base, front, rear, middle, barb = BRANCH
+    (back, back_out), (fore, fore_out) = SLANT
+    return np.vstack([straight, [[-h, fore], [base, fore_out], [base, front], [barb, middle], [base, rear], [base, back_out], [-h, back]]])
 
 
 def ears(plan):

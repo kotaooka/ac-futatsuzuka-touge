@@ -187,12 +187,6 @@ def near(outline, point, tol=0.02):
     return np.hypot(*(outline - point).T).min() < tol
 
 
-def radius(a, b, c):
-    ab, bc, ca = np.hypot(*(b - a)), np.hypot(*(c - b)), np.hypot(*(a - c))
-    twice = abs((b - a)[0] * (c - a)[1] - (b - a)[1] * (c - a)[0])
-    return ab * bc * ca / (2 * twice)
-
-
 def flat_area(outline):
     x, y = outline.T
     return abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum()) / 2
@@ -216,26 +210,22 @@ def test_a_straight_arrow_follows_the_order_drawing():
     assert near(o, [-0.075, 0]) and near(o, [0.075, 0]) and o[:, 0].max() == pytest.approx(0.225)
 
 
-def test_a_right_turn_arrow_steps_out_and_bends_with_radii_one_metre_and_half_a_metre_as_in_the_order():
+def test_a_right_turn_arrow_turns_its_stem_into_a_flat_head_lying_along_the_lane_as_drawn_by_kictec():
     o = verge.outline("right")
-    assert near(o, [0.38, 5]) and near(o, [0.74, 3.96]) and near(o, [0.225, 2.76]) and near(o, [0.075, 2.76])
-    assert o[:, 0].min() == pytest.approx(-0.075) and o[:, 0].max() == pytest.approx(0.74)
-    bend = o[(o[:, 0] < 0.37) & (o[:, 0] > -0.07) & (o[:, 1] > 2.9) & (o[:, 1] < 4.1)]
-    bend = bend[np.argsort(-bend[:, 1])]
-    upper, lower = bend[: len(bend) // 2], bend[len(bend) // 2 :]
-    assert radius(*upper[[0, len(upper) // 2, -1]]) == pytest.approx(1.0, abs=0.02)
-    assert radius(*lower[[0, len(lower) // 2, -1]]) == pytest.approx(0.5, abs=0.02)
+    assert near(o, [0.225, 5.0]) and near(o, [0.55, 3.9]) and near(o, [0.225, 2.8])
+    assert o[:, 0].min() == pytest.approx(-0.075) and o[:, 0].max() == pytest.approx(0.55) and o[:, 1].max() == pytest.approx(5.0)
+    outer = o[(o[:, 0] > -0.07) & (o[:, 0] < 0.22) & (o[:, 1] > 3.99)]
+    inner = o[(o[:, 0] > 0.08) & (o[:, 0] < 0.22) & (o[:, 1] > 3.5) & (o[:, 1] < 3.75)]
+    assert len(outer) >= 3 and np.hypot(*(outer - [0.225, 3.98]).T) == pytest.approx(0.3, abs=1e-6)
+    assert len(inner) >= 3 and np.hypot(*(inner - [0.225, 3.57]).T) == pytest.approx(0.15, abs=1e-6)
 
 
-def test_a_straight_and_left_arrow_has_a_branch_bending_away_with_the_same_radii():
+def test_a_straight_and_left_arrow_has_the_same_flat_head_on_a_slanted_neck_near_its_root_as_drawn_by_kictec():
     o = verge.outline("straight_left")
-    assert near(o, [0, 5]) and near(o, [-0.225, 2.8]) and near(o, [0.225, 2.8])
-    assert near(o, [-0.6, 2.5]) and near(o, [-0.225, 0.3]) and o[:, 0].max() == pytest.approx(0.225)
-    bend = o[(o[:, 0] > -0.59) & (o[:, 0] < -0.08) & (o[:, 1] > 0.9) & (o[:, 1] < 2.1)]
-    bend = bend[np.argsort(-bend[:, 1])]
-    upper, lower = bend[: len(bend) // 2], bend[len(bend) // 2 :]
-    assert radius(*upper[[0, len(upper) // 2, -1]]) == pytest.approx(1.0, abs=0.02)
-    assert radius(*lower[[0, len(lower) // 2, -1]]) == pytest.approx(0.5, abs=0.02)
+    assert near(o, [0, 5]) and near(o, [-0.225, 2.8]) and near(o, [0.225, 2.8]) and o[:, 0].max() == pytest.approx(0.225)
+    assert near(o, [-0.225, 2.5]) and near(o, [-0.55, 1.4]) and near(o, [-0.225, 0.3])
+    assert near(o, [-0.075, 0.9]) and near(o, [-0.075, 1.63]) and near(o, [-0.225, 1.01]) and near(o, [-0.225, 1.73])
+    assert o[:, 0].min() == pytest.approx(-0.55)
 
 
 @pytest.mark.parametrize("kind", ["arrow", "arrow_right", "arrow_straight_left"])
