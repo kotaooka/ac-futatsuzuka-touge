@@ -301,12 +301,41 @@ def test_a_barbed_net_leans_three_wires_out_to_the_right_of_its_line():
     assert wires[:, 2].mean() > 0.1
 
 
-def test_a_movable_barrier_is_a_white_beam_on_a_rusty_steel_sill_with_its_chevron():
-    made, hits = one("movable", [[0, 0], [2, 0]], style="left", facing=180)
-    sill = np.concatenate([q[0] for q in made["slat_brown"]])
-    beam = np.concatenate([q[0] for q in made["wall_concrete"]])
-    assert sill[:, 1].max() < 0.35 and beam[:, 1].max() == pytest.approx(0.95, abs=0.03) and beam[:, 1].min() > 0.55
-    assert np.ptp(beam[:, 0]) > 1.6
+@pytest.mark.parametrize(("long", "posts"), [(2.4, 2), (4.0, 3)])
+def test_a_movable_barrier_is_a_ribbed_white_beam_on_round_posts_and_an_open_steel_sill(long, posts):
+    made, hits = one("movable", [[0, 0], [long, 0]], style="left", facing=180)
+    beam = np.concatenate([q[0] for q in made["beam_white"]])
+    middle = beam[np.abs(beam[:, 0] - long / 2) < long / 2 - 0.61]
+    ends = beam[np.abs(beam[:, 0] - long / 2) > long / 2 - 0.35]
+    assert beam[:, 1].max() == pytest.approx(0.95, abs=0.04) and beam[:, 1].min() > 0.45
+    front = middle[middle[:, 2] > 0]
+    ridge = front[:, 2].max()
+    valley = front[np.abs(front[:, 1] - np.mean([middle[:, 1].min(), middle[:, 1].max()])) < 0.03]
+    assert ridge - valley[:, 2].max() > 0.05
+    assert ends[:, 2].max() > ridge
+    tip = beam[beam[:, 0] > beam[:, 0].max() - 0.005]
+    assert np.abs(tip[:, 2]).max() < 0.5 * ridge
+    assert len(made["post_white"]) == posts
+    sill = np.concatenate([q[0] for q in made["sill_rust"]])
+    assert sill[:, 1].max() < 0.35
+    hollow = (np.abs(sill[:, 1] - 0.24) < 0.03) & (np.abs(sill[:, 2]) < 0.1)
+    assert not hollow.any() and len(made["sill_rust"]) == 3
     plate = made["sign_chevron_left"][0][0]
-    assert plate[:, 1].min() > 1.0 and plate[:, 2].min() > beam[:, 2].max() - 0.2
+    assert plate[:, 1].min() > 1.0
     assert len(hits) == 1
+
+
+def test_a_kerbstone_is_a_low_block_on_the_ground_that_slopes_down_at_both_ends():
+    made, hits = one("kerbstone", [[0, 0], [3, 0]], high=0.15)
+    p = np.concatenate([q[0] for q in made["gutter_plain"]])
+    assert p[:, 1].max() == pytest.approx(0.15, abs=0.01) and p[:, 1].min() < -0.05
+    assert p[(p[:, 0] < 0.01) | (p[:, 0] > 2.99), 1].max() < 0.03
+    assert np.ptp(p[:, 2]) == pytest.approx(0.35, abs=0.05)
+    assert not hits
+
+
+def test_a_white_delineator_is_white_with_orange_bands():
+    made, _ = one("delineator", [[0, 0]], high=0.8, style="white")
+    white, orange = (np.concatenate([q[0] for q in made[name]]) for name in ("post_white", "band_orange"))
+    assert white[:, 1].max() == pytest.approx(0.8, abs=0.03) and len(made["band_orange"]) == 2
+    assert np.ptp(orange[:, 1]) < 0.3 and orange[:, 1].min() > 0.45

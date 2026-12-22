@@ -18,6 +18,7 @@ GUTTER = 0.4
 PROUD = 0.012
 SUNK = 0.35
 PAINTED = 0.016
+CLEAR = 0.006
 FACED = 0.14
 FOOT = 1.0
 BULGE = 0.2
@@ -83,12 +84,16 @@ def slope(road, row, dem, origin, step=1.0, across=0.5):
     return p, n * np.sign(n[..., 1:2])
 
 
-def wall(road, row, dem, origin):
-    lumpy = row.style == "boulder"
-    p, n = slope(road, row, dem, origin, *((0.25, 0.2) if lumpy else (1.0, 0.5)))
+def fronted(road, row, dem, origin):
+    p, n = slope(road, row, dem, origin, *((0.25, 0.2) if row.style == "boulder" else (1.0, 0.5)))
     rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
     proud = np.maximum(rough - p[..., 1], 0) * n[..., 1]
-    face = p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
+    return p, n, p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
+
+
+def wall(road, row, dem, origin):
+    lumpy = row.style == "boulder"
+    p, n, face = fronted(road, row, dem, origin)
     face = np.concatenate([face[:, :1] - UP * FOOT, face, p[:, -1:] - UP * 0.3], 1)
     normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
@@ -204,8 +209,11 @@ def gathered(road, rows, dem, origin):
 
 
 def faced(road, row, dem, origin):
-    p, n = slope(road, row, dem, origin)
-    p = p + n * (FACED if row.kind == "wall" else FACED + 0.03)
+    if row.kind == "wall":
+        _, n, p = fronted(road, row, dem, origin)
+    else:
+        p, n = slope(road, row, dem, origin)
+        p = p + n * (FACED + 0.03)
     p = np.concatenate([p[:, :1] - UP * 0.5, p], 1)
     n = np.concatenate([n[:, :1], n], 1)
     return hardware.wound(p.reshape(-1, 3), np.zeros((p.shape[0] * p.shape[1], 2)), n.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
@@ -264,6 +272,15 @@ def smooth(line, step=0.1):
     return np.vstack(out)
 
 
+def cleared(rows, z, height, parts=20):
+    f = np.linspace(0, 1, parts + 1)[1:-1, None, None]
+    between = rows[:-1] * (1 - f[..., None]) + rows[1:] * f[..., None]
+    ground = height(between.reshape(-1, 2)).reshape(between.shape[:-1])
+    short = np.nan_to_num(np.maximum(ground + CLEAR - (z[:-1] * (1 - f) + z[1:] * f), 0)).max((0, 2))
+    lift = np.maximum(np.r_[short, 0], np.r_[0, short])
+    return z + lift[:, None]
+
+
 def ribbon(line, width, height, origin, tile=1.6, step=0.5):
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     t = np.unique(np.r_[np.linspace(0, along[-1], max(round(along[-1] / step), 1) + 1), along])
@@ -271,7 +288,7 @@ def ribbon(line, width, height, origin, tile=1.6, step=0.5):
     way = np.gradient(p, axis=0)
     side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None] * width / 2
     rows = np.stack([p + k * side for k in (-1, 0, 1)], 1)
-    z = height(rows.reshape(-1, 2)) + PAINTED
+    z = cleared(rows, height(rows.reshape(-1, 2)).reshape(-1, 3) + PAINTED, height).ravel()
     spots = to_track(np.c_[rows.reshape(-1, 2), z], origin)
     uv = np.stack([np.tile([0, 0.5, 1], len(t)), np.repeat(t / tile, 3)], -1)
     return hardware.wound(spots, uv, np.tile(UP, (len(spots), 1)), hardware.lattice(len(t), 3))

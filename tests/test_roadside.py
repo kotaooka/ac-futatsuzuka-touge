@@ -151,3 +151,17 @@ def test_ivy_lies_low_on_the_ground_with_no_collider():
     p = np.concatenate([q[0] for q in made["hedge"]])
     assert 0.15 < p[:, 1].max() < 0.33
     assert not hits
+
+
+class Ridge:
+    def sample(self, x, y):
+        return np.where(np.abs(np.abs(np.asarray(x, float)) - 5.2) < 0.25, 0.15, 0.0)
+
+
+def test_no_tuft_hangs_in_the_air_beside_a_narrow_kerb():
+    ground = Ridge()
+    cards = np.concatenate([q[0] for q in roadside.tufts(straight(), [], ground, [], (0, 0))]).reshape(-1, 4, 3)
+    feet = cards[:, :2]
+    gap = feet[..., 1] - ground.sample(feet[..., 0], -feet[..., 2])
+    assert len(cards) > 100
+    assert gap.min(1).max() < 0.06

@@ -120,10 +120,11 @@ def facilities(font):
     ImageDraw.Draw(permit).rectangle([410, 30, 480, 994], fill=BLUE)
     write(permit, font, "ここから構内道路につき", 445, 60, 66, WHITE)
     out["large_permit"] = permit
-    both = Image.new("RGB", (512, 256), (238, 206, 60))
-    ImageDraw.Draw(both).polygon([(40, 128), (150, 30), (150, 88), (362, 88), (362, 30), (472, 128), (362, 226), (362, 168), (150, 168), (150, 226)], fill=(232, 60, 50))
+    both = Image.new("RGB", (512, 512), (244, 204, 66))
+    ImageDraw.Draw(both).polygon([(24, 256), (156, 62), (156, 152), (356, 152), (356, 62), (488, 256), (356, 450), (356, 360), (156, 360), (156, 450)], fill=(232, 60, 50))
     out["arrow_both"] = both
-    hall = plate(font, (512, 128), SKY, [(HALL, 210, 64, 76, WHITE, {**flat, "width": 330})], WHITE)
+    hall = plate(font, (512, 128), SKY, [(HALL, 200, 64, 66, WHITE, {**flat, "width": 340})], SKY)
+    ImageDraw.Draw(hall).rectangle([5, 7, 506, 120], outline=WHITE, width=4)
     ImageDraw.Draw(hall).line([(400, 100), (400, 50), (450, 50)], fill=WHITE, width=12)
     ImageDraw.Draw(hall).polygon([(470, 50), (446, 30), (446, 70)], fill=WHITE)
     out["hall_right"] = hall

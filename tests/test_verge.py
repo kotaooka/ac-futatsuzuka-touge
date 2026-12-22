@@ -405,3 +405,43 @@ def test_stop_text_written_across_puts_the_first_letter_on_the_readers_left():
     ink = verge.letters("止まれ", True)
     assert ink.shape[1] == 3 * ink.shape[0]
     assert np.array_equal(ink[:, : ink.shape[0]], verge.letters("止", True))
+
+
+class Hump:
+    def sample(self, x, y):
+        return 0.03 * np.exp(-((np.asarray(y, float) + 50.27) ** 2) / 0.004)
+
+
+def test_a_painted_line_clears_a_hump_between_its_points(monkeypatch):
+    ground = Hump()
+    monkeypatch.setattr(verge, "ground_height", lambda road, dem, origin: lambda plan: dem.sample(plan[:, 0], plan[:, 1]))
+    p, _, _, _ = verge.painted(straight(), [("line", np.array([[0.0, -48.0], [0.0, -53.0]]), 0.15, "white")], ground, (0, 0))["white"][0]
+    line = p.reshape(-1, 3, 3)[:, 1]
+    order = np.argsort(line[:, 2])
+    north = np.linspace(-52.9, -48.1, 400)
+    over = np.interp(-north, line[order, 2], line[order, 1]) - ground.sample(0, north)
+    assert over.min() > 0.004 and over.max() < 0.05
+
+
+def test_the_unseen_face_of_a_boulder_wall_stays_close_to_its_stones():
+    rows = [row("wall", 20, 60, "left", [1, 1.45], "boulder")]
+    made, hits = verge.gathered(straight(), rows, Lumpy(0.3), (0, 0))
+    from scipy.spatial import cKDTree
+
+    stones = np.concatenate([q[0] for q in made["face_boulder"]])
+    seen = stones[stones[:, 1] > Lumpy(0.3).sample(stones[:, 0], -stones[:, 2]) - 0.2]
+    p, _, _, t = hits[0]
+    fine = np.concatenate([p[t[:, 0]] * (1 - a - b) + p[t[:, 1]] * a + p[t[:, 2]] * b for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1 - a, 9)])
+    assert cKDTree(fine).query(seen)[0].max() < 0.4
+
+
+def test_the_two_way_arrow_is_a_broad_solid_arrow_on_a_yellow_board():
+    if not FONT.exists():
+        pytest.skip("書体が無い")
+    red = np.asarray(signboards.facilities(FONT)["arrow_both"], int)
+    red = (red[..., 0] > 180) & (red[..., 1] < 120)
+    high = red.sum(0)
+    assert 0.45 < high[len(high) // 2] / high.max() < 0.6
+    assert np.flatnonzero(high).min() < 0.08 * len(high) and np.flatnonzero(high).max() > 0.92 * len(high)
+    wide, tall, _ = structures.NOTICES["arrow_both"]
+    assert 1.3 < wide / tall < 1.5

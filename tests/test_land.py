@@ -171,3 +171,16 @@ def test_a_gravel_lot_comes_out_as_its_own_pale_stony_surface():
     assert grey.std() > 8
     assert np.abs(picture[..., 0] - picture[..., 2]).mean() < 8
     assert land.outline("gravel", ring[0][2], (0, 0)).shape == (4, 2)
+
+
+def test_the_south_east_corner_is_paved_right_up_to_the_junction():
+    from pathlib import Path
+
+    from futatsuzuka import junction
+    from futatsuzuka.grid import ORIGIN
+
+    data = Path(__file__).resolve().parents[1] / "data"
+    rim = land.ringed(junction.load(data / "junctions.json")["t"], 0.1) - ORIGIN
+    corner = next(knots[:, :2] for name, _, knots in land.load(data / "paved.csv") if name == "corner")
+    beside = rim[(rim[:, 0] > 3) & (rim[:, 0] < 13.5) & (rim[:, 1] > 519) & (rim[:, 1] < 529)]
+    assert len(beside) > 80 and inside_polygon(beside, corner).all()

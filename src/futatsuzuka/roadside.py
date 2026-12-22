@@ -180,6 +180,9 @@ def cards(q, uv, n):
     return q.reshape(-1, 3), uv.reshape(-1, 2), n.reshape(-1, 3), t.reshape(-1, 3)
 
 
+HANGING = 0.05
+
+
 def tufts(road, rows, dem, shapes, origin, seed=33):
     rng = np.random.default_rng(seed)
     out = []
@@ -209,6 +212,10 @@ def tufts(road, rows, dem, shapes, origin, seed=33):
             low, top = root - UP * 0.03, root + UP * high[:, None]
             q = np.stack([low - wide, low + wide, top + wide, top - wide], 1)
             uv = np.stack([(rng.integers(0, 4, len(a))[:, None] + np.array([[0, 1, 1, 0]])) / 4, np.tile([1.0, 1.0, 0.02, 0.02], (len(a), 1))], -1)
+            feet = q[:, :2].reshape(-1, 3)
+            under = level(dem, np.c_[feet[:, 0] + origin[0], origin[1] - feet[:, 2]], feet[:, 1])
+            rests = (feet[:, 1] - under).reshape(-1, 2).min(1) < HANGING
+            q, uv = q[rests], uv[rests]
             out += [cards(q[k : k + 10000], uv[k : k + 10000], np.tile(UP, (len(q[k : k + 10000]), 4, 1))) for k in range(0, len(q), 10000)]
     return out
 

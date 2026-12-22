@@ -217,7 +217,7 @@ CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45
 SEEN = {"spray": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
-SAME = {"arm": "steel"}
+SAME = {"arm": "steel", "post_white": "beam_white", "pole_white": "beam_white"}
 FLAT = ("wire", "tuft", "window_glow", "fence_parts", "white", "yellow", "manhole", "flag", "road_red", "road_green")
 PAINT = ("white", "yellow")
 
@@ -239,7 +239,7 @@ def material(name):
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.25, "ksDiffuse": 0.25, "ksSpecular": 0}, picture)
     if name == "lane":
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35}, picture)
-    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
+    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name == "hedge" else values, picture)
 
 

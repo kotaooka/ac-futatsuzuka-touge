@@ -19,7 +19,7 @@ GLASS_ROWS = (161 / 512, 361 / 512)
 LIT = 0.4
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"arrow_both": (0.75, 0.38, True), "hall_right": (0.75, 0.19, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
+NOTICES = {"arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
 TILE = {"red": (0.9, 1.8), "brown": (0.9, 1.8), "grey": (0.9, 1.8), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -301,7 +301,10 @@ def signal(foot, tip, high, face, style):
     return made
 
 
-def delineator(foot, high):
+def delineator(foot, high, style=""):
+    if style == "white":
+        posts = [hardware.lathe(a, UP, [0.05, 0.05, 0.03, 0.0], [-0.1, high - 0.02, high, high + 0.004], 14) for a in foot]
+        return {"post_white": posts, "band_orange": [hardware.lathe(a + UP * (high - drop), UP, [0.052, 0.052], [0.0, tall], 14) for a in foot for drop, tall in ((0.1, 0.07), (0.27, 0.03))]}
     red = [hardware.lathe(a, UP, [0.1, 0.1, 0.04, 0.04, 0.0], [0.0, 0.03, 0.06, high, high + 0.01], 12) for a in foot]
     white = [hardware.lathe(a + UP * h, UP, [0.043, 0.043], [0.0, 0.09], 12) for a in foot for h in (high - 0.2, high - 0.4)]
     return {"flag": red, "sheet": white}
@@ -334,18 +337,79 @@ def gatepost(foot, high, face, style, wide=0.85, deep=0.55):
     return made
 
 
+RIBBED = np.array([[0.05, 0.95], [0.085, 0.93], [0.085, 0.845], [0.015, 0.805], [0.015, 0.76], [0.085, 0.68], [0.085, 0.595], [0.05, 0.58]])
+SLEEVE = np.array([[0.05, 0.96], [0.1, 0.94], [0.1, 0.85], [0.1, 0.81], [0.1, 0.765], [0.1, 0.68], [0.1, 0.575], [0.05, 0.56]])
+SLEEVE_LONG = 0.55
+SLEEVE_ROUND = 0.1
+SLEEVE_DROP = 0.03
+
+
+def capped_beam(middle, way, long):
+    across = np.cross(way, UP)
+    half = long / 2
+    turn = np.sin(np.linspace(0, np.pi / 2, 8))
+    end = [(half - SLEEVE_LONG - 0.02, RIBBED, 1.0, 0.0), (half - SLEEVE_LONG, SLEEVE, 1.0, 0.0), (half - 0.3, SLEEVE, 1.0, 0.0), (half - 0.2, SLEEVE, 1.0, SLEEVE_DROP)]
+    end += [(half - SLEEVE_ROUND * (1 - t), SLEEVE, np.sqrt(1 - t**2), SLEEVE_DROP) for t in turn]
+    rings = []
+    for u, shape, deep, drop in [(-u, *rest) for u, *rest in end[::-1]] + end:
+        low = np.clip((0.7 - shape[:, 1]) / 0.12, 0, 1) * drop
+        side = np.c_[shape[:, 0] * deep, shape[:, 1] - low]
+        loop = np.r_[side, side[::-1] * [-1, 1], side[:1]]
+        rings.append(middle + way * u + loop[:, :1] * across + loop[:, 1:] * UP)
+    p = np.stack(rings)
+    along = np.array([(q.mean(0) - middle) @ way for q in p]) + half
+    around = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[len(p) // 2], axis=0), axis=1))]
+    quads = np.stack([p[:-1, :-1], p[:-1, 1:], p[1:, 1:], p[1:, :-1]], 2).reshape(-1, 4, 3)
+    uv = np.stack(np.broadcast_arrays(along[:, None], around[None]), -1)
+    uv = np.stack([uv[:-1, :-1], uv[:-1, 1:], uv[1:, 1:], uv[1:, :-1]], 2).reshape(-1, 2)
+    normal = np.cross(quads[:, 2] - quads[:, 0], quads[:, 3] - quads[:, 1])
+    size = np.linalg.norm(normal, axis=1)
+    quads, uv, normal = quads[size > 1e-9], uv[np.repeat(size > 1e-9, 4)], normal[size > 1e-9] / size[size > 1e-9, None]
+    if (normal * (quads.mean(1) - middle - UP * 0.765)).sum() < 0:
+        normal = -normal
+    base = np.arange(len(quads))[:, None] * 4
+    return hardware.wound(quads.reshape(-1, 3), uv, np.repeat(normal, 4, 0), np.concatenate([base + [0, 1, 2], base + [0, 2, 3]]))
+
+
+def kerbstone(path, high, dem, origin, wide=0.35, ramp=0.45):
+    long = np.linalg.norm(path[-1, :2] - path[0, :2])
+    at = np.unique(np.r_[0, ramp, np.arange(ramp, long - ramp, 0.4), long - ramp, long]) / long
+    foot = grounded(path[0, :2] + (path[-1, :2] - path[0, :2]) * at[:, None], dem, origin)
+    tall = np.where((at == 0) | (at == 1), 0.01, high)
+    across = hardware.unit(np.cross(foot[-1] - foot[0], UP)) * wide / 2
+    top = foot + UP * tall[:, None]
+    along = at * long / 4
+    out = []
+    for low, up, normal, v in ((top - across, top + across, UP, (0.0, 1.0)), (foot - UP * 0.1 - across, top - across, -across, (0.0, 0.1)), (foot - UP * 0.1 + across, top + across, across, (0.9, 1.0))):
+        p = np.stack([low, up], 1).reshape(-1, 3)
+        uv = np.stack([np.tile(v, len(low)), np.repeat(along, 2)], -1)
+        out.append(hardware.wound(p, uv, np.tile(hardware.unit(normal), (len(p), 1)), hardware.lattice(len(low), 2)))
+    return {"gutter_plain": out}
+
+
 def movable(a, b, face, style):
     way = hardware.unit(b - a)
-    axes = (way, UP, np.cross(way, UP))
+    across = np.cross(way, UP)
+    axes = (way, UP, across)
     long = np.linalg.norm(b - a)
     middle = (a + b) / 2
-    made = {"slat_brown": [hardware.block(middle + UP * 0.14, axes, (long, 0.28, 0.32))]}
-    made["wall_concrete"] = [hardware.block(middle + UP * 0.8, axes, (long - 0.1, 0.3, 0.14))]
-    made["rail"] = [hardware.rod(middle + way * k * (long / 2 - 0.3) + UP * 0.28, middle + way * k * (long / 2 - 0.3) + UP * 0.66, 0.04, 8) for k in (-1, 1)]
+    beam = long - 0.1
+    made = {"sill_rust": [hardware.block(middle + across * k * 0.15 + UP * 0.14, axes, (long, 0.32, 0.02)) for k in (-1, 1)] + [hardware.block(middle + UP * 0.14, axes, (long, 0.02, 0.28))]}
+    made["beam_white"] = [capped_beam(middle, way, beam)]
+    feet = [middle + way * k * (long / 2 - 0.45) for k in ((-1, 0, 1) if long > 3 else (-1, 1))]
+    made["post_white"] = [hardware.rod(foot + UP * 0.14, foot + UP * 0.62, 0.057, 14) for foot in feet]
+    made["steel"] = [
+        hardware.lathe(middle + way * end * (beam / 2 - far) + across * side * 0.1 + UP * high, across * side, [0.016, 0.014, 0.0], [0.0, 0.008, 0.011], 6)
+        for end in (-1, 1) for far in (0.24, 0.46) for side in (-1, 1) for high in (0.9, 0.62)
+    ]
     if style:
         at = middle + way * (-1 if style == "left" else 1) * (long / 2 - 0.35)
-        made["rail"].append(hardware.rod(at + UP * 0.95, at + UP * 1.55, 0.02, 6))
+        made["pole_white"] = [hardware.rod(at + UP * 0.93, at + UP * 1.55, 0.02, 8)]
         made[f"sign_chevron_{style}"] = [picture(at + UP * 1.32 + face * 0.04, face, 0.3, 0.42)]
+    elif long > 3:
+        at = middle - face * 0.13
+        made["pole_white"] = [hardware.rod(at + UP * 0.15, at + UP * 1.14, 0.022, 8)]
+        made["band_orange"] = [hardware.rod(at + UP * 1.14, at + UP * 1.22, 0.03, 8)]
     return made
 
 
@@ -519,7 +583,9 @@ def gathered(things, dem, origin, kit=None):
             got = {"fence": [hardware.block(foot[0] + UP * (thing.high - 0.6) / 2, ([1, 0, 0], UP, [0, 0, 1]), (PILLAR, thing.high + 0.6, PILLAR))]}
             hits.append(post(foot[0], PILLAR))
         elif thing.kind == "delineator":
-            got = delineator(foot, thing.high)
+            got = delineator(foot, thing.high, thing.style)
+        elif thing.kind == "kerbstone":
+            got = kerbstone(thing.points, thing.high, dem, origin)
         elif thing.kind == "pole":
             got = roadside.mast(foot[0], face, foot[0][1], thing.high, thing.style, kit)
             hits.append(post(foot[0], 0.3))
