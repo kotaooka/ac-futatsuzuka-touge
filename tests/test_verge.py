@@ -95,7 +95,7 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
@@ -372,3 +372,36 @@ def test_the_red_paint_runs_on_across_the_joint_into_the_side_roads_without_a_gr
         inner = mouth - ahead * 0.2 + np.array([-ahead[1], ahead[0]]) * (-1.6 if name == "east" else 4.5)
         assert start == 0.0
         assert np.any([inside_polygon(inner[None], a) for a in areas])
+
+
+@pytest.mark.parametrize("name", ["home_plate", "camera_home"])
+def test_the_gate_boards_carry_writing(name):
+    font = Path(__file__).resolve().parents[1] / "cache" / "fonts" / "ZenMaruGothic-Bold.ttf"
+    if not font.exists():
+        pytest.skip("書体が無い")
+    picture = np.asarray(signboards.facilities(font)[name], float)
+    assert picture.std() > 20
+
+
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_stop_text_is_painted_inside_its_box_with_the_first_letter_furthest_away():
+    made = verge.painted(straight(), [("text_止まれ", np.array([[0.0, 0.0], [0.0, 4.5]]), 1.2, "white")], Bank(), (0, 0))
+    p, _, _, t = made["white"][0]
+    q = p[:, [0, 2]] * [1, -1]
+    u, v = q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]
+    cross = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    assert (cross > 0).all()
+    assert 0.15 * 1.2 * 4.5 < cross.sum() / 2 < 0.6 * 1.2 * 4.5
+    assert q[:, 0].min() >= -0.61 and q[:, 0].max() <= 0.61 and q[:, 1].min() >= -0.01 and q[:, 1].max() <= 4.51
+    far = verge.letters("止まれ")[: verge.letters("止まれ").shape[0] // 3]
+    assert np.array_equal(far, verge.letters("止")[: far.shape[0]])
+
+
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_stop_text_written_across_puts_the_first_letter_on_the_readers_left():
+    made = verge.painted(straight(), [("across_止まれ", np.array([[0.0, 0.0], [0.0, 1.0]]), 2.7, "white")], Bank(), (0, 0))
+    q = made["white"][0][0][:, [0, 2]] * [1, -1]
+    assert np.ptp(q[:, 0]) > 2.0 and np.ptp(q[:, 1]) < 1.01
+    ink = verge.letters("止まれ", True)
+    assert ink.shape[1] == 3 * ink.shape[0]
+    assert np.array_equal(ink[:, : ink.shape[0]], verge.letters("止", True))

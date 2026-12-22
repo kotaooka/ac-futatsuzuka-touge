@@ -23,7 +23,7 @@ NET_TILE = 1.0
 ARM = 1.7
 TAPER = (0.17, 0.1)
 ROUND = ("limit", "nopass", "nopark", "end")
-LEGS = {"faded": 2}
+LEGS = {"road_notice": 2, "faded": 2}
 PLATES = {
     "pair": [(1.9, 0.6, 0.6, "limit"), (1.25, 0.6, 0.6, "nopark")],
     "pair_notice": [(2.2, 0.6, 0.6, "limit"), (1.6, 0.6, 0.6, "nopark"), (0.1, 0.62, 1.3, "notice_blue")],
@@ -40,6 +40,9 @@ PLATES = {
     "faded": [(0.55, 0.9, 1.2, "faded")],
     "hall": [(1.35, 0.95, 0.4, "hall_blue"), (0.8, 0.5, 0.5, "hall_arrow")],
     "pillar": [(0.0, 0.3, 1.4, "concrete")],
+    "hall_white": [(1.45, 0.8, 0.4, "hall_white")],
+    "hall400": [(2.05, 0.95, 0.45, "hall_blue"), (1.55, 0.7, 0.35, "hall_400")],
+    "road_notice": [(0.45, 0.55, 1.1, "road_notice")],
 }
 
 
@@ -124,7 +127,7 @@ def curtain(low, top, tile):
     return join([hardware.wound(*flat, side * n.reshape(-1, 3), t.copy()) for side in (1, -1)])
 
 
-def hedge(road, row, dem, origin, seed=0):
+def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False):
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / 0.5), 2) + 1)
     inner, outer = row.offsets
     wide = outer - inner
@@ -136,7 +139,9 @@ def hedge(road, row, dem, origin, seed=0):
     for k, (f, h) in enumerate(shape):
         shift = inner + wide * (0.5 + (f - 0.5) * taper) + np.maximum(rough[:, k, 0], -0.05)
         at, _, z = beside(road, row.side, s, shift)
-        points.append(to_track(np.c_[at, z + (h * taper + rough[:, k, 1] if h > 0 else h)], origin))
+        if ground:
+            z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
+        points.append(to_track(np.c_[at, z + (h * tall * taper + rough[:, k, 1] * tall if h > 0 else h)], origin))
     p = np.stack(points, 1)
     along, across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1))], np.r_[0, np.cumsum(np.hypot(np.diff(shape[:, 0]) * wide, np.diff(shape[:, 1])))]
     uv = np.stack(np.broadcast_arrays(along[:, None], across[None]), -1)
@@ -361,6 +366,23 @@ def barrier(path, low=-0.5, high=1.0):
     return curtain(path + UP * low, path + UP * high, 1.0)
 
 
+def chunked(road, row, dem, origin, seed, tall, ground=True, long=25.0):
+    made = {}
+    edges = np.linspace(row.start, row.end, max(int(np.ceil((row.end - row.start) / long)), 1) + 1)
+    for a, b in pairwise(edges):
+        for name, group in hedge(road, replace(row, start=a, end=b), dem, origin, seed=seed, tall=tall, ground=ground).items():
+            made.setdefault(name, []).extend(group)
+    return made
+
+
+def thicket(road, row, dem, origin):
+    return chunked(road, row, dem, origin, 7, 2.3)
+
+
+def ivy(road, row, dem, origin):
+    return chunked(road, row, dem, origin, 5, 0.25, ground=False)
+
+
 def beside_fence(rows, clear=0.37):
     lines = [(row.side, row.start, row.end, row.offsets + (BEHIND if row.kind == "fence" else 0.0)) for row in rows if row.kind in ("fence", "tallnet", "sheet", "rail")]
     out = []
@@ -395,13 +417,18 @@ def gathered(road, rows, dem, origin, kit=None):
             at, _, z = beside(road, row.side, s, offset + BEHIND)
             hits.append(barrier(to_track(np.c_[at, z], origin), high=1.6))
         else:
-            got = {"hedge": hedge, "sign": board, "mirror": mirror}[row.kind](road, row, dem, origin)
-            if row.kind == "hedge":
+            got = {"hedge": hedge, "sign": board, "mirror": mirror, "thicket": thicket, "ivy": ivy}[row.kind](road, row, dem, origin)
+            if row.kind in ("hedge", "thicket"):
                 s = np.linspace(row.start, row.end, max(round(row.end - row.start), 2) + 1)
-                for offset in (*row.offsets, row.offsets.mean()):
+                lines = (*row.offsets, row.offsets.mean())
+                if row.kind == "thicket":
+                    lines = np.arange(row.offsets.min() - 0.6, row.offsets.max() + 1.5, 0.9)
+                for offset in lines:
                     at, _, z = beside(road, row.side, s, np.full(len(s), offset))
-                    hits.append(barrier(to_track(np.c_[at, z], origin), high=0.75))
-            else:
+                    if row.kind == "thicket":
+                        z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
+                    hits.append(barrier(to_track(np.c_[at, z], origin), high=0.75 if row.kind == "hedge" else 1.5))
+            elif row.kind != "ivy":
                 hits.append(hardware.block(stand(road, row, dem, origin)[0] + UP, ([1, 0, 0], UP, [0, 0, 1]), (0.12, 3.0, 0.12)))
         for name, group in got.items():
             made.setdefault(name, []).extend(group if isinstance(group, list) else [group])

@@ -1,7 +1,10 @@
 import csv
+from functools import lru_cache
 from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
 
 from . import boulders, hardware, roadside
@@ -386,6 +389,44 @@ def fill(plan, height, origin, lift, uv=None):
     return hardware.wound(spots, (flat - flat.min(0)) / 4 if uv is None else uv(flat), np.tile(UP, (len(flat), 1)), tris)
 
 
+FONT = Path(__file__).resolve().parents[2] / "cache" / "fonts" / "ZenMaruGothic-Bold.ttf"
+LETTER = 48
+
+
+@lru_cache
+def letters(word, across=False):
+    face = ImageFont.truetype(str(FONT), LETTER)
+    image = Image.new("L", (LETTER * len(word), LETTER) if across else (LETTER, LETTER * len(word)), 0)
+    draw = ImageDraw.Draw(image)
+    for k, letter in enumerate(word):
+        draw.text((LETTER * (k + 0.5), LETTER / 2) if across else (LETTER / 2, LETTER * (k + 0.5)), letter, fill=255, font=face, anchor="mm")
+    return np.asarray(image) > 127
+
+
+def text(word, points, width, height, origin, across=False):
+    if not FONT.exists():
+        return []
+    tail, tip = points
+    long = np.hypot(*(tip - tail))
+    way = (tip - tail) / long
+    right = np.array([way[1], -way[0]])
+    ink = letters(word, across)
+    rows, cols = ink.shape
+    corners = []
+    for i, row in enumerate(ink):
+        edges = np.flatnonzero(np.diff(np.r_[0, row.astype(int), 0]))
+        for a, b in zip(edges[::2], edges[1::2]):
+            corners.append([(a, i + 1), (b, i + 1), (b, i), (a, i)])
+    if not corners:
+        return []
+    c = np.asarray(corners, float).reshape(-1, 2)
+    flat = tip + (c[:, :1] / cols - 0.5) * width * right - (c[:, 1:] / rows) * long * way
+    base = np.arange(len(corners))[:, None] * 4
+    tris = np.concatenate([base + [0, 1, 2], base + [0, 2, 3]])
+    spots = to_track(np.c_[flat, height(flat) + PAINTED], origin)
+    return [hardware.wound(spots, c / [cols, rows], np.tile(UP, (len(flat), 1)), tris)]
+
+
 def arrow(points, height, origin, turn=""):
     tail, tip = points
     long = np.hypot(*(tip - tail))
@@ -459,6 +500,9 @@ def painted(road, marks, dem, origin):
             for s, middle, *rest in points:
                 half, deep = rest if rest else (0.75, 1.0)
                 made.setdefault(colour, []).extend(arm(road, s, middle, k * half, deep, width, height, origin) for k in (-1, 1))
+        elif kind.startswith(("text_", "across_")):
+            word = kind.split("_", 1)[1]
+            made.setdefault(colour, []).extend(text(word, points + origin, width, height, origin, kind.startswith("across_")))
         elif kind == "area":
             made.setdefault(colour, []).append(area(points + origin, height, origin))
         else:

@@ -262,3 +262,51 @@ def test_a_standing_notice_blocks_a_car_across_its_whole_board():
     wide = structures.NOTICES["landfill"][0]
     assert np.ptp(across[:, 0]) >= wide - 0.01
     assert across[:, 1].min() < 0.1 and across[:, 1].max() > 0.9 + structures.NOTICES["landfill"][1] - 0.1
+
+
+def test_a_gatepost_is_a_tall_concrete_pillar_with_its_name_plate_on_the_road_face():
+    made, hits = one("gatepost", [[0, 0]], high=2.9, style="home_plate", facing=180)
+    pillar = np.concatenate([q[0] for q in made["wall_concrete"]])
+    assert pillar[:, 1].max() == pytest.approx(2.9, abs=0.02)
+    assert 0.7 < np.ptp(pillar[:, 0]) < 1.0 and 0.4 < np.ptp(pillar[:, 2]) < 0.7
+    plate = made["sign_home_plate"][0][0]
+    assert np.ptp(plate[:, 1]) > 2 * np.ptp(plate[:, 0])
+    assert plate[:, 2].min() > pillar[:, 2].max() - 0.01
+    assert len(hits) == 1
+
+
+def test_a_slatted_gate_is_close_set_brown_slats_across_the_opening():
+    made, _ = one("gate", [[0, 0], [3, 0]], high=1.5, style="slats")
+    slats = made["slat_brown"]
+    assert len(slats) >= 3 / 0.12
+    top = np.concatenate([q[0] for q in slats])[:, 1].max()
+    assert top == pytest.approx(1.5, abs=0.05)
+
+
+def test_a_green_gate_is_two_leaves_of_green_bars_split_by_a_middle_post():
+    made, hits = one("gate", [[0, 0], [5, 0]], high=2.0, style="green")
+    assert "steel" not in made
+    steel = np.concatenate([q[0] for q in made["fence"]])
+    assert steel[:, 1].max() == pytest.approx(2.06, abs=0.03)
+    middle = [q[0] for q in made["fence"] if np.ptp(q[0][:, 0]) < 0.15 and abs(q[0][:, 0].mean() - 2.5) < 0.05 and np.ptp(q[0][:, 1]) > 2.0]
+    assert middle
+    assert len(hits) == 1
+
+
+def test_a_barbed_net_leans_three_wires_out_to_the_right_of_its_line():
+    made, _ = one("net", [[0, 0], [10, 0]], high=1.8, style="barbed")
+    wires = np.concatenate([q[0] for q in made["wire"]])
+    assert len(made["wire"]) >= 3
+    assert wires[:, 1].min() > 1.75 and wires[:, 1].max() < 2.3
+    assert wires[:, 2].mean() > 0.1
+
+
+def test_a_movable_barrier_is_a_white_beam_on_a_rusty_steel_sill_with_its_chevron():
+    made, hits = one("movable", [[0, 0], [2, 0]], style="left", facing=180)
+    sill = np.concatenate([q[0] for q in made["slat_brown"]])
+    beam = np.concatenate([q[0] for q in made["wall_concrete"]])
+    assert sill[:, 1].max() < 0.35 and beam[:, 1].max() == pytest.approx(0.95, abs=0.03) and beam[:, 1].min() > 0.55
+    assert np.ptp(beam[:, 0]) > 1.6
+    plate = made["sign_chevron_left"][0][0]
+    assert plate[:, 1].min() > 1.0 and plate[:, 2].min() > beam[:, 2].max() - 0.2
+    assert len(hits) == 1

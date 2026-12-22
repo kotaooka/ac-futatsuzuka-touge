@@ -19,7 +19,7 @@ GLASS_ROWS = (161 / 512, 361 / 512)
 LIT = 0.4
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True)}
+NOTICES = {"arrow_both": (0.75, 0.38, True), "hall_right": (0.75, 0.19, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
 TILE = {"red": (0.9, 1.8), "brown": (0.9, 1.8), "grey": (0.9, 1.8), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -160,11 +160,25 @@ def hip(thing):
 
 def gate(foot, high, style=""):
     a, b = foot
+    if style == "slats":
+        way = hardware.unit(b - a)
+        across = np.cross(way, UP)
+        count = max(round(np.linalg.norm(b - a) / 0.11), 2)
+        slats = [hardware.block(a + (b - a) * f + UP * (high + 0.05) / 2, (way, UP, across), (0.07, high - 0.05, 0.025)) for f in np.linspace(0.02, 0.98, count)]
+        rails = [hardware.block((a + b) / 2 + UP * h - across * 0.03, (way, UP, across), (np.linalg.norm(b - a), 0.05, 0.03)) for h in (0.15, high - 0.1)]
+        return {"slat_brown": slats + rails}
     if style == "mesh":
         posts = [hardware.rod(end - UP * 0.6, end + UP * high, 0.04, 10) for end in (a, b)]
         middle = [hardware.rod((a + b) / 2 + UP * 0.05, (a + b) / 2 + UP * high, 0.02, 6)]
         rails = [hardware.rod(a + UP * h, b + UP * h, 0.02, 6) for h in (0.05, high)]
         return {"fence": posts + middle + rails, "net": [roadside.curtain(np.stack([a, b]) + UP * 0.05, np.stack([a, b]) + UP * high, roadside.NET_TILE)]}
+    if style == "green":
+        way = hardware.unit(b - a)
+        middle = (a + b) / 2
+        bars = [hardware.rod(p + UP * 0.08, p + UP * (high - 0.03), 0.013, 6) for p in [a + (b - a) * f for f in np.linspace(0.02, 0.98, max(round(np.linalg.norm(b - a) / 0.13), 2) + 1)] if np.linalg.norm(p - middle) > 0.08]
+        rails = [hardware.block(middle + UP * h, (way, UP, np.cross(way, UP)), (np.linalg.norm(b - a), 0.06, 0.05)) for h in (0.08, high * 0.6, high)]
+        posts = [hardware.block(p + UP * (high - 0.54) / 2, (way, UP, np.cross(way, UP)), (0.1, high + 0.66, 0.1)) for p in (a, b, middle)]
+        return {"fence": bars + rails + posts}
     way = hardware.unit(b - a)
     count = max(round(np.linalg.norm(b - a) / 0.14), 2)
     bars = [hardware.rod(a + (b - a) * f + UP * 0.12, a + (b - a) * f + UP * high, 0.012, 6) for f in np.linspace(0, 1, count + 1)]
@@ -179,7 +193,7 @@ def evened(path, step):
     return np.stack([np.interp(at, along, path[:, k]) for k in range(2)], -1)
 
 
-def net(path, high, dem, origin, kit=None):
+def net(path, high, dem, origin, kit=None, style=""):
     foot = grounded(evened(path, NET_POST), dem, origin)
     top = foot + UP * high
     thick = 0.03 if high < 2 else 0.05
@@ -187,6 +201,13 @@ def net(path, high, dem, origin, kit=None):
     heights = np.linspace(0.08, 1, 2 if high < 2 else 4)
     bars = [hardware.rod(p, q, 0.02, 6) for f in heights for p, q in pairwise(foot + UP * high * f)]
     out = {"fence": posts + bars, "net": [roadside.curtain(foot + UP * 0.08, top, roadside.NET_TILE)]}
+    if style == "barbed":
+        way = np.gradient(foot, axis=0)
+        right = np.cross(way, UP)
+        right /= np.linalg.norm(right, axis=1)[:, None]
+        tip = top + right * 0.32 + UP * 0.32
+        out["fence"] += [hardware.rod(a, b, 0.022, 6) for a, b in zip(top, tip)]
+        out["wire"] = [hardware.rod(p, q, 0.007, 3) for f in (0.33, 0.66, 1.0) for p, q in pairwise(top + (tip - top) * f)]
     if kit:
         out["fence_parts"] = roadside.clamps(kit, foot, foot[:, 1:2] + high * heights)
     return out, foot
@@ -301,6 +322,31 @@ def walk(foot, high, face, style, reach=0.8):
 
 def post(foot, wide, high=3.0):
     return hardware.block(foot + UP * high / 2, ([1, 0, 0], UP, [0, 0, 1]), (wide, high + 1, wide))
+
+
+def gatepost(foot, high, face, style, wide=0.85, deep=0.55):
+    right = np.cross(UP, face)
+    axes = (right, UP, face)
+    made = {"wall_concrete": [hardware.block(foot + UP * (high - 0.6) / 2, axes, (wide, high + 0.6, deep))]}
+    made["steel"] = [hardware.block(foot + UP * (high - 0.35) + face * (deep / 2 + 0.04) + right * k * 0.12, axes, (0.12, 0.1, 0.08)) for k in (-1, 1)]
+    if style:
+        made[f"sign_{style}"] = [picture(foot + UP * (high - 1.6) + face * (deep / 2 + 0.02), face, 0.45, 1.2)]
+    return made
+
+
+def movable(a, b, face, style):
+    way = hardware.unit(b - a)
+    axes = (way, UP, np.cross(way, UP))
+    long = np.linalg.norm(b - a)
+    middle = (a + b) / 2
+    made = {"slat_brown": [hardware.block(middle + UP * 0.14, axes, (long, 0.28, 0.32))]}
+    made["wall_concrete"] = [hardware.block(middle + UP * 0.8, axes, (long - 0.1, 0.3, 0.14))]
+    made["rail"] = [hardware.rod(middle + way * k * (long / 2 - 0.3) + UP * 0.28, middle + way * k * (long / 2 - 0.3) + UP * 0.66, 0.04, 8) for k in (-1, 1)]
+    if style:
+        at = middle + way * (-1 if style == "left" else 1) * (long / 2 - 0.35)
+        made["rail"].append(hardware.rod(at + UP * 0.95, at + UP * 1.55, 0.02, 6))
+        made[f"sign_chevron_{style}"] = [picture(at + UP * 1.32 + face * 0.04, face, 0.3, 0.42)]
+    return made
 
 
 def notice(foot, low, face, style):
@@ -424,7 +470,7 @@ def gathered(things, dem, origin, kit=None):
             got = gate(foot, thing.high, thing.style)
             hits.append(roadside.barrier(foot))
         elif thing.kind in ("net", "rail"):
-            got, line = net(thing.points, thing.high, dem, origin, kit) if thing.kind == "net" else rail(thing.points, dem, origin)
+            got, line = net(thing.points, thing.high, dem, origin, kit, thing.style) if thing.kind == "net" else rail(thing.points, dem, origin)
             hits.append(roadside.barrier(line))
         elif thing.kind in ("graves", "solar"):
             got = {"graves": graves, "solar": solar}[thing.kind](thing.points, thing.high, dem, origin)
@@ -463,6 +509,12 @@ def gathered(things, dem, origin, kit=None):
                     got.setdefault(name, []).extend(parts)
                 hits.append(roadside.barrier(np.array([at - right, at + right])))
             got["cone"] = [part for a, b in pairwise(foot) for part in closing.cone((a + b) / 2)]
+        elif thing.kind == "movable":
+            got = movable(foot[0], foot[1], face, thing.style)
+            hits.append(roadside.barrier(foot[:2]))
+        elif thing.kind == "gatepost":
+            got = gatepost(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.85))
         elif thing.kind == "pillar":
             got = {"fence": [hardware.block(foot[0] + UP * (thing.high - 0.6) / 2, ([1, 0, 0], UP, [0, 0, 1]), (PILLAR, thing.high + 0.6, PILLAR))]}
             hits.append(post(foot[0], PILLAR))

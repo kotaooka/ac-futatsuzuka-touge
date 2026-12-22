@@ -105,6 +105,32 @@ def facilities(font):
     out["hall_stand"] = arrow(plate(font, (256, 1024), WHITE, [(HALL, 128, 40, 142, INK)]), 128, 900, 170)
     out["hall_blue"] = plate(font, (512, 256), SKY, [(HALL, 256, 128, 92, WHITE, flat)])
     out["hall_arrow"] = arrow(plate(font, (256, 256), WHITE, []), 128, 128, 190)
+    white = plate(font, (512, 256), (236, 238, 236), [(HALL, 290, 120, 84, BLUE, {**flat, "width": 360})], (150, 154, 160))
+    ImageDraw.Draw(white).line([(80, 168), (80, 90), (40, 90)], fill=BLUE, width=14)
+    ImageDraw.Draw(white).polygon([(22, 90), (52, 66), (52, 114)], fill=BLUE)
+    out["hall_white"] = white
+    out["hall_400"] = plate(font, (512, 256), (232, 232, 226), [(HALL[-2:] + "400m", 256, 112, 108, RED, {**flat, "width": 440})], (120, 120, 120))
+    ImageDraw.Draw(out["hall_400"]).line([(60, 200), (452, 200)], fill=RED, width=12)
+    for side, k in (("left", -1), ("right", 1)):
+        chevron = Image.new("RGB", (256, 512), (238, 238, 232))
+        ImageDraw.Draw(chevron).polygon([(128 + k * x, y) for x, y in ((-70, 80), (10, 80), (90, 256), (10, 432), (-70, 432), (10, 256))], fill=CRIMSON)
+        out[f"chevron_{side}"] = chevron
+    out["freeze"] = plate(font, (256, 1024), (232, 140, 40), [("凍結", 128, 40, 130, RED), ("スリップ注意", 128, 340, 90, INK)], (200, 110, 30))
+    permit = plate(font, (512, 1024), (214, 222, 70), [("大型車両", 330, 70, 104, INK), ("通行禁止", 210, 70, 104, INK), ("（許可車両を除く）", 92, 70, 46, INK)], (60, 160, 70))
+    ImageDraw.Draw(permit).rectangle([410, 30, 480, 994], fill=BLUE)
+    write(permit, font, "ここから構内道路につき", 445, 60, 66, WHITE)
+    out["large_permit"] = permit
+    both = Image.new("RGB", (512, 256), (238, 206, 60))
+    ImageDraw.Draw(both).polygon([(40, 128), (150, 30), (150, 88), (362, 88), (362, 30), (472, 128), (362, 226), (362, 168), (150, 168), (150, 226)], fill=(232, 60, 50))
+    out["arrow_both"] = both
+    hall = plate(font, (512, 128), SKY, [(HALL, 210, 64, 76, WHITE, {**flat, "width": 330})], WHITE)
+    ImageDraw.Draw(hall).line([(400, 100), (400, 50), (450, 50)], fill=WHITE, width=12)
+    ImageDraw.Draw(hall).polygon([(470, 50), (446, 30), (446, 70)], fill=WHITE)
+    out["hall_right"] = hall
+    out["road_notice"] = plate(font, (512, 1024), (236, 226, 150), [
+        ("400m先", 256, 70, 72, INK, flat), ("構内道路のため", 256, 160, 64, INK, {**flat, "width": 440}), ("8:30〜", 256, 270, 78, RED, flat), ("21:00", 256, 360, 78, RED, flat),
+        ("に限り通行可", 256, 450, 64, INK, {**flat, "width": 440}), ("2tを超える", 256, 545, 64, RED, flat), ("積載車・大型バス", 256, 630, 60, RED, {**flat, "width": 450}),
+        ("終日通行不可", 256, 715, 64, RED, {**flat, "width": 440}), ("（許可車を除く）", 256, 800, 46, INK, {**flat, "width": 420}), ("日の出町", 256, 930, 66, INK, flat)], (60, 120, 200))
     out["cemetery_stone"] = plate(font, (1024, 512), STONE, [
         ("Memory Garden Park", 512, 130, 54, WHITE, flat), (CEMETERY, 512, 250, 150, WHITE, flat), (GARDEN, 512, 390, 74, WHITE, flat)])
     out["cemetery_plate"] = plate(font, (512, 128), STONE, [(CEMETERY, 256, 64, 92, WHITE, flat)])
@@ -121,6 +147,8 @@ def facilities(font):
         ("埋立期間　昭和59年4月〜平成10年4月", 512, 320, 56, INK, {**flat, "width": 900}), ("名称　" + LANDFILL, 512, 420, 56, INK, flat)])
     ImageDraw.Draw(out["landfill"]).rectangle([0, 0, 1023, 511], outline=(96, 62, 40), width=20)
     out["landfill_plate"] = plate(font, (128, 512), (66, 62, 56), [(LANDFILL, 64, 28, 74, (206, 200, 186))])
+    out["home_plate"] = plate(font, (256, 512), (104, 58, 42), [("社会福祉法人", 70, 34, 36, (226, 214, 196)), (CORPORATION, 70, 290, 36, (226, 214, 196)), (HOME, 172, 40, 84, (236, 226, 210))], (70, 38, 28))
+    out["camera_home"] = plate(font, (512, 1024), (236, 196, 40), [("作動中", 150, 110, 150, (60, 40, 20)), ("防犯カメラ", 360, 50, 150, (60, 40, 20)), (HOME, 256, 900, 64, (60, 40, 20), {"upright": False})])
     for name, number in (("parking", "第二"), ("parking3", "第三")):
         out[name] = plate(font, (1024, 512), WHITE, [
             ("社会福祉法人　" + CORPORATION, 512, 75, 74, INK, flat), (HOME + number + "駐車場", 512, 200, 104, INK, {**flat, "width": 960}),

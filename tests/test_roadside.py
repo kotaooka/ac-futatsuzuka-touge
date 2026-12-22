@@ -127,3 +127,27 @@ def test_no_sign_pole_or_mirror_stands_inside_a_cut_slope_or_wall():
     slopes = [r for r in rows if r.kind in ("frame", "wall")]
     buried = [(r.kind, r.start, r.side) for r in rows if r.kind in ("pole", "sign", "mirror") for f in slopes if f.side == r.side and f.start <= r.start <= f.end and r.offsets[0] > f.offsets[0] - 0.15]
     assert buried == []
+
+
+class Bank:
+    def sample(self, x, y):
+        return np.maximum(np.asarray(x) - 4.0, 0) * 1.5
+
+
+def test_a_thicket_sits_on_the_bank_and_stands_taller_than_a_hedge_and_stops_cars_like_a_hedge():
+    made, hits = roadside.gathered(straight(), [row("thicket", 20, 60, "left", [2.0, 6.0])], Bank(), (0, 0))
+    p = np.concatenate([q[0] for q in made["hedge"]])
+    ground = np.maximum(p[:, 0] - 4.0, 0) * 1.5
+    above = p[:, 1] - ground
+    assert above.max() > 1.2 and above.max() < 2.2
+    assert p[:, 0].min() > 5.8 and p[:, 0].max() < 10.3
+    wall = np.concatenate([h[0] for h in hits])
+    outer = wall[wall[:, 0] > 9.5]
+    assert (outer[:, 1] - np.maximum(outer[:, 0] - 4.0, 0) * 1.5).max() > 1.2
+
+
+def test_ivy_lies_low_on_the_ground_with_no_collider():
+    made, hits = roadside.gathered(straight(), [row("ivy", 20, 60, "left", [0.4, 1.1])], Flat(), (0, 0))
+    p = np.concatenate([q[0] for q in made["hedge"]])
+    assert 0.15 < p[:, 1].max() < 0.33
+    assert not hits
