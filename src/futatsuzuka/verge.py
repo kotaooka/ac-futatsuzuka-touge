@@ -276,14 +276,39 @@ def crossing(points, long):
     return [np.array([m - across, m + across]) for m in middle]
 
 
-def arrow(points, height, origin):
-    tail, tip = points
-    way = (tip - tail) / np.hypot(*(tip - tail))
+SHAFT = 0.16
+HEAD = (1.4, 0.4)
+BEND = 0.8
+BRANCH = (1.2, 0.6, 1.0, 0.35)
+
+
+def pointer(tip, way, height, origin, long=HEAD[0], half=HEAD[1]):
     side = np.array([-way[1], way[0]])
-    neck = tip - way * 1.4
-    head = np.array([neck - side * 0.4, neck + side * 0.4, tip])
+    neck = tip - way * long
+    head = np.array([neck - side * half, neck + side * half, tip])
     spots = to_track(np.c_[head, height(head) + PAINTED], origin)
-    return [ribbon(np.array([tail, neck]), 0.16, height, origin), hardware.wound(spots, np.array([[0.2, 0], [0.8, 0], [0.5, 0.6]]), np.tile(UP, (3, 1)), np.array([[0, 1, 2]]))]
+    return hardware.wound(spots, np.array([[0.2, 0], [0.8, 0], [0.5, 0.6]]), np.tile(UP, (3, 1)), np.array([[0, 1, 2]]))
+
+
+def arrow(points, height, origin, turn=""):
+    tail, tip = points
+    long = np.hypot(*(tip - tail))
+    way = (tip - tail) / long
+    side = np.array([-way[1], way[0]])
+    if turn == "right":
+        base = tail + side * BEND
+        bend = base + way * (long - BEND - HEAD[1])
+        a = np.linspace(0, np.pi / 2, 13)[:, None]
+        arc = bend - side * BEND + side * BEND * np.cos(a) + way * BEND * np.sin(a)
+        neck = arc[-1] - side * 0.02
+        return [ribbon(np.vstack([base, arc, neck]), SHAFT, height, origin), pointer(neck - side * HEAD[0], -side, height, origin)]
+    made = [ribbon(np.array([tail, tip - way * HEAD[0]]), SHAFT, height, origin), pointer(tip, way, height, origin)]
+    if turn == "straight_left":
+        start, reach, head, half = BRANCH
+        slant = (way + side) / np.sqrt(2)
+        root = tail + way * start
+        made += [ribbon(np.array([root, root + slant * reach]), SHAFT, height, origin), pointer(root + slant * (reach + head), slant, height, origin, head, half)]
+    return made
 
 
 def lid(at, height, origin, count=20):
@@ -348,5 +373,5 @@ def painted(road, marks, dem, origin):
         else:
             plan = smooth(points) + origin if kind == "curve" else points + origin
             for line in crossing(plan, width) if kind == "crosswalk" else [plan]:
-                made.setdefault(colour, []).extend(arrow(line, height, origin) if kind == "arrow" else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin)])
+                made.setdefault(colour, []).extend(arrow(line, height, origin, kind[6:]) if kind.startswith("arrow") else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin)])
     return made

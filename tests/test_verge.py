@@ -1,3 +1,4 @@
+import itertools
 from pathlib import Path
 
 import numpy as np
@@ -94,7 +95,7 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
@@ -180,3 +181,54 @@ def test_a_curve_runs_smoothly_through_every_listed_point():
 def test_a_line_keeps_its_corners():
     _, _, angle = turns("line")
     assert angle.max() > 40
+
+
+def heads(kind):
+    made = verge.painted(straight(), [(kind, np.array([[0.0, 0.0], [0.0, 5.0]]), 0.0, "white")], Bank(), (0, 0))
+    tips = [q[0][:, [0, 2]] * [1, -1] for q in made["white"] if len(q[0]) == 3]
+    every = np.concatenate([q[0][:, [0, 2]] * [1, -1] for q in made["white"]])
+    return tips, every
+
+
+def test_a_straight_arrow_points_down_the_lane():
+    tips, _ = heads("arrow")
+    assert len(tips) == 1 and tips[0][2] == pytest.approx([0, 5], abs=1e-6)
+
+
+def test_a_right_turn_arrow_bends_and_points_to_the_right():
+    tips, every = heads("arrow_right")
+    assert len(tips) == 1
+    apex, base = tips[0][2], tips[0][:2].mean(0)
+    assert apex[0] - base[0] > 1.2 and abs(apex[1] - base[1]) < 0.1
+    assert np.abs(every[:, 0]).max() < 1.6 and every[:, 1].min() > -0.01 and every[:, 1].max() < 5.01
+
+
+def test_a_straight_and_left_arrow_has_a_second_head_to_the_front_left():
+    tips, every = heads("arrow_straight_left")
+    apexes = sorted((t[2] for t in tips), key=lambda a: a[0])
+    assert len(apexes) == 2
+    left, ahead = apexes
+    assert ahead == pytest.approx([0, 5], abs=1e-6)
+    assert left[0] < -1.0 and 1.0 < left[1] < 4.5
+    assert np.abs(every[:, 0]).max() < 1.6
+
+
+def test_junction_paint_stays_on_the_pavement():
+    import json
+
+    from futatsuzuka.mesh import inside_polygon
+
+    shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
+    for kind, points, width, _ in verge.load_marks(DATA / "marks.csv"):
+        if kind not in ("line", "curve", "crosswalk"):
+            continue
+        p = points[:, :2]
+        dense = verge.smooth(p, 0.05) if kind == "curve" else np.vstack([np.linspace(a, b, 60) for a, b in itertools.pairwise(p)])
+        need = 0.05 if kind == "crosswalk" else width / 2 + 0.05
+        for shape in shapes:
+            a, b = shape, np.roll(shape, -1, 0)
+            t = np.clip(((dense[:, None] - a) * (b - a)).sum(2) / ((b - a) ** 2).sum(1), 0, 1)
+            gap = np.linalg.norm(dense[:, None] - (a + t[..., None] * (b - a)), axis=2).min(1)
+            d = np.where(inside_polygon(dense, shape), gap, -gap)
+            near = np.abs(d) < 2
+            assert not near.any() or d[near].min() >= need, (kind, points.tolist())
