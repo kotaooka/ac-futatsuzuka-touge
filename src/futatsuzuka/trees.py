@@ -4,7 +4,8 @@ from .hardware import unit
 from .parts import join
 
 CONIFER_CELLS = np.array([[0, 0, 0.5, 1], [0.5, 0, 1, 1]], float)
-LEAF_CELLS = np.array([[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5], [0, 0.5, 0.5, 1]], float)
+LEAF_CELLS = np.array([[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5], [0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1]], float)
+SHRUBS = 4
 FAR = 4
 GOLDEN = 2.39996
 
@@ -62,7 +63,8 @@ def conifer(height, rng, crown=0.45, count=52):
     return {"bark_conifer": trunk, "conifer": leaf}
 
 
-def leafy(height, rng, count=80, low=0.34):
+def leafy(height, rng, count=80, low=0.34, tone=None):
+    tone = int(rng.integers(0, len(LEAF_CELLS))) if tone is None else tone
     wide = np.clip(0.19 * height, 0.9, 4.6) * rng.uniform(0.85, 1.15)
     lean = rng.normal(0, 0.05, 2) * height
     t = np.array([0, 0.02, 0.12, 0.4, 0.7, 0.93])
@@ -85,17 +87,24 @@ def leafy(height, rng, count=80, low=0.34):
         root = np.array([np.interp(down, path[:, 1], path[:, 0]), down, np.interp(down, path[:, 1], path[:, 2])])
         trunk.append(tube([root, (root + base[k]) / 2 + [0, 0.05 * wide, 0], base[k]], 0.0028 * height * np.array([1, 0.7, 0.3]), 4))
     centre = np.c_[np.interp(middle, path[:, 1], path[:, 0]) * np.ones(count), np.full(count, middle - half * 0.35), np.interp(middle, path[:, 1], path[:, 2]) * np.ones(count)]
-    leaf = cards(base, heading, 0.15 + 1.1 * lift + rng.normal(0, 0.3, count), np.full(count, 0.6), size, size, LEAF_CELLS[rng.integers(0, 3, count)], centre, rng.uniform(-1.0, 1.0, count))
+    leaf = cards(base, heading, 0.15 + 1.1 * lift + rng.normal(0, 0.3, count), np.full(count, 0.6), size, size, LEAF_CELLS[np.where(rng.random(count) < 0.12, rng.integers(0, len(LEAF_CELLS), count), tone)], centre, rng.uniform(-1.0, 1.0, count))
     leaf[0][:, 1] = np.minimum(leaf[0][:, 1], height)
     return {"bark_leafy": join(trunk), "leafy": leaf}
 
 
-def bush(high, rng, count=18):
-    heading = np.arange(count) * GOLDEN + rng.normal(0, 0.4, count)
+def bush(high, rng, whole=5, loose=5):
+    count, kind = whole + loose, int(rng.integers(0, SHRUBS))
+    first = np.arange(count) < whole
+    heading = np.where(first, rng.uniform(0, np.pi) + np.arange(count) * np.pi * (1 + 1 / whole), np.arange(count) * GOLDEN) + rng.normal(0, 0.2, count)
     out = np.c_[np.cos(heading), np.zeros(count), np.sin(heading)]
-    base = out * (rng.uniform(0.05, 0.45, count) * high)[:, None] + np.c_[np.zeros(count), rng.uniform(-0.08, 0.5, count) * high, np.zeros(count)]
-    size = high * rng.uniform(0.55, 0.8, count)
-    return cards(base, heading, rng.uniform(0.35, 1.3, count), np.full(count, 0.7), size, size, LEAF_CELLS[rng.integers(0, 3, count)], np.tile([0.0, -0.2 * high, 0.0], (count, 1)), rng.uniform(-0.9, 0.9, count))
+    base = out * np.where(first, rng.uniform(0.06, 0.3, count), rng.uniform(0.1, 0.3, count))[:, None] * high
+    base[:, 1] = np.where(first, rng.uniform(-0.08, 0.0, count), rng.uniform(0.15, 0.45, count)) * high
+    long = high * np.where(first, rng.uniform(0.8, 1.05, count), rng.uniform(0.5, 0.75, count))
+    wide = np.where(first, high * rng.uniform(1.05, 1.35, count), long)
+    pitch = np.where(first, rng.uniform(1.2, 1.5, count), rng.uniform(0.5, 1.2, count))
+    cell = np.c_[np.full(count, kind), np.where(first, 0, 1), np.full(count, kind + 1), np.where(first, 1, 2)] / [SHRUBS, 2, SHRUBS, 2]
+    roll = np.where(first, 0.0, rng.uniform(-0.8, 0.8, count))
+    return cards(base, heading, pitch, np.where(first, 0.25, 0.6), long, wide, cell, np.tile([0.0, -0.2 * high, 0.0], (count, 1)), roll)
 
 
 def distant(position, height, wide, cell, turn, planes=2):

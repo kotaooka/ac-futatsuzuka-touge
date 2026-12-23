@@ -166,11 +166,11 @@ def leaves(p, normal, rng):
     root = (quads[k, 0] * (1 - f) + quads[k, 1] * f) * (1 - g) + (quads[k, 3] * (1 - f) + quads[k, 2] * f) * g
     out = hardware.unit(facing[k] + rng.normal(0, 0.2, (len(k), 3)))
     way = hardware.unit(np.cross(out, rng.normal(size=(len(k), 3))))
-    rise = hardware.unit(np.cross(way, out) + out * rng.uniform(0.0, 0.35, (len(k), 1)))
+    rise = hardware.unit(np.cross(way, out) + out * rng.uniform(0.05, 0.6, (len(k), 1)))
     size = rng.uniform(0.24, 0.38, (len(k), 1))
     beside, above = np.array([-0.5, 0.5, 0.5, -0.5])[None, :, None], np.array([-0.5, -0.5, 0.5, 0.5])[None, :, None]
     q = root[:, None] + out[:, None] * 0.035 + size[:, None] * (beside * way[:, None] + above * rise[:, None])
-    cell = rng.integers(0, 3, len(k))
+    cell = rng.integers(0, 4, len(k))
     uv = np.stack([cell % 2, cell // 2], -1)[:, None] * 0.5 + np.array([[0.02, 0.48], [0.48, 0.48], [0.48, 0.02], [0.02, 0.02]])[None]
     return cards(q, uv, np.repeat(hardware.unit(facing[k] + UP * 0.6)[:, None], 4, 1))
 

@@ -238,7 +238,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "spray_azalea": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "spray_azalea": 0.45, "shrub": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
 SEEN = {"spray": 130.0, "spray_azalea": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
@@ -249,7 +249,7 @@ PAINT = ("white", "yellow")
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "spray_azalea", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
+    if name in ("spray", "spray_azalea", "shrub", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "net":
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)

@@ -29,7 +29,7 @@ uv run python tools/make.py data
 | `cache/lp` | 点群 LAS（道が通る 6 図郭） |
 | `cache/osm.json` | OpenStreetMap |
 | `cache/cc0`、`cache/fonts` | 質感の写真素材（Poly Haven、CC0）と書体（OFL） |
-| `cache/branches` | 葉と草の絵 `leaf_a`・`leaf_b`・`leaf_c`・`grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す）、針葉樹の枝 `cedar_a`・`cedar_b`、遠くの木の絵 `far_conifer`・`far_leafy` |
+| `cache/branches` | 草の絵 `grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す）、針葉樹の枝 `cedar_a`・`cedar_b`、茂み `clump_0`〜`3`、枝先 `sprig_0`〜`3`、広葉樹の枝 `bough_0`〜`3`、生け垣の表面 `mat_0` と小枝 `tuft_0`〜`3`、遠くの木の絵 `far_conifer`・`far_leafy` |
 | `cache/gsi10` | 国土地理院の標高タイル。`track` を作るときに足りない分だけ取得する |
 | `cache/top_*.npy` | 点群から作った、木の上の面の高さ |
 
@@ -39,7 +39,7 @@ uv run python tools/make.py assets
 
 質感の素材、電柱と金網の 3D 部品（どちらも Poly Haven、CC0）、書体を取得する。3D 部品が無いときは簡単な形の腕金で作る。すでにあるファイルはダウンロードしない。
 
-葉と遠くの木の絵は Blender で作る。葉の絵は `blender -b -P tools/blender/branches.py -- <出力フォルダ> <葉の写真のフォルダ>`。`trees.py` か葉の絵を変えたら、遠くの木を作り直して `cache/tiles/looks_*.pkl` を消す。
+葉と遠くの木の絵は Blender で作る。針葉樹の枝は和田峠のものを写す。広葉樹・低木・生け垣の葉は、枝に葉を立体に付けて上から光を当てた絵で、`blender -b -P tools/blender/shrubs.py -- <出力フォルダ> <葉の写真のフォルダ> <絵の名前>` で 1 枚ずつ描く（葉の写真は ambientCG の `LeafSet014`・`022`・`024`）。葉の色は `looks.py` の `BOUGH`・`SHRUB`・`HEDGE`。`trees.py` か葉の絵を変えたら、遠くの木を作り直して `cache/tiles/looks_*.pkl` を消す。
 
 ```powershell
 uv run python tools/far_trees.py "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"

@@ -20,9 +20,9 @@ def main(blender):
     for name, image in looks.foliage_sheets(ROOT / "cache").items():
         image.convert("RGBA").save(art / f"{name}.png")
     jobs = []
-    for kind, grow in (("conifer", lambda rng: trees.conifer(HEIGHT, rng, rng.uniform(0.28, 0.45), 170)), ("leafy", lambda rng: trees.leafy(HEIGHT, rng, 260, 0.25))):
+    for kind, grow in (("conifer", lambda rng, tone: trees.conifer(HEIGHT, rng, rng.uniform(0.28, 0.45), 170)), ("leafy", lambda rng, tone: trees.leafy(HEIGHT, rng, 260, 0.25, tone))):
         for k in range(trees.FAR):
-            made = grow(np.random.default_rng(100 + k))
+            made = grow(np.random.default_rng(100 + k), k)
             wide = 2 * max(np.abs(part[0][:, [0, 2]]).max() for part in made.values())
             values = {f"{name}_{key}": part[i] for name, part in made.items() for key, i in (("p", 0), ("uv", 1), ("t", 3))}
             np.savez(art / f"{kind}_{k}.npz", names=" ".join(made), height=HEIGHT, width=wide, **values)

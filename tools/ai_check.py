@@ -28,6 +28,8 @@ def main():
             print(f"  上下の揺れ 中央 {np.median(r[moving, 16]):.2f} G・99 % {np.percentile(r[moving, 16], 99):.2f} G")
             for k in np.argsort(-r[:, 16] * moving)[:8]:
                 print(f"    揺れ {r[k, 16]:.2f} G t={t[k]:.0f} {at[k]:.3f} 速さ {kmh[k]:.0f} km/h 位置 {r[k, 5]:.1f}, {-r[k, 7]:.1f}")
+        if r.shape[1] > 18:
+            print(f"  1 コマの時間 平均 {r[moving, 17].mean():.1f} ms、遅いコマ 99 % {np.percentile(r[moving, 18], 99):.1f} ms")
         for k in jumps[:8]:
             print(f"    飛び t={t[k]:.0f} {at[k]:.3f} → {at[k + 1]:.3f} 位置 {r[k, 5]:.1f}, {r[k, 7]:.1f}")
         for k in np.flatnonzero(np.diff(laps) > 0):

@@ -181,13 +181,13 @@ def trimmed(leaf, over, level, per=6):
     return p[keep], uv[keep], normal[keep], index[tris[keep[tris].all(1)]]
 
 
-def grown(spot, kind, seed, foot, gap):
+def grown(spot, kind, seed, foot, gap, tone=None):
     rng = np.random.default_rng(seed)
     high = spot[2]
     if kind == "conifer":
         parts = trees.conifer(high, rng, crown=rng.uniform(0.28, 0.45) if gap > 9 else rng.uniform(0.14, 0.32), count=84 if gap < RICH else 50)
     else:
-        parts = trees.leafy(high, rng, count=170 if gap < RICH else 100)
+        parts = trees.leafy(high, rng, count=170 if gap < RICH else 100, tone=tone)
     turn = rng.uniform(0, 2 * np.pi)
     return {name: trees.put(part, foot, turn) for name, part in parts.items()}
 
@@ -260,6 +260,14 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     return [(p[k], uv[k], normal[4 * k : 4 * k + 4], quad) for k in np.lexsort((foot[:, 2], foot[:, 0]))]
 
 
+def seated(part, at, ground, origin):
+    p, uv, normal, tris = part
+    p = p + at
+    root = p.reshape(-1, 6, 3)[:, :2]
+    lift = np.nan_to_num(ground.sample(root[..., 0] + origin[0], origin[1] - root[..., 2]) - at[1])
+    return p + np.tile(lift, (1, 3)).reshape(-1, 1) * [0, 1, 0], uv, normal, tris
+
+
 def undergrowth(road, shapes, blocks, held, tall, ground, origin=ORIGIN, step=0.95, seed=15):
     rng = np.random.default_rng(seed)
     lo, hi = road.centre.min(0) - UNDER - 8, road.centre.max(0) + UNDER + 8
@@ -275,10 +283,7 @@ def undergrowth(road, shapes, blocks, held, tall, ground, origin=ORIGIN, step=0.
     foot = to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin)
     out = []
     for at in foot[np.lexsort((foot[:, 2], foot[:, 0]))]:
-        p, uv, normal, tris = trees.bush(rng.uniform(0.38, 0.75), rng, count=7)
-        root = (p.reshape(-1, 6, 3)[:, :2].mean(1) + at).repeat(6, 0)
-        lift = np.nan_to_num(ground.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - at[1])
-        out.append((p + at + lift[:, None] * [0, 1, 0], uv, normal, tris))
+        out.append(seated(trees.bush(rng.uniform(0.38, 0.75), rng, 4, 3), at, ground, origin))
     return out
 
 
@@ -355,6 +360,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
         clear = cKDTree(poles).query(foot[:, [0, 2]])[0] > np.clip(0.06 * spots[:, 2], 0.9, 1.4)
         clear &= cKDTree(lines).query(foot[:, [0, 2]])[0] > 0.5 + 0.03 * spots[:, 2] if len(lines) else True
         spots, kind, foot = spots[clear], kind[clear], foot[clear]
+    look = np.random.default_rng(17).integers(0, trees.FAR, len(spots))
     line = cKDTree(np.concatenate(rims(road, shapes)))
     gap = line.query(spots[:, :2])[0]
     middle, paving = cKDTree(road.centre), covered(road, shapes)
@@ -367,7 +373,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
     for g in np.unique(group[near]):
         made = {}
         for i in np.flatnonzero(near & (group == g)):
-            parts = grown(spots[i], kind[i], 1000 + i, foot[i], gap[i])
+            parts = grown(spots[i], kind[i], 1000 + i, foot[i], gap[i], look[i])
             if gap[i] < 9:
                 k = middle.query(spots[i, :2])[1]
                 parts[kind[i]] = trimmed(parts[kind[i]], over, max(road.heights[k].max(), foot[i, 1]))
@@ -385,7 +391,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
                 parts = []
                 for i in np.flatnonzero(mine & (group == g)):
                     one = np.random.default_rng(5000 + i)
-                    parts.append(planted(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), one.integers(0, trees.FAR), one.uniform(0, np.pi)), floor, origin))
+                    parts.append(planted(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), look[i], one.uniform(0, np.pi)), floor, origin))
                 meshes += merge(f"FAR_{name}_{int(close)}_{g}", f"far_{name}", parts, lod_in=SWITCH if close else 0.0, shadows=close)
     low = shrubs(road, shapes, blocks, tall, ground, photo)
     low = roomy(low, buildings, 1.6)
@@ -396,16 +402,13 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
     for g in np.unique(group):
         parts = []
         for i in np.flatnonzero(group == g):
-            p, uv, normal, tris = trees.bush(low[i, 2], np.random.default_rng(9000 + i), count=14)
-            root = (p.reshape(-1, 6, 3)[:, :2].mean(1) + level[i]).repeat(6, 0)
-            lift = floor.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - level[i, 1]
-            part = (p + level[i] + np.nan_to_num(lift)[:, None] * [0, 1, 0], uv, normal, tris)
+            part = seated(trees.bush(low[i, 2], np.random.default_rng(9000 + i)), level[i], floor, origin)
             part = trimmed(part, over, 1e9, 6) if tight[i] else part
             part = propped(parted(part, poles, floor, origin), floor, origin)
             if len(part[0]):
                 parts.append(part)
         if parts:
-            meshes += merge(f"BUSH_{g}", "leafy", parts, lod_out=140.0)
+            meshes += merge(f"BUSH_{g}", "shrub", parts, lod_out=140.0)
     creeping = vines(road, shapes, blocks, held, floor, origin=origin)
     if creeping:
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
@@ -416,6 +419,6 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
     if lower:
         group = cells(np.array([part[0][0, [0, 2]] for part in lower]), TILE)
         for g in np.unique(group):
-            meshes += merge(f"BUSH_LOW_{g}", "leafy", [lower[i] for i in np.flatnonzero(group == g)], shadows=False, lod_out=90.0)
+            meshes += merge(f"BUSH_LOW_{g}", "shrub", [lower[i] for i in np.flatnonzero(group == g)], shadows=False, lod_out=90.0)
     solid = np.flatnonzero(gap < STILL)
     return meshes, [(foot[i], 0.011 * spots[i, 2]) for i in solid], {"trees": len(spots), "near": int(near.sum()), "shrubs": len(low) + len(creeping) + len(lower), "conifer": int((kind == "conifer").sum())}

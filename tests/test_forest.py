@@ -145,3 +145,35 @@ def test_a_shrub_does_not_cover_the_board_or_mirror_on_a_post():
     posts = np.array([[0.0, 0.0]])
     p = forest.parted(shrub(leaf(0.0, 0.0, 0.7), leaf(0.2, 1.0), leaf(2.0, 1.0)), posts, flat, (0, 0))[0]
     assert len(p) == 12 and not ((np.abs(p[:, 0]) < 0.9) & (p[:, 1] > 0.9)).any()
+
+
+def test_a_shrub_is_one_kind_of_plant_and_reaches_the_ground_all_round():
+    seen = set()
+    for seed in range(40):
+        p, uv, _, tris = trees.bush(1.4, np.random.default_rng(seed))
+        kinds = set(np.floor(uv.reshape(-1, 6, 2)[..., 0].mean(1) * trees.SHRUBS).astype(int))
+        assert len(kinds) == 1
+        seen |= kinds
+        whole = uv.reshape(-1, 6, 2)[..., 1].max(1) <= 0.5
+        assert 4 <= whole.sum() < len(whole)
+        assert np.abs(p.reshape(-1, 6, 3)[whole, :2, 1]).max() < 0.15
+        assert 1.0 < p[:, 1].max() < 1.8 and tris.max() < len(p)
+    assert seen == set(range(trees.SHRUBS))
+
+
+def test_a_shrub_follows_the_bank_on_both_sides():
+    part = forest.seated(trees.bush(1.2, np.random.default_rng(1)), np.array([12.0, Gentle().sample(12.0, 0.0), 0.0]), Gentle(), (0, 0))
+    whole = part[1].reshape(-1, 6, 2)[..., 1].max(1) <= 0.5
+    foot = part[0].reshape(-1, 6, 3)[whole, :2].reshape(-1, 3)
+    assert np.abs(foot[:, 1] - Gentle().sample(foot[:, 0], -foot[:, 2])).max() < 0.15
+
+
+def test_a_tree_has_leaves_of_mostly_one_tone_and_trees_differ():
+    main = []
+    for seed in range(24):
+        uv = trees.leafy(14.0, np.random.default_rng(seed))["leafy"][1].reshape(-1, 6, 2).mean(1)
+        cell = np.floor(uv[:, 0] * 2) + 2 * np.floor(uv[:, 1] * 2)
+        count = np.bincount(cell.astype(int), minlength=4)
+        assert count.max() > 0.7 * count.sum()
+        main.append(count.argmax())
+    assert set(main) == {0, 1, 2, 3}

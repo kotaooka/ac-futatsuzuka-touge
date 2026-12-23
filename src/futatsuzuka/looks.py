@@ -14,7 +14,7 @@ DETAILS = {
     "rock": ("mossy_rock", 0.9, 0.45, (1.0, 1.0, 1.0)),
     "soil": ("forest_ground_04", 1.0, 0.36, (0.9, 0.92, 0.92)),
 }
-LEAF = (0.52, 0.6, 0.56)
+HEDGE = (0.52, 0.58, 0.5)
 
 
 def photo(folder, name, size=1024, part="Diffuse"):
@@ -66,27 +66,15 @@ def asphalt(folder, size=2048, level=0.5, keep=0.3):
 AZALEA = (1.02, 0.86, 0.72)
 
 
-def foliage(branches, size=1024, seed=61):
-    rng = np.random.default_rng(seed)
-    out = Image.new("RGB", (size, size), (38, 56, 26))
-    source = [Image.open(Path(branches) / f"leaf_{k}.png").convert("RGBA") for k in "abc"]
-    for depth in np.linspace(0.72, 1.0, 5):
-        for _ in range(26):
-            wide = int(size * rng.uniform(0.34, 0.48))
-            spray = source[rng.integers(3)].resize((wide, wide), Image.LANCZOS).rotate(rng.uniform(0, 360), Image.BICUBIC)
-            spray = toned(spray, np.array(LEAF) * depth * rng.uniform(0.85, 1.12))
-            x, y = rng.integers(0, size, 2)
-            for dx in (0, -size):
-                for dy in (0, -size):
-                    out.paste(spray, (int(x) + dx, int(y) + dy), spray)
-    return out
+def foliage(branches):
+    return toned(Image.open(Path(branches) / "mat_0.png").convert("RGB"), HEDGE)
 
 
 def sprays(branches):
     out = Image.new("RGBA", (1024, 1024))
-    for i, k in enumerate("abc"):
-        out.paste(Image.open(Path(branches) / f"leaf_{k}.png").convert("RGBA").resize((512, 512), Image.LANCZOS), (512 * (i % 2), 512 * (i // 2)))
-    return toned(out, LEAF, 1.05)
+    for k in range(4):
+        out.paste(Image.open(Path(branches) / f"tuft_{k}.png").convert("RGBA").resize((512, 512), Image.LANCZOS), (512 * (k % 2), 512 * (k // 2)))
+    return toned(out, np.array(HEDGE) * 1.05)
 
 
 def paint_line(colour, seed, shape=(1024, 128)):
@@ -308,14 +296,27 @@ def prefab(stock, rng):
     return out
 
 
+BOUGH = ((0.4, 0.47, 0.36), (0.42, 0.47, 0.34), (0.47, 0.52, 0.36), (0.44, 0.46, 0.33))
+SHRUB = ((0.42, 0.5, 0.4), (0.4, 0.45, 0.33), (0.47, 0.51, 0.37), (0.45, 0.47, 0.34))
+
+
+def shrub_sheet(branches):
+    out = Image.new("RGBA", (1024 * len(SHRUB), 2048))
+    for k, tint in enumerate(SHRUB):
+        for row, name, box in ((0, "clump", (0, 300, 1024, 1024)), (1, "sprig", (100, 200, 924, 1024))):
+            plant = Image.open(Path(branches) / f"{name}_{k}.png").convert("RGBA").crop(box).resize((1024, 1024), Image.LANCZOS)
+            out.paste(toned(plant, tint, 1.1), (1024 * k, 1024 * row))
+    return out
+
+
 def foliage_sheets(cache):
     branches, stock = Path(cache) / "branches", Path(cache) / "cc0"
     needles, leaves = Image.new("RGBA", (2048, 1024)), Image.new("RGBA", (2048, 2048))
     for k, name in enumerate(("cedar_a", "cedar_b")):
         needles.paste(Image.open(branches / f"{name}.png").convert("RGBA"), (1024 * k, 0))
-    for k, name in enumerate(("leaf_a", "leaf_b", "leaf_c")):
-        leaves.paste(Image.open(branches / f"{name}.png").convert("RGBA"), (1024 * (k % 2), 1024 * (k // 2)))
-    out = {"conifer": toned(needles, (0.92, 0.96, 0.7)), "leafy": toned(leaves, (0.5, 0.57, 0.4), 1.1)}
+    for k, tint in enumerate(BOUGH):
+        leaves.paste(toned(Image.open(branches / f"bough_{k}.png").convert("RGBA"), tint, 1.1), (1024 * (k % 2), 1024 * (k // 2)))
+    out = {"conifer": toned(needles, (0.92, 0.96, 0.7)), "leafy": leaves}
     for name, source, tint in (("bark_conifer", "japanese_cedar_bark", (0.76, 0.86, 1.0)), ("bark_leafy", "jolcham_oak_bark_01", (0.78, 0.8, 0.84))):
         bark = Image.open(stock / source / "Diffuse.jpg").convert("RGB").resize((512, 1024), Image.LANCZOS)
         out[name] = toned(bark, tint)
@@ -372,6 +373,7 @@ def pictures(cache):
     out["azalea"], out["spray_azalea"] = (toned(out[name], AZALEA) for name in ("hedge", "spray"))
     out |= prefab(stock, rng)
     out |= foliage_sheets(cache)
+    out["shrub"] = shrub_sheet(branches)
     for name in ("far_conifer", "far_leafy"):
         out[name] = Image.open(branches / f"{name}.png").convert("RGBA")
     out["tuft"] = toned(Image.open(branches / "grass.png").convert("RGBA"), (0.7, 0.87, 0.58), 1.1)
