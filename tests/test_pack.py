@@ -3,9 +3,11 @@ import re
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from futatsuzuka import pack, track
+from futatsuzuka import distance, pack, track
+from futatsuzuka.road import Road
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +52,20 @@ def test_a_file_that_does_not_belong_to_the_track_is_not_packed(built, tmp_path)
     (built / "loop" / "map.png").write_bytes(b"x")
     with pytest.raises(ValueError, match="loop/map.png"):
         pack.pack(built, tmp_path / "dist")
+
+
+def test_the_distance_app_has_its_own_zip_with_the_line_of_the_road(tmp_path):
+    s = np.arange(0, 100, 0.5)
+    centre = np.c_[np.zeros(len(s)), -s]
+    road = Road(centre, centre + [4, 0], centre - [4, 0], np.zeros((len(s), 3)), np.zeros(len(s), bool))
+    made = pack.pack_app(road, tmp_path / "dist")
+    assert made.name == f"{distance.NAME}-{track.version()}.zip"
+    folder = f"apps/python/{distance.NAME}/"
+    with zipfile.ZipFile(made) as archive:
+        assert set(archive.namelist()) == {folder + f"{distance.NAME}.py", folder + "centre.txt", "LICENSE"}
+        assert archive.read(folder + f"{distance.NAME}.py") == (ROOT / "tools" / distance.NAME / f"{distance.NAME}.py").read_bytes()
+        assert archive.read(folder + "centre.txt").decode("ascii") == distance.centre_text(road)
+    assert not list((tmp_path / "dist").glob("*.part"))
 
 
 @pytest.mark.parametrize("name", ["README.md", "README.ja.md"])

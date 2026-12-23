@@ -3,6 +3,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from . import distance
 from .track import LAYOUTS, ROOT, TRACK_ID, version
 
 PAPERS = ("README.md", "README.ja.md", "LICENSE")
@@ -42,19 +43,34 @@ def checked(folder):
     return sorted(want)
 
 
-def pack(folder, out):
-    folder, out = Path(folder), Path(out)
-    files = checked(folder)
-    out.mkdir(parents=True, exist_ok=True)
-    made = out / f"{TRACK_ID}-{version()}.zip"
+def bundle(made, entries):
+    made.parent.mkdir(parents=True, exist_ok=True)
     part = made.with_suffix(".part")
     try:
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-            for name in files:
-                archive.write(folder / name, f"content/tracks/{TRACK_ID}/{name}")
-            for name in PAPERS:
-                archive.writestr(zipfile.ZipInfo.from_file(ROOT / name, name), readme(ROOT / name) if name.endswith(".md") else (ROOT / name).read_bytes(), zipfile.ZIP_DEFLATED)
+            for name, source in entries:
+                if isinstance(source, Path):
+                    archive.write(source, name)
+                else:
+                    archive.writestr(name, source)
         part.replace(made)
     finally:
         part.unlink(missing_ok=True)
     return made
+
+
+def pack(folder, out):
+    folder = Path(folder)
+    entries = [(f"content/tracks/{TRACK_ID}/{name}", folder / name) for name in checked(folder)]
+    entries += [(name, readme(ROOT / name) if name.endswith(".md") else ROOT / name) for name in PAPERS]
+    return bundle(Path(out) / f"{TRACK_ID}-{version()}.zip", entries)
+
+
+def pack_app(road, out):
+    name = distance.NAME
+    entries = [
+        (f"apps/python/{name}/{name}.py", ROOT / "tools" / name / f"{name}.py"),
+        (f"apps/python/{name}/centre.txt", distance.centre_text(road)),
+        ("LICENSE", ROOT / "LICENSE"),
+    ]
+    return bundle(Path(out) / f"{name}-{version()}.zip", entries)

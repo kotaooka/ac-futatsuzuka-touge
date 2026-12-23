@@ -164,11 +164,13 @@ AI の線の左右の余白（`fast_lane.ai` の `side_left`・`side_right`）�
 uv run python tools/pack.py
 ```
 
-`build/` のコースを `dist/ko_futatsuzuka_pass-<版番号>.zip` にまとめる（30 秒ほど、約 340 MB）。先に `make.py track` で作っておく。
+`dist/` に 2 つの zip を作る（30 秒ほど）。先に `make.py track` で作っておく。
+
+- `ko_futatsuzuka_pass-<版番号>.zip`：`build/` のコース（約 340 MB）
+- `futatsuzuka_distance-<版番号>.zip`：距離表示アプリと、今の `cache/road.pkl` の中心線（約 20 KB）
 
 - 足りないファイル、コースのものでないファイル、`pyproject.toml` と違う版番号があると、zip を作らずに止まる。入れるファイルの一覧は `pack.needed`
 - zip の根に README と LICENSE を入れる。README の画像と文書へのリンクは、GitHub の `main` を指すように書き換える（`pack.readme`）。`main` にマージするまでは開けない
-- 距離を表示する開発用のアプリは入れない
 
 ## 紹介用の図と画像
 

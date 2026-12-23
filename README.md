@@ -97,6 +97,12 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
 
+### Futatsuzuka Distance app
+
+An app made for developing the track. It shows the distance from the T-junction in metres and how far you are from the centre of the road, so that a place can be described as "the left side at 680 m". Left and right are as seen going downhill.
+
+It comes as a separate zip (`futatsuzuka_distance-<version>.zip`), and the track works without it. Install it the same way as the track, then turn on `futatsuzuka_distance` in Content Manager under Settings, Assetto Corsa, Apps.
+
 ## Credits
 
 | What | Source | Terms |
