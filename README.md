@@ -1,37 +1,126 @@
 # Futatsuzuka Pass for Assetto Corsa
 
-東京都日の出町の二ツ塚峠を、東京都が公開している点群データから作る Assetto Corsa のコースです。
+English | [日本語](README.ja.md)
 
-**制作中です。まだ配布していません。**
+**Futatsuzuka Pass in Hinode, Tokyo, as an Assetto Corsa track built from Tokyo's public point cloud data.**
 
-- 区間：二ツ塚峠の T 字路から、ひので斎場前の Y 字路まで（約 1.4 km）
-- レイアウト：両端で U ターンして左側車線を走る周回（約 2.7 km）、下り、上り
-- 両端の交差点の先は工事の通行止めで閉じています（ゲーム用で、実際の道は通れます）。Y 字路の南の道だけは、実際に夜間通行止めで閉まる門扉を閉じた形にしています
-- リプレイカメラ 2 組
-- マンホールと路面の継ぎ目の小さな段差と振動
-- Custom Shaders Patch があれば、夜の街灯と窓明かり、夜に点滅する信号、雨の水たまり、草、霧、VAO の陰影が付きます
+The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The track runs from the T-junction at the top to the Y-junction at the bottom, and you can turn around at both ends and keep lapping in the left lane.
 
-## 出典
+**Work in progress. There is no release yet.**
 
-- 地形・道路：東京都デジタルツイン実現プロジェクト 多摩地域点群データ（東京都、CC BY 4.0）
-- 道路の位置：© OpenStreetMap contributors（ODbL 1.0）
-- 遠くの山：[国土地理院 地理院タイル（標高タイル）](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成
-- 路面・草・岩・樹皮・コンクリートなどの質感、電柱の腕金・碍子・変圧器、金網：[Poly Haven](https://polyhaven.com/)（CC0。一覧は `src/futatsuzuka/assets.py`）
-- 葉の絵のもと：[ambientCG](https://ambientcg.com/)（CC0）
-- 標識の文字：Zen Maru Gothic（SIL Open Font License 1.1）
+The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,139.2535)
 
-標識と看板は、現地の今の様子（Google ストリートビュー、2025 年 8 月の撮影）を見て文字を合わせ、絵柄はすべて描き起こしました。ストリートビューの画像は使っていません。施設名は少しもじった架空の名前で、電話番号や団体名は省きました。位置が目測の物もあります。
+![A bend below a stone retaining wall](docs/images/stone-wall.jpg)
 
-木は、点群と航空写真から読み取った木の位置と高さに合わせて立てています。種類は航空写真の色からの推定です。沿道の建物の位置・形・高さは点群と航空写真に合わせ、壁や窓の見た目は現地の様子に似せて描きました。点群の無い範囲の建物の高さは目測です。沿道の施設の入口・門・駐車場（霊園、処分場、山の音の家とその第二・第三駐車場）も、航空写真の輪郭どおりにコースの縁までつないでいます。砂利の駐車場の質感は自作です。
+- Track name: Futatsuzuka Pass (folder `ko_futatsuzuka_pass`)
+- Road: about 1.4 km, falling 54 m, two lanes, 7.6 to 10.2 m wide for most of its length
+- Layouts: Loop (about 2.8 km a lap, with a U-turn at each end), Downhill and Uphill (1.26 km timed)
+- Up to 4 cars
+- Summer scenery
 
-## 現実の道路では
+## Install
 
-シミュレーター専用のコースです。実際の二ツ塚峠は生活道路です。公道では交通法規を守り、安全に運転してください。
+1. Download `ko_futatsuzuka_pass-<version>.zip` from the releases page (not published yet)
+2. Drag the zip onto Content Manager and press "Install"
+   - To install by hand, copy the `content` folder in the zip over your Assetto Corsa folder
+3. Choose "Futatsuzuka Pass" in the track list
 
-## ライセンス
+If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 
-プログラムは [MIT License](LICENSE)。非公式のコースで、Kunos Simulazioni とは関係ありません。
+## What you need
 
-## 開発者向け
+- Assetto Corsa 1.16.4
+- Custom Shaders Patch for the night lights, rain, grass and mist (made and tested with 0.3.2-preview67)
+- Sol or Pure, if you want night and weather
 
-[docs/development.md](docs/development.md)
+## Pictures
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/chevrons.jpg" alt="Red paving and chevron markings in a bend" width="100%"><br>Red paving and chevron markings</td>
+<td width="50%"><img src="docs/images/esses.jpg" alt="Bends in the middle of the pass" width="100%"><br>Bends in the middle of the pass</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/frame-wall.jpg" alt="A slope held by a concrete frame" width="100%"><br>A slope held by a concrete frame</td>
+<td width="50%"><img src="docs/images/t-junction.jpg" alt="The T-junction at the top" width="100%"><br>The T-junction at the top</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/night.jpg" alt="Night" width="100%"><br>Night</td>
+<td width="50%"><img src="docs/images/rain.jpg" alt="Rain" width="100%"><br>Rain</td>
+</tr>
+</table>
+
+## Data and accuracy
+
+| Data | Used for |
+|---|---|
+| Tokyo Digital Twin Project point cloud data for the Tama area (0.25 m and 0.5 m elevation and aerial photos, 12 sheets each; point cloud, 6 sheets; surveyed July 2022 to January 2023) | Road heights, road edges, terrain, positions and heights of trees and buildings, colour of the ground away from the road |
+| OpenStreetMap | The line used to start looking for the road |
+| GSI elevation tiles (Geospatial Information Authority of Japan) | Distant hills. The 1 m mesh is also used to check the road heights |
+
+The road edges come from the elevation data, the aerial photos and the strength of the laser reflection. The light blue lines are the road edges and the orange dashed line is OpenStreetMap.
+
+![Hillshade of the elevation data with the road edges and the OpenStreetMap line](docs/images/elevation-and-road.jpg)
+
+The road is not widened. This figure lays the road surface of the track over cross-sections of the elevation data.
+
+![Cross-sections at 320 m, 840 m and 1250 m](docs/images/cross-sections.png)
+
+Height and gradient from the T-junction to the Y-junction. The bottom panel is the difference from a separate survey, the GSI 1 m elevation.
+
+![Elevation, gradient over 20 m and the difference from the GSI elevation](docs/images/elevation-profile.png)
+
+The road edges of the track over the aerial photo from the same data. The numbers are metres from the T-junction.
+
+![Aerial photo with the road edges and distances](docs/images/aerial-and-road.jpg)
+
+The laser points seen from above, coloured by height above the ground.
+
+![Laser points seen from above with the road edges](docs/images/point-cloud.jpg)
+
+| Item | Value |
+|---|---|
+| Road length | 1,366 m |
+| Height | 304 m to 250 m (a fall of 54 m) |
+| Gradient (over 20 m) | 3.9 % on average, 6.5 % at the steepest |
+| Width | 8.7 m at the median, 7.2 m at the narrowest |
+| Road surface against Tokyo's 0.25 m grid | Within 0.03 m at 95 % of points |
+| Road surface against the GSI 1 m elevation | −0.01 m at the median, within 0.07 m at 95 % of points |
+
+Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). Of the 286 rows, 178 have a confirmed position and 108 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
+
+## What is in the track
+
+- Road: yellow and white lines, red paving, chevrons, arrows, manholes and joints that you can feel
+- Collisions: guardrails, fences, walls, slopes, buildings and poles
+- Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
+- The roads beyond both junctions are closed with roadworks barriers for the game. The real roads are open. The gate on the south road at the Y-junction is shown shut, as it is at night
+- AI: a driving line and an ideal line for all three layouts
+- Replay cameras: two sets
+- With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
+
+Names of facilities on signs are made up. Phone numbers and names of organisations are left out.
+
+## Credits
+
+| What | Source | Terms |
+|---|---|---|
+| Terrain, road, trees, buildings, colour of the ground | Made from the Tokyo Digital Twin Project point cloud, elevation and aerial photo data for the Tama area (Tokyo Metropolitan Government), [data page](https://www.geospatial.jp/ckan/dataset/tokyopc-tama-2023) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Position of the road | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Distant hills | Made from [GSI Tiles (elevation tiles)](https://maps.gsi.go.jp/development/ichiran.html), Geospatial Information Authority of Japan | [GSI terms of use](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
+| Textures of the road, ground, bark, concrete and walls; fittings on power poles and fences; grass | [Poly Haven](https://polyhaven.com/) (textures and models are listed in `src/futatsuzuka/assets.py`; the grass is `grass_medium_01`) | CC0 |
+| Leaves | [ambientCG](https://ambientcg.com/) LeafSet014, LeafSet022 and LeafSet024 | CC0 |
+| Lettering on signs | Zen Maru Gothic, Copyright 2021 The Zen Maru Gothic Project Authors | SIL Open Font License 1.1 |
+
+- If you share or change the track, keep the Tokyo Metropolitan Government, OpenStreetMap and Geospatial Information Authority of Japan credits
+- These organisations have not checked or endorsed this track
+
+## Please drive responsibly
+
+This track is for sim racing only. The real Futatsuzuka Pass is a public road used by local people. On public roads, always obey traffic laws and drive safely.
+
+## License
+
+[MIT License](LICENSE) for the programs in this repository. This is an unofficial track and is not affiliated with Kunos Simulazioni.
+
+For developers: [docs/development.md](docs/development.md) (Japanese)

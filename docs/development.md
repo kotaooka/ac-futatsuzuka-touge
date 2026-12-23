@@ -100,6 +100,8 @@ CSP（`fx.py`）では、昼は on のレンズと歩行者用を明るくし、
 
 - `canopy.py`：点群の一番上の面から木のてっぺんの位置と高さを拾う。航空写真の緑の濃さで針葉樹と広葉樹に分ける
 - `forest.py`：その位置に木を立てる。道から 34 m までは枝葉のある木、離れると 2 枚の板の絵に替わる。点群の無い所は、航空写真で森と判定した所に植える。舗装・建物・擁壁の中には植えず、道の上 4.6 m より低い枝は落とす。崖にはつるを這わせる 道から 11 m までの、木の下になる斜面には背の低い下草（`undergrowth`）を生やす。急な斜面のつるの葉（`vines`）は 1 枚ずつ傾ける。
+- `forest.propped` は下に葉の無い低木の葉を外し、`forest.parted` は電柱・標識・ミラーの柱のそばの低木を、地面から 0.9 m までにする
+- 地面は `mesh.cut` で交差点と敷地の輪郭にぴったり沿って割り、三角の土が舗装の中へ出ないようにする。舗装の幅が急に変わる所は `build.tapers` が 3 m かけてすりつける
 - `land.py`：道から 45 m より先の地面に航空写真を貼る。測量の範囲の外は、国土地理院の標高で 4 km 先まで山を作る
 
 ## 確かめる
@@ -128,6 +130,10 @@ uv run python tools/check_objects.py
 
 書き出したコースの見える物を全部調べる（1 分ほど）。地面とつながらず浮いた物、地面の下の物、根元が浮いた物、壁の下の隙間、看板の埋まり・隠れ、枝葉の浮き、木の幹が刺さった物、電柱と重なる物、路面に隠れる・浮く線、脇道と地面の段、建物の中の木。
 
+- 縁の段と、敷地の上に出た地面は、上から見える面だけで数える。縁の段は縁から 5 cm 横で測る
+- 生け垣と石垣は中が空洞なので、外に見える縁の下だけを調べる（`gaping`）
+- 低木は、下に葉の無い葉の札が浮いていないかを調べる
+
 ```powershell
 uv run python tools/check_colliders.py
 ```
@@ -151,6 +157,26 @@ uv run ruff check .
 ```
 
 AI の線の左右の余白（`fast_lane.ai` の `side_left`・`side_right`）は、車が線から左右に離れてよい幅として使われる。2 m より小さいと、足りない分だけ反対側へ逃げて走る（AE86 で測った値：左右 0.1 m なら 2.3 m 左、3 m なら 0.15 m）。周回では左右とも 2.5 m にしている。
+
+`ai_check.py` は上下の揺れの大きい所も 8 か所まで出す。
+
+## 紹介用の図と画像
+
+```powershell
+uv run --with matplotlib python tools/figures.py
+```
+
+README の「データと精度」の図を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
+
+```powershell
+uv run python tools/cards.py docs/images/esses.jpg
+```
+
+投稿サイトのアイコン（512×512）と GitHub のソーシャルプレビュー（1280×640）を、渡した写真から作る。今のアイコンは `esses.jpg`、ソーシャルプレビューは `stone-wall.jpg` から作った。
+
+`docs/overtake.md` は投稿サイトに貼る文章。出典を変えたら `README.md`・`README.ja.md`・`docs/overtake.md`・`track.CREDITS` を一緒に直す（`tests/test_readme.py` と `tests/test_track.py` が確かめる）。
+
+葉の絵は ambientCG の `LeafSet014`・`LeafSet022`・`LeafSet024`、草の絵は Poly Haven の `grass_medium_01` から作った（どちらも CC0）。東京都のデータの使用許諾は、G空間情報センターの[公開ページ](https://www.geospatial.jp/ckan/dataset/tokyopc-tama-2023)に CC BY 4.0 とある（2026-12-23 に確認。航空写真も同じデータセット）。
 
 ## 和田峠から写した部分
 

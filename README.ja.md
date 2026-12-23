@@ -1,0 +1,126 @@
+# Futatsuzuka Pass for Assetto Corsa
+
+[English](README.md) | 日本語
+
+**東京都が公開している点群データから作った、日の出町の二ツ塚峠の Assetto Corsa 用コースです。**
+
+道の形、勾配、道幅、まわりの地形は、東京都の 0.25 m 標高データから起こしました。頂上側の T 字路から、ふもと側の Y 字路までを走れます。両端で U ターンして、左側車線を走る周回もできます。
+
+**制作中です。まだ配布していません。**
+
+実際の場所：[Google マップで見る](https://www.google.com/maps?q=35.7576,139.2535)
+
+![石積みの擁壁の下のカーブ](docs/images/stone-wall.jpg)
+
+- コース名：Futatsuzuka Pass（フォルダ名 `ko_futatsuzuka_pass`）
+- 道：約 1.4 km、標高差 54 m の 2 車線。道幅はほとんどの区間で 7.6〜10.2 m
+- レイアウト：周回（Loop、両端で U ターンして 1 周 約 2.8 km）、下り（Downhill）、上り（Uphill）。下りと上りの計測区間は 1.26 km
+- 台数：4 台まで
+- 季節は夏
+
+## 入れ方
+
+1. リリースのページから `ko_futatsuzuka_pass-（版番号）.zip` をダウンロードする（まだ公開していません）
+2. Content Manager に zip をドラッグし、「Install」を押す
+   - 手で入れるときは、zip の中の `content` フォルダを Assetto Corsa のフォルダに上書きする
+3. コースの一覧で「Futatsuzuka Pass」を選ぶ
+
+`content/tracks/ko_futatsuzuka_pass` がすでにある場合は置き換わります。
+
+## 必要なもの
+
+- Assetto Corsa 1.16.4
+- Custom Shaders Patch（夜の明かり、雨、草、霧に使います。0.3.2-preview67 で作り、確かめました）
+- Sol か Pure（夜と天候を使う場合）
+
+## 画面写真
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/chevrons.jpg" alt="カーブの赤い舗装とくの字の線" width="100%"><br>赤い舗装とくの字の線</td>
+<td width="50%"><img src="docs/images/esses.jpg" alt="中腹のカーブ" width="100%"><br>中腹のカーブ</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/frame-wall.jpg" alt="のり枠の斜面" width="100%"><br>のり枠の斜面</td>
+<td width="50%"><img src="docs/images/t-junction.jpg" alt="頂上側の T 字路" width="100%"><br>頂上側の T 字路</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/night.jpg" alt="夜" width="100%"><br>夜</td>
+<td width="50%"><img src="docs/images/rain.jpg" alt="雨" width="100%"><br>雨</td>
+</tr>
+</table>
+
+## データと精度
+
+| データ | 使い方 |
+|---|---|
+| 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（0.25 m と 0.5 m の標高、航空写真 各 12 図郭、点群 6 図郭。2022 年 7 月〜2023 年 1 月計測） | 路面の高さ、道の端、地形、木と建物の位置と高さ、道から離れた地面の色 |
+| OpenStreetMap | 道を探し始める線 |
+| 国土地理院 標高タイル | 遠くの山。1 m メッシュは路面の高さの照合にも使用 |
+
+道の端は、標高データ、航空写真、レーザーの反射の強さから求めました。水色の線が道の端、橙の点線が OpenStreetMap の線です。
+
+![標高データの陰影図に、道の端と OpenStreetMap の線を重ねた図](docs/images/elevation-and-road.jpg)
+
+道幅は広げていません。下の図は、標高データの断面にコースの路面を重ねたものです。
+
+![320 m、840 m、1250 m 地点の断面](docs/images/cross-sections.png)
+
+T 字路から Y 字路までの高さと勾配です。下の段は、別の測量である国土地理院の標高（1 m メッシュ）との差です。
+
+![標高、20 m ごとの勾配、国土地理院の標高との差](docs/images/elevation-profile.png)
+
+同じ東京都のデータに入っている航空写真に、コースの道の端を重ねた図です。数字は T 字路からの距離（m）です。
+
+![航空写真に、コースの道の端と距離を重ねた図](docs/images/aerial-and-road.jpg)
+
+レーザーの点群を上から見た図です。色は地面からの高さです。
+
+![点群を上から見た図に、コースの道の端を重ねた図](docs/images/point-cloud.jpg)
+
+| 項目 | 値 |
+|---|---|
+| 道の長さ | 1,366 m |
+| 標高 | 304 m → 250 m（差 54 m） |
+| 勾配（20 m ごと） | 平均 3.9 %、最大 6.5 % |
+| 道幅 | 中央値 8.7 m、最も狭い所 7.2 m |
+| 路面と東京都の 0.25 m 標高の差 | 95 % の点で 0.03 m 以内 |
+| 路面と国土地理院の 1 m 標高の差 | 中央値 −0.01 m、95 % の点で 0.07 m 以内 |
+
+道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。286 件のうち、位置を確認した物が 178 件、推定した物が 108 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
+
+## 入っているもの
+
+- 路面：黄色と白の線、赤い舗装、くの字の線、矢印、マンホールと継ぎ目（小さな段差と振動があります）
+- 当たり判定：ガードレール、金網、擁壁、法面、建物、電柱など
+- 景色：点群から位置を決めた杉と広葉樹の森、植え込み、石積み、のり枠、ガードレール、カーブミラー、標識、信号機、電線、沿道の建物
+- 両端の交差点の先は、ゲーム用に工事の通行止めで閉じています（実際の道は通れます）。Y 字路の南の道の門扉は、夜間通行止めで閉まった形です
+- AI：3 レイアウトの走行ラインとアイデアルライン
+- リプレイカメラ：2 組
+- CSP：街灯、窓明かり、夜に点滅する信号、雨の水たまり、草、霧、VAO
+
+看板の施設名は架空の名前です。電話番号と団体名は入れていません。
+
+## 出典
+
+| もの | 出典 | 条件 |
+|---|---|---|
+| 地形・道・木・建物・地面の色 | 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（標高・点群・航空写真。東京都）を加工して作成。[公開ページ](https://www.geospatial.jp/ckan/dataset/tokyopc-tama-2023) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
+| 道の位置 | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| 遠くの山 | 国土地理院 [地理院タイル（標高タイル）](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成 | [国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
+| 路面・地面・樹皮・コンクリート・壁の質感、電柱と金網の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
+| 葉 | [ambientCG](https://ambientcg.com/) の LeafSet014、LeafSet022、LeafSet024 | CC0 |
+| 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors） | SIL Open Font License 1.1 |
+
+- コースを再配布・改変するときは、東京都、OpenStreetMap、国土地理院の表示を残してください
+- 出典の各団体が、このコースの内容を確認・保証したものではありません
+
+## 現実の道路では
+
+このコースはシミュレーターの中で走るためのものです。実際の二ツ塚峠は、地元の人が使う公道です。現実の公道では交通法規を守り、安全運転を心がけてください。
+
+## ライセンス
+
+このリポジトリのプログラムは [MIT License](LICENSE) です。非公式のコースで、Kunos Simulazioni とは関係ありません。
+
+開発者向け：[docs/development.md](docs/development.md)
