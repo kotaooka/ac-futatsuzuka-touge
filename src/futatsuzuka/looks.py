@@ -63,6 +63,9 @@ def asphalt(folder, size=2048, level=0.5, keep=0.3):
     return {"asphalt": tuned(sound), "asphalt_old": tuned(colour, 0.96), "asphalt_nm": Image.fromarray(np.clip(flat, 0, 255).astype(np.uint8))}
 
 
+AZALEA = (1.02, 0.86, 0.72)
+
+
 def foliage(branches, size=1024, seed=61):
     rng = np.random.default_rng(seed)
     out = Image.new("RGB", (size, size), (38, 56, 26))
@@ -278,6 +281,33 @@ def houses(stock, concrete, rng):
     return out
 
 
+def prefab(stock, rng):
+    shape = (512, 256)
+    grain, stain = surface(stock, "concrete_wall_008", size=512, gain=0.4)[:, :256], cloud(rng, shape, (90, 8))
+    y, x = np.mgrid[0:512, 0:256]
+    seam = (x < 7) | (x > 248)
+    face = np.array([168, 169, 165]) * grain * np.where(seam, 0.55, np.where((x > 248 - 5) | (x < 12), 1.08, 1.0) * np.where(x % 32 < 3, 0.93, 1.0))[..., None]
+    out = {"prefab": picture(blend(face, GRIME, 0.35 * ramp(stain + 1.6 * np.clip(y / 512 - 0.8, 0, 1) * 5, 0.8, 3.0)))}
+    out["paint_blue"] = picture(np.array([24, 62, 132]) * grain)
+    window = Image.new("RGB", (512, 320), (146, 148, 148))
+    draw = ImageDraw.Draw(window)
+    for left, tint in ((16, 1.0), (262, 0.88)):
+        for row in range(288):
+            shade = (0.75 if row < 10 else 1.15 - row / 900) * tint
+            draw.line([(left, 16 + row), (left + 234, 16 + row)], fill=tuple(int(v * shade) for v in (118, 122, 122)))
+        draw.rectangle([left, 16, left + 234, 304], outline=(92, 94, 94), width=5)
+    draw.rectangle([250, 10, 262, 310], fill=(128, 130, 130))
+    draw.rectangle([0, 0, 511, 319], outline=(84, 86, 86), width=6)
+    out["prefab_window"] = window.resize((512, 256), Image.LANCZOS)
+    door = Image.new("RGB", (256, 512), (138, 140, 138))
+    draw = ImageDraw.Draw(door)
+    draw.rectangle([0, 0, 255, 511], outline=(78, 80, 80), width=10)
+    draw.rectangle([44, 50, 212, 250], fill=(72, 80, 82), outline=(96, 98, 98), width=6)
+    draw.rectangle([204, 280, 232, 296], fill=(60, 60, 58))
+    out["prefab_door"] = door
+    return out
+
+
 def foliage_sheets(cache):
     branches, stock = Path(cache) / "branches", Path(cache) / "cc0"
     needles, leaves = Image.new("RGBA", (2048, 1024)), Image.new("RGBA", (2048, 2048))
@@ -339,6 +369,8 @@ def pictures(cache):
     out["lamp_glow"] = Image.new("RGB", (16, 16), (236, 240, 246))
     out |= fx.pictures()
     out["hedge"], out["spray"] = foliage(branches), sprays(branches)
+    out["azalea"], out["spray_azalea"] = (toned(out[name], AZALEA) for name in ("hedge", "spray"))
+    out |= prefab(stock, rng)
     out |= foliage_sheets(cache)
     for name in ("far_conifer", "far_leafy"):
         out[name] = Image.open(branches / f"{name}.png").convert("RGBA")

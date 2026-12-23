@@ -21,6 +21,7 @@ from . import (
     survey,
     texture,
     verge,
+    yard,
 )
 from .ailine import draped
 from .grid import ORIGIN
@@ -151,14 +152,18 @@ def by_tile(points, tris):
         yield tuple(int(v) for v in kinds[g]), used, t
 
 
-def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=()):
+def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=()):
     lanes = land.lanes(others, whole_dem or dem, origin) if len(others) else []
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
     fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]]) if outlines or len(rings) else None
-    points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines]], fine=fine)
+    points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines]], shelves=[shelf for line, wide in ditches for shelf in yard.shelves(line, wide, dem, origin)], fine=fine)
     points = settled(points, road, whole_dem or dem, shapes)
+    for line, wide in ditches:
+        points = yard.dug(points, line, wide, dem, origin)
     if lanes:
         points = land.sunk(points, outlines, drawn.Floor(lanes, None, origin), shapes)
+        for line, wide in ditches:
+            points = yard.dug(points, line, wide, dem, origin, brim=False)
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & at_mouth(road, middle)
     hidden = under_joint(points[:, :2][tris], outlines, shapes)
@@ -213,8 +218,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "spray_azalea": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+SEEN = {"spray": 130.0, "spray_azalea": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"arm": "steel", "post_white": "beam_white", "pole_white": "beam_white"}
@@ -224,7 +229,7 @@ PAINT = ("white", "yellow")
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
+    if name in ("spray", "spray_azalea", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "net":
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
@@ -240,11 +245,11 @@ def material(name):
     if name == "lane":
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35}, picture)
     values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
-    return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name == "hedge" else values, picture)
+    return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name in ("hedge", "azalea") else values, picture)
 
 
 def fences(road, rows, things, dem, origin=ORIGIN):
-    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "closure")]
+    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "closure", "ditch", "mound")]
     for thing in things:
         if thing.kind == "retaining":
             foot = structures.evened(thing.points, 0.5)

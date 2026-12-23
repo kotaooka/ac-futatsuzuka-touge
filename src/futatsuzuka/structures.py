@@ -4,7 +4,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from . import closing, hardware, roadside
+from . import closing, hardware, roadside, yard
 from .mesh import to_track
 
 UP = hardware.UP
@@ -137,6 +137,8 @@ def block(thing):
     wall, roof = thing.style.split("/")
     ring = to_track(turned(thing.points), (0, 0))
     skin = walls(ring, thing.base - FOOTING)
+    if wall.startswith("prefab"):
+        return yard.hut(ring, thing.base, heading(thing.facing), banded=wall.endswith("_blue")), skin
     return {**dressed(ring, thing.base, wall), f"roof_{roof}": [clipped(ring, TILE[roof]) if np.ptp(ring[:, 1]) < 0.05 else sheet(ring, TILE[roof])]}, skin
 
 
@@ -582,6 +584,12 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "pillar":
             got = {"fence": [hardware.block(foot[0] + UP * (thing.high - 0.6) / 2, ([1, 0, 0], UP, [0, 0, 1]), (PILLAR, thing.high + 0.6, PILLAR))]}
             hits.append(post(foot[0], PILLAR))
+        elif thing.kind == "ditch":
+            got, lips = yard.ditch(thing.points, thing.high, dem, origin, thing.extra.get("levels"))
+            hits += [roadside.barrier(lip, low=-2.2) for lip in lips]
+        elif thing.kind == "mound":
+            got, line = yard.mound(thing.points, thing.base, thing.high, dem, origin)
+            hits.append(roadside.barrier(line, high=thing.high))
         elif thing.kind == "delineator":
             got = delineator(foot, thing.high, thing.style)
         elif thing.kind == "kerbstone":

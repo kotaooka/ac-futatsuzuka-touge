@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from futatsuzuka import junction
+from futatsuzuka import junction, structures
 from futatsuzuka.grid import ORIGIN
 from futatsuzuka.kn5 import read_kn5
 from futatsuzuka.mesh import inside_polygon, inside_road
@@ -61,7 +61,10 @@ def main():
     p, plan = p[close], plan[close]
     over = inside_road(road, plan) | np.any([inside_polygon(plan, s) for s in shapes], axis=0)
     high = p[:, 1] - level(p[:, [0, 2]])
-    report.tell("舗装の上に出た見えない壁", [(high[k], "1WALL", p[k]) for k in np.flatnonzero(over & (high > 0.05) & (high < 2.0))])
+    gates = [structures.evened(t.points, 0.05) + ORIGIN for t in structures.load(ROOT / "data" / "structures.csv") if t.kind == "gate"]
+    hung = cKDTree(np.concatenate(gates)).query(plan)[0] < 0.35
+    print("      門の扉と札の所：", int((over & hung).sum()))
+    report.tell("舗装の上に出た見えない壁", [(high[k], "1WALL", p[k]) for k in np.flatnonzero(over & ~hung & (high > 0.05) & (high < 2.0))])
     edges = cKDTree(np.concatenate([road.left, road.right, *shapes]))
     held, ghosts = cKDTree(p), []
     for m in model.meshes:

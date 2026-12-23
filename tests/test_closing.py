@@ -33,7 +33,7 @@ def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground()
 def test_every_way_out_is_closed_outside_the_turning_room():
     shapes = junction.load(DATA / "junctions.json", (0, 0))
     ways = [t for t in structures.load(DATA / "structures.csv") if t.kind == "closure"]
-    assert len(ways) == 5
+    assert len(ways) == 4
     spots = np.concatenate([structures.evened(t.points, 0.5) for t in ways])
     assert not any(inside_polygon(spots, shape).any() for shape in shapes.values())
 

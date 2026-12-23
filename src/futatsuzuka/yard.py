@@ -1,0 +1,170 @@
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+from scipy.spatial import cKDTree
+
+from . import hardware, roadside
+from .mesh import dense_edge, to_track
+
+UP = hardware.UP
+THICK = 0.2
+LIP = 0.05
+SPARE = 0.12
+BRIM = 0.6
+RIM = 0.06
+CONCRETE = 3.6
+BOARD = 0.9
+SILL = 0.85
+WINDOW = (1.55, 0.95)
+DOOR = (0.8, 1.9)
+LOW = 3.6
+OVERHANG = 0.12
+
+
+def along(line, step=0.5):
+    path = dense_edge(np.c_[np.asarray(line, float)[:, :2], np.zeros(len(line))], step)[:, :2]
+    way = hardware.unit(np.gradient(path, axis=0))
+    return path, np.c_[-way[:, 1], way[:, 0]]
+
+
+def levels(line, wide, dem, origin):
+    path, side = along(line)
+    at = path + origin
+    look = lambda k: dem.sample(*(at + side * k).T)
+    floor = np.min([look(k) for k in (-0.4, -0.2, 0.0, 0.2, 0.4)], axis=0)
+    rims = [np.max([look(sign * (wide / 2 + k)) for k in (0.3, 0.5, 0.7)], axis=0) for sign in (-1, 1)]
+    ease = lambda v: gaussian_filter1d(v, 2.0, mode="nearest")
+    return path, side, ease(floor), [ease(v) for v in rims]
+
+
+def ahead(side):
+    return np.c_[side[:, 1], -side[:, 0]]
+
+
+def shelves(line, wide, dem, origin):
+    path, side, floor, rims = levels(line, wide, dem, origin)
+    out = []
+    for sign, rim in zip((-1, 1), rims):
+        out.append(np.c_[path + origin + side * sign * (wide / 2 + THICK / 2), floor - SPARE])
+        out.append(np.c_[path + origin + side * sign * (wide / 2 + THICK + 0.03), rim])
+    across = np.linspace(-1, 1, 7)[:, None]
+    for end, way in ((0, -ahead(side)[0]), (-1, ahead(side)[-1])):
+        foot = path[end] + origin
+        level = np.interp(across[:, 0], [-1, 1], [rims[0][end], rims[1][end]])
+        out.append(np.c_[foot + way * THICK / 2 + side[end] * across * (wide / 2 + THICK / 2), np.full(7, floor[end] - SPARE)])
+        out.append(np.c_[foot + way * (THICK + 0.03) + side[end] * across * (wide / 2 + THICK + 0.03), level])
+    return out
+
+
+def dug(points, line, wide, dem, origin, brim=True):
+    path, side, floor, rims = levels(line, wide, dem, origin)
+    out = points.copy()
+    gap, i = cKDTree(path + origin).query(out[:, :2], distance_upper_bound=wide / 2 + 1.0)
+    near = np.flatnonzero(np.isfinite(gap))
+    i = i[near]
+    away = ((out[near, :2] - path[i] - origin) * side[i]).sum(1)
+    past = np.abs(((out[near, :2] - path[i] - origin) * ahead(side)[i]).sum(1))
+    ends = (i == 0) | (i == len(path) - 1)
+    inside = (np.abs(away) < wide / 2 + THICK * 0.75) & ~(ends & (past > THICK * 0.75))
+    rim = np.where(away > 0, rims[1][i], rims[0][i])
+    out[near, 2] = np.where(inside, np.minimum(out[near, 2], floor[i] - SPARE), np.where(brim & (np.abs(away) < wide / 2 + BRIM), np.clip(out[near, 2], rim - 0.02, rim + 0.02), out[near, 2]))
+    return out
+
+
+def outline(line, wide):
+    path, side = along(line)
+    half = side * (wide / 2 + THICK + RIM)
+    return np.concatenate([path + half, (path - half)[::-1]])
+
+
+def strip(a, b, normal):
+    p = np.stack([a, b], 1).reshape(-1, 3)
+    run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))] / CONCRETE
+    uv = np.stack([np.repeat(run, 2), np.c_[np.zeros(len(a)), np.linalg.norm(b - a, axis=1) / CONCRETE].ravel()], -1)
+    return hardware.wound(p, uv, np.repeat(np.broadcast_to(normal, a.shape), 2, 0), hardware.lattice(len(a), 2))
+
+
+def ditch(line, wide, dem, origin, measured=None):
+    path, side, floor, rims = measured or levels(line, wide, dem, origin)
+    level = np.tile(UP, (len(path), 1))
+    spot = lambda k, z: to_track(np.c_[path + side * k, z], (0, 0))
+    out = np.c_[side[:, 0], np.zeros(len(side)), -side[:, 1]]
+    half, parts, lips = wide / 2, [strip(spot(-wide / 2, floor), spot(wide / 2, floor), level)], []
+    for sign, rim in zip((-1, 1), rims):
+        inner, outer = sign * half, sign * (half + THICK + RIM)
+        top = rim + LIP
+        parts += [strip(spot(inner, top), spot(inner, floor), -out * sign), strip(spot(inner, top), spot(outer, top), level), strip(spot(outer, top), spot(outer, rim - 0.4), out * sign)]
+        lips.append(spot(sign * (half + THICK / 2), rim))
+    for end, turn in ((0, -1), (-1, 1)):
+        way = ahead(side)[end] * turn
+        out_of = np.array([way[0], 0.0, -way[1]])
+        high = max(rims[0][end], rims[1][end]) + LIP
+        foot = spot(0, floor)[end] * [1, 0, 1] + out_of * THICK / 2 + UP * (high + floor[end] - 0.3) / 2
+        parts.append(hardware.block(foot, (out[end], UP, out_of), (wide + 2 * (THICK + RIM), high - floor[end] + 0.3, THICK)))
+    lips += [np.array([lips[0][end], lips[1][end]]) for end in (0, -1)]
+    return {"wall_post": parts}, lips
+
+
+def mound(line, wide, high, dem, origin, seed=0):
+    path, side = along(line, 0.3)
+    rng = np.random.default_rng(seed + int(abs(path[0, 0] * 31 + path[0, 1] * 17)))
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+    t = np.abs(2 * run / run[-1] - 1)
+    taper = np.sqrt(np.maximum(1 - t ** max(2.0, 2.5 * run[-1] / wide), 0.01))
+    angle = np.pi * (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, 15)))
+    rough = gaussian_filter1d(gaussian_filter1d(rng.normal(size=(len(path), len(angle))), 1.0, axis=0), 0.8, axis=1) * 0.12
+    reach = np.cos(angle)[None] * wide / 2 * taper[:, None] * (1 + rough)
+    tall = np.sin(angle)[None] ** 0.55 * high * taper[:, None] * (1 + rough)
+    at = path[:, None] + side[:, None] * reach[..., None]
+    z = dem.sample(at[..., 0] + origin[0], at[..., 1] + origin[1]) + tall - 0.12 * (np.sin(angle) < 0.01)
+    p = np.stack([at[..., 0], z, -at[..., 1]], -1)
+    normal = hardware.unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)))
+    normal *= np.sign(normal[:, 5:10, 1].mean())
+    arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[len(p) // 2], axis=0), axis=1))]
+    uv = np.stack(np.broadcast_arrays(run[:, None], arc[None]), -1)
+    body = hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
+    return {"azalea": [body], "spray_azalea": [roadside.leaves(p, normal, rng)]}, to_track(np.c_[path, dem.sample(*(path + origin).T)], (0, 0))
+
+
+def picture(centre, way, face, size):
+    q = centre + np.array([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) @ np.array([way * size[0], UP * size[1]])
+    return hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(face, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]]))
+
+
+def hut(ring, base, front, banded=False):
+    top = ring[:, 1].max()
+    storeys = 2 if top - base > LOW else 1
+    rise = (top - base) / storeys
+    out = {"prefab": [], "prefab_window": [], "prefab_door": [], "steel": [], "wall_concrete": [], "roof_flat": []}
+    edges = [(a * [1, 0, 1], b * [1, 0, 1]) for a, b in zip(ring, np.roll(ring, -1, 0))]
+    faces = [hardware.unit(np.cross(b - a, UP)) for a, b in edges]
+    door = int(np.argmax([n @ front + 0.01 * np.linalg.norm(b - a) for n, (a, b) in zip(faces, edges)]))
+    for k, ((a, b), n) in enumerate(zip(edges, faces)):
+        long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+        boards = max(round(long / BOARD), 1)
+        q = np.array([a + UP * base, b + UP * base, b + UP * top, a + UP * top])
+        uv = np.array([[0, storeys], [boards, storeys], [boards, 0], [0, 0]], float)
+        out["prefab"].append(hardware.wound(q, uv, np.tile(n, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+        out["wall_concrete"].append(hardware.block((a + b) / 2 + UP * (base - 0.86) - n * 0.08, (way, UP, n), (long - 0.1, 2.0, 0.2)))
+        places = [long / 2] if long < 3.4 else [WINDOW[0] / 2 + 0.25, long - WINDOW[0] / 2 - 0.25]
+        for level in range(storeys):
+            foot = base + rise * level
+            for at in places:
+                centre = a + way * at + UP * (foot + SILL + WINDOW[1] / 2) + n * 0.03
+                out["prefab_window"].append(picture(centre, way, n, (min(WINDOW[0], long - 0.5), WINDOW[1])))
+                out["steel"].append(hardware.block(centre - UP * (WINDOW[1] / 2 + 0.02), (way, UP, n), (min(WINDOW[0], long - 0.5) + 0.06, 0.04, 0.1)))
+            for high in (foot + 0.18, foot + rise - 0.05):
+                out["steel"].append(hardware.block((a + b) / 2 + UP * high, (way, UP, n), (long, 0.1, 0.05)))
+        if k == door and long > 4.2:
+            out["prefab_door"].append(picture((a + b) / 2 + UP * (base + 0.08 + DOOR[1] / 2) + n * 0.03, way, n, DOOR))
+        if banded:
+            out.setdefault("paint_blue", []).append(hardware.block((a + b) / 2 + UP * (base + rise + 0.12), (way, UP, n), (long + 0.04, 0.3, 0.07)))
+        out["steel"].append(hardware.block(a + UP * (base + top - 0.9) / 2, (way, UP, n), (0.09, top - base + 0.9, 0.09)))
+    middle = ring.mean(0) * [1, 0, 1]
+    eaves = ring * [1, 0, 1] + hardware.unit(ring * [1, 0, 1] - middle) * OVERHANG * 1.41
+    for a, b in zip(eaves, np.roll(eaves, -1, 0)):
+        way = hardware.unit(b - a)
+        out["steel"].append(hardware.block((a + b) / 2 + UP * (top + 0.04), (way, UP, np.cross(way, UP)), (np.linalg.norm(b - a) + 0.04, 0.14, 0.04)))
+    for height, up in ((top + 0.09, 1.0), (top - 0.02, -1.0)):
+        q = eaves + UP * height
+        out["roof_flat"].append(hardware.wound(q, q[:, [0, 2]] / 3.0, np.tile(UP * up, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    return {name: parts for name, parts in out.items() if parts}
