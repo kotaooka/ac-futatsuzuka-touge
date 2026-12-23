@@ -6,7 +6,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from . import hardware
+from . import hardware, trees
 from . import kit as pieces
 from .mesh import inside_polygon, to_track
 from .paint import weeds
@@ -18,6 +18,7 @@ FENCE_HIGH = 1.62
 POLE_HIGH = 11.0
 LAMP_HIGH = 6.5
 SPRAYS = 40
+TALL = 1.5
 TUFTS = 11.0
 NET_TILE = 1.0
 ARM = 1.7
@@ -127,13 +128,13 @@ def curtain(low, top, tile):
     return join([hardware.wound(*flat, side * n.reshape(-1, 3), t.copy()) for side in (1, -1)])
 
 
-def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False):
+def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / 0.5), 2) + 1)
     inner, outer = row.offsets
     wide = outer - inner
     shape = np.array([[0, -0.4], [0, 0.1], [-0.02, 0.4], [0.0, 0.62], [0.1, 0.73], [0.3, 0.75], [0.7, 0.75], [0.9, 0.73], [1.0, 0.62], [1.02, 0.4], [1.0, 0.1], [1.0, -0.6]])
     rng = np.random.default_rng(seed + int(row.start))
-    rough = gaussian_filter1d(rng.normal(size=(len(s), len(shape), 2)), 0.8, axis=0) * 0.045
+    rough = gaussian_filter1d(rng.normal(size=(len(s), len(shape), 2)), 0.8, axis=0) * wild
     taper = np.clip(np.minimum(s - s[0], s[-1] - s) / 0.5, 0, 1) * 0.35 + 0.65
     points = []
     for k, (f, h) in enumerate(shape):
@@ -141,7 +142,7 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False):
         at, _, z = beside(road, row.side, s, shift)
         if ground:
             z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
-        points.append(to_track(np.c_[at, z + (h * tall * taper + rough[:, k, 1] * tall if h > 0 else h)], origin))
+        points.append(to_track(np.c_[at, z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)], origin))
     p = np.stack(points, 1)
     along, across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1))], np.r_[0, np.cumsum(np.hypot(np.diff(shape[:, 0]) * wide, np.diff(shape[:, 1])))]
     uv = np.stack(np.broadcast_arrays(along[:, None], across[None]), -1)
@@ -154,7 +155,15 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False):
         ring, n = p[i], hardware.unit(way.mean(0) * [1, 0, 1])
         k = np.arange(1, len(ring) - 1)
         ends.append(hardware.wound(ring, np.c_[across, ring[:, 1]], np.tile(n, (len(ring), 1)), np.c_[np.zeros(len(k), int), k, k + 1]))
-    return {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng)]}
+    made = {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng)]}
+    return made | ({"shrub": [overgrown(p, normal, rng)]} if tall > TALL else {})
+
+
+def overgrown(p, normal, rng):
+    root, way = p[1:-1, 2:-2].reshape(-1, 3), normal[1:-1, 2:-2].reshape(-1, 3)
+    k = rng.choice(len(root), int(len(root) * 0.75), replace=False)
+    level = hardware.unit(way[k] * [1, 0, 1] + rng.normal(0, 0.25, (len(k), 3)) * [1, 0, 1])
+    return trees.shoots(root[k] - way[k] * 0.12, level, rng, 0.6, 1.15)
 
 
 def leaves(p, normal, rng):
@@ -373,17 +382,17 @@ def barrier(path, low=-0.5, high=1.0):
     return curtain(path + UP * low, path + UP * high, 1.0)
 
 
-def chunked(road, row, dem, origin, seed, tall, ground=True, long=25.0):
+def chunked(road, row, dem, origin, seed, tall, ground=True, long=25.0, wild=0.045):
     made = {}
     edges = np.linspace(row.start, row.end, max(int(np.ceil((row.end - row.start) / long)), 1) + 1)
     for a, b in pairwise(edges):
-        for name, group in hedge(road, replace(row, start=a, end=b), dem, origin, seed=seed, tall=tall, ground=ground).items():
+        for name, group in hedge(road, replace(row, start=a, end=b), dem, origin, seed=seed, tall=tall, ground=ground, wild=wild).items():
             made.setdefault(name, []).extend(group)
     return made
 
 
 def thicket(road, row, dem, origin):
-    return chunked(road, row, dem, origin, 7, 2.3)
+    return chunked(road, row, dem, origin, 7, 2.3, wild=0.17)
 
 
 def ivy(road, row, dem, origin):

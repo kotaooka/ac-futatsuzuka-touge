@@ -4,19 +4,14 @@ from itertools import pairwise
 
 import numpy as np
 
-from . import closing, hardware, roadside, yard
-from .mesh import to_track
+from . import closing, facade, hardware, roadside, yard
+from .facade import BAY, STOREY
+from .mesh import inside_polygon, to_track
 
 UP = hardware.UP
-STOREY = 3.3
-BAY = 3.6
 EAVES = 0.7
 FOOTING = 4.0
 NET_POST = 2.5
-BASED = {"window": "tile", "brown": "plank", "brick": "band"}
-GLASS = {"window": (96, 416), "brown": (150, 362), "brick": (120, 392)}
-GLASS_ROWS = (161 / 512, 361 / 512)
-LIT = 0.4
 PANEL = 3.6
 PILLAR = 0.32
 NOTICES = {"arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
@@ -99,50 +94,32 @@ def walls(ring, base):
     return out
 
 
-def panes(ring, base, wall, out=0.012):
-    a0, b0 = GLASS[wall]
-    half = (b0 - a0) // 2
-    spans = [(a0 + 12) / 512, (a0 + half - 6) / 512], [(a0 + half + 6) / 512, (a0 + 2 * half - 12) / 512]
-    rng = np.random.default_rng(int(abs(ring[0, 0] * 131 + ring[0, 2] * 71) * 10) % 2**32)
-    made = []
-    for a, b in zip(ring, np.roll(ring, -1, 0)):
-        low_a, low_b = a * [1, 0, 1] + UP * base, b * [1, 0, 1] + UP * base
-        bays, top = max(round(np.linalg.norm(low_b - low_a) / BAY), 1), max(a[1], b[1])
-        n = hardware.unit(np.cross(low_b - low_a, UP))
-        rows = int(np.floor((top - base) / STOREY - GLASS_ROWS[1] + 1e-6)) + 1
-        for k in range(max(rows, 0)):
-            high, low = top - (k + GLASS_ROWS[0]) * STOREY, top - (k + GLASS_ROWS[1]) * STOREY
-            for j in range(bays):
-                if rng.random() > LIT:
-                    continue
-                for u0, u1 in spans:
-                    p, q = (low_a + (low_b - low_a) * (j + u) / bays + n * out for u in (u0, u1))
-                    quad = np.array([p * [1, 0, 1] + UP * low, q * [1, 0, 1] + UP * low, q * [1, 0, 1] + UP * high, p * [1, 0, 1] + UP * high])
-                    made.append(hardware.wound(quad, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.tile(n, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
-    return made
-
-
-def dressed(ring, base, wall):
-    if wall not in BASED or ring[:, 1].min() - base < STOREY * 0.95:
-        made = {f"wall_{wall}": walls(ring, base)}
-        if wall in GLASS:
-            made["window_glow"] = panes(ring, base, wall)
-        return made
-    line = base + np.floor((ring[:, 1].min() - base) / STOREY + 0.05) * STOREY
+def dressed(ring, base, wall, seen=None):
+    if wall not in facade.KINDS:
+        return {f"wall_{wall}": walls(ring, base)}
+    tall = ring[:, 1].min() - base >= STOREY * 0.95
+    line = base + np.floor((ring[:, 1].min() - base) / STOREY + 0.05) * STOREY if tall else ring[:, 1].min()
     level = ring * [1, 0, 1] + UP * min(line, ring[:, 1].min())
-    return {f"wall_{wall}": walls(level, base), "window_glow": panes(level, base, wall), f"wall_{BASED[wall]}": walls(ring, level[0, 1]) + walls(ring * [1, 0, 1] + UP * base, base - FOOTING)}
+    if wall == "window" and tall:
+        made = {"wall_window": walls(level, base), "wall_tile": walls(ring, level[0, 1]) + walls(ring * [1, 0, 1] + UP * base, base - FOOTING)}
+    else:
+        made = {f"wall_{wall}": walls(ring, base - (0 if wall == "siding" else FOOTING))}
+    return made | facade.windows(level, base, wall, seen)
 
 
-def block(thing):
+def block(thing, seen=None):
     wall, roof = thing.style.split("/")
     ring = to_track(turned(thing.points), (0, 0))
     skin = walls(ring, thing.base - FOOTING)
     if wall.startswith("prefab"):
         return yard.hut(ring, thing.base, heading(thing.facing), banded=wall.endswith("_blue")), skin
-    return {**dressed(ring, thing.base, wall), f"roof_{roof}": [clipped(ring, TILE[roof]) if np.ptp(ring[:, 1]) < 0.05 else sheet(ring, TILE[roof])]}, skin
+    made = {**dressed(ring, thing.base, wall, seen), f"roof_{roof}": [clipped(ring, TILE[roof]) if np.ptp(ring[:, 1]) < 0.05 else sheet(ring, TILE[roof])]}
+    for name, parts in facade.trimmed(ring, thing.base, wall).items():
+        made.setdefault(name, []).extend(parts)
+    return made, skin
 
 
-def hip(thing):
+def hip(thing, seen=None):
     wall, roof = thing.style.split("/")
     eaves = to_track(turned(thing.points), (0, 0))
     middle = eaves.mean(0)
@@ -157,7 +134,7 @@ def hip(thing):
     faces = [(eaves[0], eaves[1], b, a), (eaves[1], eaves[2], b), (eaves[2], eaves[3], a, b), (eaves[3], eaves[0], a)]
     skin = walls(inset, thing.base - FOOTING)
     under = sheet(eaves - UP * 0.02, (3.0, 3.0), up=False)
-    return {**dressed(inset, thing.base, wall), f"roof_{roof}": [sheet(f, TILE[roof]) for f in faces], "wall_concrete": [under]}, skin
+    return {**dressed(inset, thing.base, wall, seen), f"roof_{roof}": [sheet(f, TILE[roof]) for f in faces], "wall_concrete": [under]}, skin
 
 
 def gate(foot, high, style=""):
@@ -536,14 +513,19 @@ def above(quad, dem, origin, clear=0.3):
     return quad[:, 1].min() > dem.sample(corner[:, 0], corner[:, 1]).max() + clear
 
 
+def hidden(quad, tops):
+    middle = quad.mean(0) + hardware.unit(np.cross(quad[1] - quad[0], UP)) * 0.3
+    return any(quad[:, 1].min() < top and inside_polygon(middle[None, [0, 2]] * [1, -1], ring)[0] for ring, top in tops)
+
+
 def gathered(things, dem, origin, kit=None):
     made, hits = {}, []
+    tops = [(thing.points[:, :2], thing.points[:, 2].min()) for thing in things if thing.kind in ("block", "hip")]
     for thing in things:
         face = heading(thing.facing)
         foot = None if thing.kind in ("block", "hip") else grounded(thing.points, dem, origin)
         if thing.kind in ("block", "hip"):
-            got, skin = {"block": block, "hip": hip}[thing.kind](thing)
-            got["window_glow"] = [q for q in got.get("window_glow", []) if above(q[0], dem, origin)]
+            got, skin = {"block": block, "hip": hip}[thing.kind](thing, lambda quad: above(quad, dem, origin) and not hidden(quad, tops))
             hits += skin
         elif thing.kind == "gate":
             got = gate(foot, thing.high, thing.style)
@@ -607,6 +589,9 @@ def gathered(things, dem, origin, kit=None):
             got = delineator(foot, thing.high, thing.style)
         elif thing.kind == "kerbstone":
             got = kerbstone(thing.points, thing.high, dem, origin)
+        elif thing.kind == "services":
+            a, b = to_track(np.c_[thing.points[:, :2], np.zeros(2)], (0, 0)) - face * facade.LEDGE / 2
+            got = facade.services(a, b, thing.base, thing.high, face)
         elif thing.kind == "pole":
             got = roadside.mast(foot[0], face, foot[0][1], thing.high, thing.style, kit)
             hits.append(post(foot[0], 0.3))

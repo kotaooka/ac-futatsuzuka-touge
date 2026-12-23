@@ -177,3 +177,9 @@ def test_a_tree_has_leaves_of_mostly_one_tone_and_trees_differ():
         assert count.max() > 0.7 * count.sum()
         main.append(count.argmax())
     assert set(main) == {0, 1, 2, 3}
+
+
+def test_shoots_grow_out_of_the_slope_and_no_further_than_a_metre():
+    way = np.tile([1.0, 0.0, 0.0], (50, 1))
+    p = trees.shoots(np.zeros((50, 3)), way, np.random.default_rng(1))[0].reshape(50, 6, 3)
+    assert p[:, :, 0].max(1).min() > 0.05 and np.linalg.norm(p, axis=2).max() < 1.2

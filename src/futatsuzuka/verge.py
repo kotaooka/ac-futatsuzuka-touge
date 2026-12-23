@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
 
-from . import boulders, hardware, roadside
+from . import boulders, hardware, roadside, trees
 from .ailine import draped
 from .drawn import Floor
 from .hardware import UP
@@ -25,7 +25,10 @@ LEAN = 0.45
 BULGE = 0.2
 RIB = 0.22
 RIB_GAP = 2.0
-RIB_ROWS = 1.2
+RIB_ROWS = 1.1
+RIB_CELLS = 4
+LEVEL = 0.93
+TUCK = 0.4
 TALL = 2.6
 BEND = 0.45
 SHEET_HIGH = 2.0
@@ -144,11 +147,41 @@ def beam(a, b, normal, wide):
 
 
 def frame(road, row, dem, origin):
-    p, n = slope(road, row, dem, origin, RIB_GAP / 2, RIB_ROWS / 2)
-    p = p + n * 0.06
-    out = [beam(p[i, k], p[i, k + 1], n[i, k] + n[i, k + 1], RIB) for i in range(0, len(p), 2) for k in range(p.shape[1] - 1)]
-    out += [beam(p[i, k], p[i + 1, k], n[i, k] + n[i + 1, k], RIB) for k in range(0, p.shape[1], 2) for i in range(len(p) - 1)]
-    return {"gutter_plain": out}
+    p, n = slope(road, row, dem, origin, RIB_GAP / RIB_CELLS, RIB_ROWS / RIB_CELLS)
+    rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
+    proud = np.maximum(np.nan_to_num(rough - p[..., 1]), 0) * n[..., 1]
+    face = p + n * (0.03 + np.minimum(gaussian_filter(maximum_filter(proud, 3), 0.7), 0.3))[..., None]
+    steep = n[..., 1] < LEVEL
+    line = p + n * (0.05 + gaussian_filter(np.minimum(proud, 0.3), (3, 3)))[..., None]
+    pairs = [((i, k), (i, k + 2)) for i in range(0, len(p), RIB_CELLS) for k in range(0, p.shape[1] - 2, 2)]
+    pairs += [((i, k), (i + 2, k)) for k in range(0, p.shape[1], RIB_CELLS) for i in range(0, len(p) - 2, 2)]
+    ribs = [beam(line[a], line[b], n[a] + n[b], RIB) for a, b in pairs if steep[a] and steep[b]]
+    bolts = [anchor(line[i, k] + n[i, k] * RIB / 2, n[i, k]) for i in range(0, len(p), RIB_CELLS) for k in range(0, p.shape[1], RIB_CELLS) if steep[i, k]]
+    face = np.where(steep[..., None], face, p - n * TUCK)
+    rim = np.pad(p - n * TUCK, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    rim[1:-1, 1:-1] = face
+    face, normal = rim, np.pad(n, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
+    up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
+    uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
+    return {"gutter_plain": ribs, "steel": bolts, "shrub": sprigs(line, n, steep), "face_frame": [hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))]}
+
+
+def sprigs(line, n, steep, seed=23):
+    rng = np.random.default_rng(seed)
+    high = np.arange(line.shape[1]) / max(line.shape[1] - 1, 1)
+    patchy = gaussian_filter(rng.normal(size=steep.shape), (3, 2))
+    k = np.flatnonzero((steep & (rng.random(steep.shape) < 0.05 + 0.3 * high + 0.35 * (patchy > 1.1 * patchy.std()))).ravel())
+    if not len(k):
+        return []
+    way = hardware.unit(n.reshape(-1, 3)[k] * [1, 0, 1])
+    return [trees.shoots(line.reshape(-1, 3)[k] - n.reshape(-1, 3)[k] * 0.1, way, rng, 0.3, 0.6)]
+
+
+def anchor(at, normal):
+    _, side, rise = hardware.frame(normal)
+    plate = hardware.block(at + normal * 0.008, (side, rise, normal), (0.24, 0.24, 0.02))
+    return join([plate, hardware.lathe(at + normal * 0.015, normal, [0.075, 0.075, 0.05, 0.0], [0.0, 0.05, 0.095, 0.11], 10)])
 
 
 def flags(road, row, dem, origin):

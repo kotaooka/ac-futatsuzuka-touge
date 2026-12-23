@@ -107,6 +107,16 @@ def bush(high, rng, whole=5, loose=5):
     return cards(base, heading, pitch, np.where(first, 0.25, 0.6), long, wide, cell, np.tile([0.0, -0.2 * high, 0.0], (count, 1)), roll)
 
 
+def shoots(base, way, rng, low=0.5, high=0.95):
+    count, kind = len(base), rng.integers(0, SHRUBS, len(base))
+    row = (rng.random(count) < 0.6).astype(int)
+    size = rng.uniform(low, high, count)
+    cell = np.c_[kind, row, kind + 1, row + 1] / [SHRUBS, 2, SHRUBS, 2]
+    heading = np.arctan2(way[:, 2], way[:, 0]) + rng.uniform(-0.9, 0.9, count)
+    centre = np.asarray(base) - way * size[:, None] - [0, 0.2, 0]
+    return cards(base, heading, rng.uniform(0.45, 1.2, count), np.full(count, 0.5), size, size * rng.uniform(0.9, 1.2, count), cell, centre, rng.uniform(-0.7, 0.7, count))
+
+
 def distant(position, height, wide, cell, turn, planes=2):
     parts = []
     u = np.array([cell, cell + 1]) / FAR

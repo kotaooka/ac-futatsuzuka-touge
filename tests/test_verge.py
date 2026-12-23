@@ -68,6 +68,20 @@ def test_ribs_follow_the_bank():
     assert np.abs(p[:, 0]).min() > 4.4
 
 
+def test_a_frame_is_a_grid_of_two_metre_cells_with_an_anchor_on_every_crossing():
+    made = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 6.3]), Bank(1.0), (0, 0))
+    assert len(made["steel"]) == 11 * 6
+    face = made["face_frame"][0][0].reshape(-1, 23, 3)
+    over = face[..., 1] - Bank(1.0).sample(face[..., 0], 0)
+    assert (over[1:-1, 1:-1] > -0.01).all()
+    assert max(over[0].max(), over[-1].max(), over[:, 0].max(), over[:, -1].max()) < -0.2
+
+
+def test_a_frame_stops_where_the_bank_is_level():
+    made = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 6.3]), Bank(0.1), (0, 0))
+    assert not made["gutter_plain"] and not made["steel"]
+
+
 def test_flags_hang_clear_above_the_road():
     p = np.concatenate([part[0] for part in verge.flags(straight(), row("flags", 50, 50, "left", [0]), Bank(), (0, 0))["flag"]])
     assert p[:, 1].min() > 4.7 and np.ptp(p[:, 0]) > 6

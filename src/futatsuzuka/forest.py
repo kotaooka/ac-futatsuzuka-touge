@@ -26,9 +26,11 @@ SHRUB = 1.7
 CROWD = 6
 LEAFY = 0.008
 STEEP = 1.2
+CLIMB = 0.9
 TRUNK = 48
 TWIG = 15
-TILT = 0.55
+TILT = 0.45
+SHOOTS = 0.35
 UNDER = 11.0
 
 
@@ -236,7 +238,7 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     east, west, north, south = (ground.sample(spots[:, 0] + dx, spots[:, 1] + dy) for dx, dy in ((0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)))
     rise = np.c_[east - west, north - south] / 0.8
     slope = np.hypot(*rise.T)
-    steep = (slope > STEEP) & (slope < 8)
+    steep = (slope > CLIMB) & (slope < 8)
     flat = np.c_[spots, np.zeros(len(spots))]
     steep &= (above(road, held, flat, rng) == flat).all(1)
     spots, rise = spots[steep], rise[steep]
@@ -258,6 +260,17 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     normal = np.repeat(unit(out + [0, 0.7, 0]), 4, 0)
     quad = np.array([[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]])
     return [(p[k], uv[k], normal[4 * k : 4 * k + 4], quad) for k in np.lexsort((foot[:, 2], foot[:, 0]))]
+
+
+def sprouting(creeping, ground, origin, seed=19):
+    rng = np.random.default_rng(seed)
+    foot = np.array([part[0].mean(0) for part in creeping])
+    foot = foot[rng.random(len(foot)) < SHOOTS]
+    east, north = foot[:, 0] + origin[0], origin[1] - foot[:, 2]
+    foot[:, 1] = ground.sample(east, north) - 0.04
+    rise = np.c_[ground.sample(east + 0.4, north) - ground.sample(east - 0.4, north), ground.sample(east, north + 0.4) - ground.sample(east, north - 0.4)]
+    p, uv, normal, tris = trees.shoots(foot, unit(np.c_[-rise[:, 0], np.zeros(len(rise)), rise[:, 1]]), rng)
+    return [(p[6 * k : 6 * k + 6], uv[6 * k : 6 * k + 6], normal[6 * k : 6 * k + 6], tris[:8]) for k in range(len(foot)) if np.isfinite(p[6 * k : 6 * k + 6]).all()]
 
 
 def seated(part, at, ground, origin):
@@ -351,7 +364,8 @@ def planted(part, floor, origin):
     return (p, *part[1:])
 
 
-def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=()):
+def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=(), bare=None):
+    bare = held if bare is None else bare
     poles = np.asarray(poles, float).reshape(-1, 2)
     floor = floor or ground
     spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings)
@@ -409,12 +423,13 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
                 parts.append(part)
         if parts:
             meshes += merge(f"BUSH_{g}", "shrub", parts, lod_out=140.0)
-    creeping = vines(road, shapes, blocks, held, floor, origin=origin)
+    creeping = vines(road, shapes, blocks, bare, floor, origin=origin)
     if creeping:
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
         for g in np.unique(group):
-            meshes += merge(f"VINE_{g}", "leafy", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False)
-    lower = [propped(part, floor, origin) for part in undergrowth(road, shapes, blocks, held, tall, floor, origin)]
+            meshes += merge(f"VINE_{g}", "creeper", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False)
+    sprouts = [parted(part, poles, floor, origin) for part in sprouting(creeping, floor, origin)] if creeping else []
+    lower = [propped(part, floor, origin) for part in undergrowth(road, shapes, blocks, bare, tall, floor, origin)] + sprouts
     lower = [part for part in lower if len(part[0])]
     if lower:
         group = cells(np.array([part[0][0, [0, 2]] for part in lower]), TILE)

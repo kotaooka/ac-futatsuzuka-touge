@@ -226,33 +226,25 @@ def houses(stock, concrete, rng):
     def aged(base, amount=0.3):
         return blend(base, GRIME, 0.55 * amount * ramp(stain, 0.5, 2.6))
 
-    siding = np.array([186, 178, 158]) * grain * np.where(y % 64 < 3, 0.72, 1.0)[..., None]
+    siding = np.array([212, 208, 198]) * grain * np.where(y % 64 < 3, 0.72, 1.0)[..., None]
     out["wall_siding"] = picture(aged(siding, 0.2))
     tile = np.array([168, 160, 146]) * grain * np.where((y % 32 < 2) | ((x + 32 * (y // 32 % 2)) % 64 < 2), 0.8, 1.0)[..., None]
     out["wall_tile"] = picture(aged(tile, 0.25))
-    out["wall_concrete"] = picture(aged(np.array([150, 149, 142]) * grain, 0.45))
+    out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
     out["wall_post"] = picture(aged(np.array([112, 112, 104]) * surface(stock, "worn_mossy_plasterwall", keep=0.7, gain=0.9) * (0.6 + 0.4 * grain), 0.55))
-    band = np.array([188, 182, 170]) * grain
-    out["wall_plank"] = picture(aged(np.array([104, 94, 88]) * grain, 0.25))
-    out["wall_band"] = picture(aged(band, 0.3))
+    rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
+    out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
+    out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
+    out["sash_dark"] = Image.new("RGB", (16, 16), (46, 38, 34))
+    out["recess"] = picture(blend(np.array([74, 68, 58]) * grain, np.array([34, 30, 26]), ramp(stain, 0.2, 2.2) * 0.8)).crop((0, 0, 256, 1024)).resize((128, 512))
+    turn, far = np.meshgrid(np.arange(512) / 512, np.arange(64) / 64)
+    out["grille"] = picture((np.where((turn * 28 % 1 < 0.3) | (far * 9 % 1 < 0.3), 104, 34) * np.where(far > 0.86, 1.6, 1.0))[..., None] * np.array([1.0, 1.0, 0.97]))
+    out["window_pane"] = sashes(rng)
     out["wall_metal"] = picture(aged(np.array([176, 170, 150]) * grain * np.where(x % 32 < 4, 0.8, 1.0)[..., None], 0.3))
-    for name, colour, box in (("window", (176, 170, 156), (96, 416)), ("brown", (178, 156, 138), (150, 362)), ("brick", (138, 74, 56), (120, 392))):
-        face = np.array(colour) * {"brick": bricks, "brown": plaster}.get(name, grain)
-        if name == "brick":
-            face = np.where((y > 448)[..., None], band, face)
-        window = picture(aged(face, 0.25))
-        draw = ImageDraw.Draw(window)
-        a, b = (2 * v for v in box)
-        half = (b - a) // 2
-        draw.rectangle([a - 6, 294, b + 6, 744], fill=(70, 68, 64))
-        draw.rectangle([a, 300, b, 744], fill=(172, 172, 166))
-        for left in (a + 24, a + half + 12):
-            for row in range(400):
-                draw.line([(left, 322 + row), (left + half - 36, 322 + row)], fill=tuple(int(v * (0.62 if row < 14 else 1.25 - row / 760)) for v in (54, 64, 68)))
-        draw.rectangle([a - 24, 744, b + 24, 768], fill=(120, 118, 110))
-        draw.rectangle([a - 24, 768, b + 24, 776], fill=(74, 72, 66))
-        out[f"wall_{name}"] = window
+    for name, colour in (("window", (176, 170, 156)), ("brown", (238, 190, 166)), ("brick", (174, 92, 66))):
+        face = np.array(colour) * {"brick": bricks, "brown": plaster * rib}.get(name, grain)
+        out[f"wall_{name}"] = picture(aged(face, 0.25))
     glass = np.array([[54, 64, 68]]) * (1.25 - np.arange(64)[:, None] / 64 * 200 / 380)
     out["window_glow"] = Image.fromarray(np.repeat(glass[:, None], 16, 1).clip(0, 255).astype(np.uint8))
     ribs = surface(stock, "corrugated_iron_02")
@@ -266,6 +258,23 @@ def houses(stock, concrete, rng):
     out["signal"] = picture(np.array([112, 116, 112]) * grain)
     out |= {f"signal_{name}_{state}": lens(colour, state == "on") for name, colour in LENSES.items() for state in ("on", "off", "flash")}
     out |= {"walk_stop": walker(0), "walk_go": walker(1)}
+    return out
+
+
+def sashes(rng, size=256):
+    y, x = np.mgrid[0:size, 0:size] / size
+    room = np.array([40, 46, 48]) * (1.25 - 0.6 * y)[..., None]
+    room = blend(room, np.array([96, 90, 78]), 0.35 * ((y > 0.72) & (x > 0.2) & (x < 0.7))[..., None])
+    out = Image.new("RGB", (4 * size, 2 * size))
+    for k, (colour, low, high) in enumerate(((None, 0, 0), ((178, 178, 170), 0, 1), (None, 0, 0), ((178, 178, 170), 0, 0.42), ((178, 178, 170), 0.55, 1), ((156, 136, 108), 0, 1), ("blind", 0, 1), ((150, 152, 146), 0, 1))):
+        face = room.copy()
+        if colour == "blind":
+            face = np.array([164, 164, 156]) * np.where(y * 26 % 1 < 0.24, 0.55, 1.0)[..., None]
+        elif colour:
+            folds = 1 + 0.13 * np.sin(x * rng.uniform(50, 80) + 2 * np.sin(x * 9 + k)) - 0.12 * y
+            face = np.where(((x >= low) & (x <= high))[..., None], np.array(colour) * folds[..., None], face)
+        face = face * np.where(y < 0.07, 0.55, 0.86)[..., None] + np.array([10, 14, 18]) * (1 - y)[..., None]
+        out.paste(picture(face), (size * (k % 4), size * (k // 4)))
     return out
 
 
@@ -306,6 +315,13 @@ def shrub_sheet(branches):
         for row, name, box in ((0, "clump", (0, 300, 1024, 1024)), (1, "sprig", (100, 200, 924, 1024))):
             plant = Image.open(Path(branches) / f"{name}_{k}.png").convert("RGBA").crop(box).resize((1024, 1024), Image.LANCZOS)
             out.paste(toned(plant, tint, 1.1), (1024 * k, 1024 * row))
+    return out
+
+
+def creepers(branches):
+    out = Image.new("RGBA", (2048, 2048))
+    for k, tint in enumerate(SHRUB):
+        out.paste(toned(Image.open(Path(branches) / f"patch_{k}.png").convert("RGBA"), np.array(tint) * 1.2, 1.1), (1024 * (k % 2), 1024 * (k // 2)))
     return out
 
 
@@ -353,6 +369,11 @@ def pictures(cache):
     out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "manhole": cover(rng)}
     out["face_concrete"] = picture(blend(np.array([150, 148, 140]) * grain, np.array([96, 92, 70]), 0.35 * ramp(cloud(rng, (1024, 1024), 60), 0.4, 1.8)))
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
+    lumps = surface(stock, "mossy_rock", 2, 2, gain=1.1)
+    out["face_black"] = picture(blend(np.array([62, 62, 58]) * lumps, np.array([40, 42, 32]), 0.5 * ramp(cloud(rng, (1024, 1024), (90, 20)), 0.2, 1.8)))
+    fallen = np.tile(photo(stock, "forest_leaves_04", 512), (2, 2, 1))
+    fallen = blend(fallen, fallen.mean(-1, keepdims=True) * np.array([1.08, 1.0, 0.86]), 0.72) * 0.6
+    out["face_frame"] = picture(blend(np.array([70, 73, 70]) * lumps, fallen, ramp(cloud(rng, (1024, 1024), 45) + 0.8 * cloud(rng, (1024, 1024), 9), -1.6, 1.2)))
     out["flag"] = Image.new("RGB", (16, 16), (214, 46, 30))
     link = model_photo(stock, "modular_chainlink_fence", "wire")
     seen = np.clip((link.max(-1) - 14) / 26, 0, 1) * 255
@@ -373,7 +394,7 @@ def pictures(cache):
     out["azalea"], out["spray_azalea"] = (toned(out[name], AZALEA) for name in ("hedge", "spray"))
     out |= prefab(stock, rng)
     out |= foliage_sheets(cache)
-    out["shrub"] = shrub_sheet(branches)
+    out["shrub"], out["creeper"] = shrub_sheet(branches), creepers(branches)
     for name in ("far_conifer", "far_leafy"):
         out[name] = Image.open(branches / f"{name}.png").convert("RGBA")
     out["tuft"] = toned(Image.open(branches / "grass.png").convert("RGBA"), (0.7, 0.87, 0.58), 1.1)

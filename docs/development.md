@@ -29,7 +29,7 @@ uv run python tools/make.py data
 | `cache/lp` | 点群 LAS（道が通る 6 図郭） |
 | `cache/osm.json` | OpenStreetMap |
 | `cache/cc0`、`cache/fonts` | 質感の写真素材（Poly Haven、CC0）と書体（OFL） |
-| `cache/branches` | 草の絵 `grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す）、針葉樹の枝 `cedar_a`・`cedar_b`、茂み `clump_0`〜`3`、枝先 `sprig_0`〜`3`、広葉樹の枝 `bough_0`〜`3`、生け垣の表面 `mat_0` と小枝 `tuft_0`〜`3`、遠くの木の絵 `far_conifer`・`far_leafy` |
+| `cache/branches` | 草の絵 `grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す）、針葉樹の枝 `cedar_a`・`cedar_b`、茂み `clump_0`〜`3`、枝先 `sprig_0`〜`3`、斜面をはう葉 `patch_0`〜`3`、広葉樹の枝 `bough_0`〜`3`、生け垣の表面 `mat_0` と小枝 `tuft_0`〜`3`、遠くの木の絵 `far_conifer`・`far_leafy` |
 | `cache/gsi10` | 国土地理院の標高タイル。`track` を作るときに足りない分だけ取得する |
 | `cache/top_*.npy` | 点群から作った、木の上の面の高さ |
 
@@ -80,9 +80,14 @@ uv run python tools/make.py track --install
 - `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（輪郭の「東:北」）。`lot` はアスファルト、`gravel` は砂利（材質 `gravel`、当たりは `1ROAD_GRAVEL`）、`walkway` は縁石で `land.KERB`（0.15 m）高くした歩道（上面と縁の面、当たりは `1ROAD_WALK`）。施設の入口は、コースの縁まで `lot` か `gravel` を伸ばしてつなぎ、入口にかかる沿道の物（ガードレール・生け垣・縁石）は入口の `s` を外して置く
 
-### 夜の窓明かり
+### 建物の付属物と法枠
 
-窓のある壁（`window`・`brown`・`brick`）には、ガラスの所にだけ薄い板（`window_glow`）を重ねる。どの窓に付けるかは建物ごとに決まった乱数で、4 割ほど（`structures.LIT`）。昼はガラスと同じ色で、夜だけ CSP が光らせる。
+- `data/structures.csv` の `services`：壁の下の出っ張りに並ぶ室外機・排気ダクトと、壁の縦の溝。`points` は出っ張りの前面の線、`base` は上面の高さ、`high` は溝の下端の高さ
+- `data/roadside.csv` の `frame`：法枠。`offsets` の幅を 1.1 m ごとに割って段にし、道に沿って 2 m ごとに柱を立てる。交点にアンカーの金具、升目の中は吹き付けと落ち葉（`face_frame`）。斜面がゆるい所では枠を付けない。つると低い木は舗装の縁から 3 m（`build.BARE`）より外に生やす
+
+### 窓と夜の窓明かり
+
+窓は `facade.py` が 1 枚ずつ立体で作る（枠・さん・下枠、`brown` はひさし付き）。種類ごとの幅や枠は `facade.KINDS`。昼のガラス（`window_pane`）はカーテン・ブラインド・暗い室内の 8 種の絵から選び、夜に明かりがつく窓だけ `window_glow` の板にする。地面の下や隣の建物に埋まる所には窓を付けない。どの窓に付けるかは建物ごとに決まった乱数で、4 割ほど（`facade.LIT`）。昼はガラスと同じ色で、夜だけ CSP が光らせる。
 
 ### 信号機
 

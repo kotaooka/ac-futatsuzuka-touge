@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from futatsuzuka import build, looks, roadside, structures
+from futatsuzuka import build, facade, looks, roadside, structures
 from futatsuzuka.kn5 import Kn5, Material, Mesh, read_kn5, write_kn5
 from futatsuzuka.mesh import inside_polygon
 from futatsuzuka.structures import Thing
@@ -218,7 +218,7 @@ def test_some_windows_light_up_at_night_exactly_over_the_glass():
     glow = made["window_glow"]
     every = 2 * 2 * (4 + 3) * 2
     assert 0.15 * every <= len(glow) <= 0.7 * every
-    high = (structures.GLASS_ROWS[1] - structures.GLASS_ROWS[0]) * structures.STOREY
+    high = (facade.GLASS_ROWS[1] - facade.GLASS_ROWS[0]) * facade.STOREY
     for p, _, n, _ in glow:
         assert np.ptp(p[:, 1]) == pytest.approx(high)
         assert p[:, 1].min() >= 0.0 and p[:, 1].max() <= 6.6
@@ -372,3 +372,37 @@ def test_the_ends_of_a_retaining_wall_are_closed():
     for a, b in points[edges[first[count == 1]]]:
         middle = (a + b) / 2
         assert middle[1] < Slope().sample(0, -middle[2]) + 0.01
+
+
+def test_every_window_has_glass_lit_or_not_and_a_sill_that_stands_out():
+    ring = np.array([[0.0, 6.6, 0.0], [14.4, 6.6, 0.0], [14.4, 6.6, -10.8], [0.0, 6.6, -10.8]])
+    made = structures.dressed(ring, 0.0, "window")
+    assert len(made["window_glow"]) + len(made["window_pane"]) == 2 * 2 * (4 + 3) * 2
+    glass = np.concatenate([part[0] for part in made["window_pane"]])
+    frame = np.concatenate([part[0] for part in made["steel"]])
+    assert glass[:, 2].max() < frame[:, 2].max() < 0.2
+    assert all((facing(part) > 0).all() for part in made["window_pane"] + made["steel"])
+
+
+def test_no_window_opens_into_a_building_that_stands_against_the_wall():
+    near = [[0, 0, 6.6], [7.2, 0, 6.6], [7.2, 7.2, 6.6], [0, 7.2, 6.6]]
+    beside = [[7.2, 0, 6.6], [14.4, 0, 6.6], [14.4, 7.2, 6.6], [7.2, 7.2, 6.6]]
+    made, _ = structures.gathered([Thing("block", np.array(ring, float), style="window/flat") for ring in (near, beside)], Flat(), (0, 0))
+    glass = np.array([part[0].mean(0) for name in ("window_glow", "window_pane") for part in made[name]])
+    assert len(glass) and not (np.abs(glass[:, 0] - 7.2) < 0.2).any()
+
+
+@pytest.mark.parametrize("facing", [180, 165, 205])
+def test_the_fan_grille_lies_flat_on_the_front_of_its_unit_whatever_the_listed_heading(facing):
+    made, _ = one("services", [[0, 0], [20, 0]], base=4.0, high=1.0, facing=facing)
+    for unit, fan in zip(made["trim_white"], made["grille"], strict=True):
+        front = unit[0][:, 2].max()
+        assert fan[0][:, 2].min() > front - 0.001 and fan[0][:, 2].max() < front + 0.03
+
+
+def test_outdoor_units_stand_on_the_ledge_and_the_wall_below_has_dark_slots():
+    made, _ = one("services", [[0, 0], [20, 0]], base=4.0, high=1.0, facing=180)
+    white = np.concatenate([part[0] for part in made["trim_white"]])
+    assert white[:, 1].min() >= 4.0 and white[:, 1].max() < 4.8
+    slots = np.concatenate([part[0] for part in made["recess"]])
+    assert slots[:, 1].min() == pytest.approx(1.0) and slots[:, 1].max() < 4.0

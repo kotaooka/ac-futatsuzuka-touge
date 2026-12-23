@@ -238,8 +238,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "spray_azalea": 0.45, "shrub": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "spray_azalea": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "spray": 0.45, "spray_azalea": 0.45, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+SEEN = {"spray": 130.0, "spray_azalea": 130.0, "tuft": 70.0, "pole_parts": 110.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"arm": "steel", "post_white": "beam_white", "pole_white": "beam_white"}
@@ -249,12 +249,15 @@ PAINT = ("white", "yellow")
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "spray_azalea", "shrub", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
+    if name in ("spray", "spray_azalea", "shrub", "creeper", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "net":
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "mirror":
         values = {**PLAIN, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
+        return Material(name, "ksPerPixelReflection", values, picture)
+    if name == "window_pane":
+        values = {**PLAIN, "ksSpecular": 0.3, "ksSpecularEXP": 120, "fresnelC": 0.08, "fresnelEXP": 4, "fresnelMaxLevel": 0.45, "isAdditive": 1}
         return Material(name, "ksPerPixelReflection", values, picture)
     if name.startswith(("signal_", "walk_")):
         return Material(name, "ksPerPixel", PLAIN, picture)
@@ -320,14 +323,16 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
     return [material(name) for name in sorted({SAME.get(name, name) for name in made} - set(PAINT))], meshes + merge("1WALL_SIDE", "rail", hits, renderable=False, shadows=False) + under(road, rows, dem, shapes, origin, marks, surface)
 
 
-HELD = {"wall": 1.2, "frame": 3.5, "sheet": 1.2}
+HELD = {"wall": 1.2, "frame": 0.6, "sheet": 1.2}
+BARE = 3.0
 
 
 def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=()):
     held = [(row.side, row.start, row.end, max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
+    bare = [(row.side, row.start, row.end, BARE if row.kind == "frame" else max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads]
     photo = survey.Photo(Path(cache) / "ortho")
-    meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines)
+    meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare)
     for name, parts in land.paved(side_roads, dem, origin, floor, shapes).items():
         solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)

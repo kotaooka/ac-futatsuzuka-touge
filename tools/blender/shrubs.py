@@ -195,4 +195,20 @@ def tuft(k):
     shoot(scene, f"tuft_{k}")
 
 
-{"clump": clump, "sprig": sprig, "bough": bough, "mat": mat, "tuft": tuft}[wanted.split("_")[0]](int(wanted.split("_")[1]))
+def patch(k):
+    rng = np.random.default_rng(800 + k)
+    folder, grid, _ = KINDS[(0, 1, 2, 1)[k]]
+    twigs = []
+    for _ in range(330):
+        turn = rng.uniform(0, 2 * np.pi)
+        edge = 0.4 * (1 + 0.16 * np.sin(3 * turn + k) + 0.12 * np.sin(5 * turn + 2 * k))
+        far = edge * np.sqrt(rng.random())
+        start = np.array([np.cos(turn) * far, 0.5 + np.sin(turn) * far, rng.uniform(-0.16, 0.0)])
+        twigs.append(twig(start, [rng.normal(0, 0.6), rng.normal(0, 0.6) - 0.2, 0.7], rng.uniform(0.07, 0.17), rng, 0.5, 9))
+    scene = reset(1024, 1.14, -0.07, (-0.6, 0.2, 0))
+    leafed(scene, twigs, leaves / folder, grid, (0.062, 0.066, 0.055, 0.05)[k], 8, rng, (0, 0.45, 0.8))
+    stems(scene, twigs, 0.003)
+    shoot(scene, f"patch_{k}")
+
+
+{"patch": patch, "clump": clump, "sprig": sprig, "bough": bough, "mat": mat, "tuft": tuft}[wanted.split("_")[0]](int(wanted.split("_")[1]))
