@@ -6,6 +6,8 @@ from futatsuzuka.mesh import (
     FALL,
     SAG,
     SHOULDER,
+    cut,
+    inside_polygon,
     mended,
     pinned,
     pocketed,
@@ -199,3 +201,33 @@ def test_the_ground_meets_the_end_of_a_crowned_road_without_a_lip():
         gap, i = cKDTree(points[:, :2]).query(rim)
         assert gap.max() < 0.02
         assert points[i, 2] == pytest.approx(crowned.heights[end], abs=0.002)
+
+
+def area(points, tris):
+    a, b, c = (points[tris[:, i], :2] for i in range(3))
+    return ((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]) / 2
+
+
+@pytest.mark.parametrize("shape", [[[2.13, 1.9], [7.31, 2.7], [6.2, 7.77], [1.4, 6.1]], [[-3, 4.21], [13, 4.9], [13, 20], [-3, 20]]])
+def test_the_ground_is_parted_along_the_rim_of_a_pavement(shape):
+    from scipy.spatial import Delaunay
+
+    shape = np.array(shape, float)
+    rng = np.random.default_rng(3)
+    xy = np.r_[rng.uniform(0, 10, (300, 2)), [[0, 0], [10, 0], [10, 10], [0, 10]]]
+    points = np.c_[xy, 0.1 * xy[:, 0] - 0.05 * xy[:, 1]]
+    tris = Delaunay(xy).simplices
+    p, t = cut(points, tris, [shape])
+    assert area(p, t).sum() == pytest.approx(area(points, tris).sum()) and area(p, t).min() > -1e-9
+    assert p[:, 2] == pytest.approx(0.1 * p[:, 0] - 0.05 * p[:, 1])
+    mine = inside_polygon(p[t][:, :, :2].mean(1), shape)
+    spots = rng.uniform(0, 10, (20000, 2))
+    truth = inside_polygon(spots, shape).mean() * 100
+    assert abs(area(p, t)[mine].sum() - truth) < 1.2
+    a, b = shape, np.roll(shape, -1, 0)
+    far = np.full(len(p), np.inf)
+    for u, v in zip(a, b):
+        k = np.clip(((p[:, :2] - u) @ (v - u)) / ((v - u) @ (v - u)), 0, 1)[:, None]
+        far = np.minimum(far, np.hypot(*(p[:, :2] - u - k * (v - u)).T))
+    off = np.where(inside_polygon(p[:, :2], shape), 1, -1) * far
+    assert not ((off[t].max(1) > 0.03) & (off[t].min(1) < -0.03)).any()

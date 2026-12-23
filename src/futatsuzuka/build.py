@@ -27,7 +27,7 @@ from .ailine import draped
 from .grid import ORIGIN
 from .junction import settled
 from .kn5 import LIMIT, Material, Mesh
-from .mesh import inside_polygon, road_meshes, split_by_chunk, terrain, to_track
+from .mesh import cut, inside_polygon, road_meshes, split_by_chunk, terrain, to_track
 from .parts import merge
 from .texture import dds
 
@@ -120,6 +120,22 @@ def at_mouth(road, spots):
     return (s < MOUTH["north"]) | (s > road.s[-1] - MOUTH["south"])
 
 
+def tapers(road, shapes, long=3.0, wide=0.5):
+    out = []
+    for begin, turn in ((MOUTH["north"], -1), (road.s[-1] - MOUTH["south"], 1)):
+        gone = np.r_[-1.0, np.linspace(0, long, 7)]
+        s = begin + turn * gone
+        for edge in (road.left, road.right):
+            foot, middle = (np.stack([np.interp(s, road.s, line[:, k]) for k in (0, 1)], -1) for line in (edge, road.centre))
+            away = foot - middle
+            away /= np.hypot(*away.T)[:, None]
+            line = foot + away * (np.maximum(gone, 0) / long * wide)[:, None]
+            first, last = (np.any([inside_polygon(spot[None], shape)[0] for shape in shapes]) for spot in (foot[1] + away[1] * 0.05, foot[-1] + away[-1] * wide))
+            if first and not last:
+                out.append(np.concatenate([line, (foot + away * (wide + 0.1))[::-1]]))
+    return out
+
+
 def layered(metres, gain, relief=2.5):
     r, g, b, a = (1 / m for m in metres)
     return {
@@ -157,6 +173,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
     fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]]) if outlines or len(rings) else None
     points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines]], shelves=[shelf for line, wide in ditches for shelf in [*yard.shelves(line, wide, dem, origin), *yard.collar(line, wide, dem, origin, others=outlines)]], fine=fine)
+    soil = tapers(road, shapes)
+    points, tris = cut(points, tris, [*shapes, *outlines, *soil])
     points = settled(points, road, whole_dem or dem, shapes)
     for line, wide in ditches:
         points = yard.dug(points, line, wide, dem, origin)
@@ -166,6 +184,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
             points = yard.dug(points, line, wide, dem, origin, brim=False)
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & at_mouth(road, middle)
+    for wedge in soil:
+        paved &= ~inside_polygon(middle, wedge)
     hidden = under_joint(points[:, :2][tris], outlines, shapes)
     near = (cKDTree(road.centre).query(middle)[0] < NEAR) & ~hidden
     spot = to_track(points, origin)

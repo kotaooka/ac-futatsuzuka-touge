@@ -16,6 +16,17 @@ def test_the_junction_pavement_stops_beside_the_road():
     assert at_mouth(straight(), np.array([[5.0, -5.0], [5.0, -100.0], [5.0, -198.0]])).tolist() == [True, False, True]
 
 
+def test_paving_a_little_wider_than_the_road_begins_with_a_taper():
+    road = straight()
+    shape = np.array([[-4.0, -180.0], [4.35, -180.0], [4.35, -215.0], [-4.0, -215.0]])
+    (soil,) = build.tapers(road, [shape])
+    begin = -(200.0 - build.MOUTH["south"])
+    spots = np.array([[4.1, begin - 0.1], [4.3, begin - 1.0], [4.1, begin - 1.5], [4.3, begin - 2.9], [3.9, begin - 0.1], [4.05, begin + 0.8]])
+    assert build.inside_polygon(spots, soil).tolist() == [True, True, False, False, False, True]
+    flared = np.array([[-4.0, -180.0], [9.0, -180.0], [9.0, -215.0], [-4.0, -215.0]])
+    assert build.tapers(road, [flared]) == []
+
+
 def test_ground_is_left_out_only_where_a_side_road_covers_a_triangle_touching_its_junction():
     square = np.array([[0.0, 0], [10, 0], [10, 10], [0, 10]])
     side = np.array([[10.0, 3], [40, 3], [40, 7], [10, 7]])

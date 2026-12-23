@@ -119,3 +119,29 @@ def test_undergrowth_grows_only_under_trees_and_off_the_road_and_stands_on_the_b
     above = p[:, 1] - Gentle().sample(p[:, 0], -p[:, 2])
     assert np.percentile(above, 95) < 0.9 and above.max() > 0.3
     assert min((part[0][:, 1] - Gentle().sample(part[0][:, 0], -part[0][:, 2])).min() for part in parts) > -0.6
+
+
+def leaf(x, low, high=0.8):
+    p = np.array([[x - 0.3, low, 0], [x + 0.3, low, 0], [x, low, 0.1], [x - 0.3, low + high, 0], [x + 0.3, low + high, 0], [x, low + high, 0.1]], float)
+    return p, np.zeros((6, 2)), np.tile([0.0, 1.0, 0.0], (6, 1)), np.array([[0, 1, 4], [0, 4, 3]])
+
+
+def shrub(*leaves):
+    p, uv, normal, tris = (list(k) for k in zip(*leaves, strict=True))
+    return np.concatenate(p), np.concatenate(uv), np.concatenate(normal), np.concatenate([t + 6 * i for i, t in enumerate(tris)])
+
+
+def test_a_leaf_with_nothing_under_it_is_not_left_hanging():
+    flat = Raster(np.zeros((80, 80), np.float32), -10.0, 10.0, 0.25)
+    whole = shrub(leaf(0.0, 0.0), leaf(0.2, 0.9))
+    assert len(forest.propped(whole, flat, (0, 0))[0]) == 12
+    p, _, _, tris = forest.propped(shrub(leaf(0.0, 0.0), leaf(3.0, 0.9)), flat, (0, 0))
+    assert len(p) == 6 and p[:, 0].max() < 1 and tris.max() < 6
+    assert len(forest.propped(leaf(3.0, 0.9), flat, (0, 0))[0]) == 0
+
+
+def test_a_shrub_does_not_cover_the_board_or_mirror_on_a_post():
+    flat = Raster(np.zeros((80, 80), np.float32), -10.0, 10.0, 0.25)
+    posts = np.array([[0.0, 0.0]])
+    p = forest.parted(shrub(leaf(0.0, 0.0, 0.7), leaf(0.2, 1.0), leaf(2.0, 1.0)), posts, flat, (0, 0))[0]
+    assert len(p) == 12 and not ((np.abs(p[:, 0]) < 0.9) & (p[:, 1] > 0.9)).any()

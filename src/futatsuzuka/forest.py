@@ -289,6 +289,28 @@ def dropped(part, bad, per):
     return p[keep], uv[keep], normal[keep], index[tris[keep[tris].all(1)]]
 
 
+def height(p, floor, origin):
+    return p[:, 1] - np.nan_to_num(floor.sample(p[:, 0] + origin[0], origin[1] - p[:, 2]))
+
+
+def propped(part, floor, origin, low=0.25, reach=0.7):
+    if not len(part[0]):
+        return part
+    foot = height(part[0], floor, origin).reshape(-1, 6).min(1)
+    middle = part[0][:, [0, 2]].reshape(-1, 6, 2).mean(1)
+    held = foot < low
+    near = cKDTree(middle[held]).query(middle)[0] < reach if held.any() else held
+    return part if near.all() else dropped(part, ~near, 6)
+
+
+def parted(part, posts, floor, origin, clear=0.9):
+    if not len(posts) or not len(part[0]):
+        return part
+    gap = cKDTree(posts).query(part[0][:, [0, 2]])[0].reshape(-1, 6).min(1)
+    bad = (gap < clear) & (height(part[0], floor, origin).reshape(-1, 6).max(1) > clear)
+    return dropped(part, bad, 6) if bad.any() else part
+
+
 def pruned(parts, post, leaves=0.9, twigs=1.15):
     out = {}
     for name, part in parts.items():
@@ -378,14 +400,19 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
             root = (p.reshape(-1, 6, 3)[:, :2].mean(1) + level[i]).repeat(6, 0)
             lift = floor.sample(root[:, 0] + origin[0], origin[1] - root[:, 2]) - level[i, 1]
             part = (p + level[i] + np.nan_to_num(lift)[:, None] * [0, 1, 0], uv, normal, tris)
-            parts.append(trimmed(part, over, 1e9, 6) if tight[i] else part)
-        meshes += merge(f"BUSH_{g}", "leafy", parts, lod_out=140.0)
+            part = trimmed(part, over, 1e9, 6) if tight[i] else part
+            part = propped(parted(part, poles, floor, origin), floor, origin)
+            if len(part[0]):
+                parts.append(part)
+        if parts:
+            meshes += merge(f"BUSH_{g}", "leafy", parts, lod_out=140.0)
     creeping = vines(road, shapes, blocks, held, floor, origin=origin)
     if creeping:
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
         for g in np.unique(group):
             meshes += merge(f"VINE_{g}", "leafy", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False)
-    lower = undergrowth(road, shapes, blocks, held, tall, floor, origin)
+    lower = [propped(part, floor, origin) for part in undergrowth(road, shapes, blocks, held, tall, floor, origin)]
+    lower = [part for part in lower if len(part[0])]
     if lower:
         group = cells(np.array([part[0][0, [0, 2]] for part in lower]), TILE)
         for g in np.unique(group):

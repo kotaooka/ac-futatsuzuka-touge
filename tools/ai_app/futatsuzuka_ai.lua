@@ -4,6 +4,7 @@ local jobs = raw and JSON.parse(raw) or nil
 local rows = {}
 local t, last, saved, done = 0, 0, 0, false
 local auto = false
+local shake = {}
 
 function windowMain()
   ui.text(string.format('t %.0f', t))
@@ -17,13 +18,17 @@ function script.update(dt)
     auto = true
     pcall(function() physics.setCarAutopilot(true) end)
   end
+  for i = 0, ac.getSim().carsCount - 1 do
+    shake[i] = math.max(shake[i] or 0, math.abs(ac.getCar(i).acceleration.y))
+  end
   if t - last >= 0.2 then
     last = t
     local sim = ac.getSim()
     for i = 0, sim.carsCount - 1 do
       local c = ac.getCar(i)
-      rows[#rows + 1] = string.format('%.1f,%d,%.5f,%.1f,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d', t, i, c.splinePosition, c.speedKmh, c.collidedWith,
-        c.position.x, c.position.y, c.position.z, c.damage[0], c.damage[1], c.damage[2], c.damage[3], c.wheelsOutside, c.lapCount, c.lapTimeMs, c.previousLapTimeMs)
+      rows[#rows + 1] = string.format('%.1f,%d,%.5f,%.1f,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%.2f', t, i, c.splinePosition, c.speedKmh, c.collidedWith,
+        c.position.x, c.position.y, c.position.z, c.damage[0], c.damage[1], c.damage[2], c.damage[3], c.wheelsOutside, c.lapCount, c.lapTimeMs, c.previousLapTimeMs, shake[i] or 0)
+      shake[i] = 0
     end
   end
   if t - saved >= 5 then

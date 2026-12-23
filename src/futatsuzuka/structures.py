@@ -523,7 +523,12 @@ def retaining(path, high, style, dem, origin):
     p = np.stack([base, top, end], 1)
     uv = np.stack([np.stack([along, np.full(len(p), v)], 1) / 2.0 for v in (0.0, -high, -high - 1.6)], 1)
     n = np.repeat(-back, 3, 0) + np.tile([[0, 0.2, 0], [0, 0.6, 0], [0, 3, 0]], (len(p), 1))
-    return {f"face_{style}": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), hardware.unit(n), hardware.lattice(len(p), 3))]}, foot + back * 0.3
+    ends = []
+    for i, turn in ((0, -1), (-1, 1)):
+        ring = np.r_[p[i], [[p[i, 2, 0], min(p[i, 0, 1], p[i, 2, 1]) - 0.5, p[i, 2, 2]]]]
+        flat = np.c_[np.linalg.norm((ring - ring[0])[:, [0, 2]], axis=1), -ring[:, 1]] / 2.0
+        ends.append(hardware.wound(ring, flat, np.tile(hardware.unit(way[i]) * turn, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    return {f"face_{style}": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), hardware.unit(n), hardware.lattice(len(p), 3)), *ends]}, foot + back * 0.3
 
 
 def above(quad, dem, origin, clear=0.3):

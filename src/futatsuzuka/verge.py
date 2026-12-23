@@ -100,10 +100,18 @@ def footing(face, toe):
     return face[:, :1] + flat / np.maximum(long, 1e-6) * reach - UP * FOOT
 
 
+def crest(p, dem, origin, deep=0.6):
+    ground = dem.sample(p[:, -1, 0] + origin[0], origin[1] - p[:, -1, 2])
+    top = p[:, -1:].copy()
+    top[:, 0, 1] = np.fmin(top[:, 0, 1], ground) - deep
+    return top
+
+
 def wall(road, row, dem, origin):
     lumpy = row.style == "boulder"
     p, n, face = fronted(road, row, dem, origin)
-    face = np.concatenate([footing(face, row.offsets[0]), face, p[:, -1:] - UP * 0.3], 1)
+    rim = crest(p, dem, origin)
+    face = np.concatenate([footing(face, row.offsets[0]), face, rim], 1)
     normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
     up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
@@ -112,7 +120,7 @@ def wall(road, row, dem, origin):
     if lumpy:
         height, _ = boulders.field(uv[..., 0], uv[..., 1])
         face = face + normal * (BULGE * height)[..., None]
-    back = np.concatenate([p[:, :1] - UP * FOOT, p, p[:, -1:] - UP * 0.3], 1) - normal * 0.3
+    back = np.concatenate([p[:, :1] - UP * FOOT, p, rim], 1) - normal * 0.3
     caps = [cap(face[i], back[i], hardware.unit(face[i, 1] - face[j, 1])) for i, j in ((0, 1), (-1, -2))]
     made = hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))
     return {f"face_{row.style}": [made, *caps]}

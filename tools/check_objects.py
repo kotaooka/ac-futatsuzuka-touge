@@ -22,6 +22,7 @@ from futatsuzuka.mesh import inside_polygon
 
 FLOOR = ("1ROAD", "1GROUND")
 LONG = re.compile("OBJ_(wall_|face_|gutter_|hedge|sheet|grave)")
+HOLLOW = re.compile("OBJ_(face_|hedge)")
 LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "VINE", "FAR_", "OBJ_spray", "OBJ_tuft")
 PAINT = ("LINE_", "OBJ_white", "OBJ_yellow", "OBJ_manhole")
 TOUCH = 0.06
@@ -190,7 +191,28 @@ def solids(groups, floor, report):
     return spots, label, high, names, pairs
 
 
-def bases(spots, label, high, names, roofs, report):
+def rims(p, t):
+    _, same = np.unique(np.round(p * 500).astype(np.int64), axis=0, return_inverse=True)
+    edge = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    welded = np.sort(same.ravel()[edge], axis=1)
+    edge, welded = edge[welded[:, 0] != welded[:, 1]], welded[welded[:, 0] != welded[:, 1]]
+    _, first, count = np.unique(welded, axis=0, return_index=True, return_counts=True)
+    return p[edge[first[count == 1]]]
+
+
+def gaping(name, meshes, floor):
+    found = []
+    for m in meshes:
+        ends = rims(m.points.astype(float), m.triangles.astype(int))
+        if len(ends):
+            f = np.linspace(0, 1, 5)[None, :, None]
+            spots = (ends[:, :1] * (1 - f) + ends[:, 1:] * f).reshape(-1, 3)
+            high = above(floor, spots)
+            found += [(high[k], name, spots[k]) for k in np.flatnonzero(high > 0.05)]
+    return found
+
+
+def bases(spots, label, high, names, roofs, report, groups, floor):
     found = []
     level = np.full(len(names), np.inf)
     np.minimum.at(level, label, spots[:, 1])
@@ -209,7 +231,7 @@ def bases(spots, label, high, names, roofs, report):
     report.tell("根元の一部が地面から離れている物", found)
     found = []
     kind = np.array([re.sub("OBJ_wall_.*", "OBJ_wall_", n) for n in names], object)
-    for name in {k for n, k in zip(names, kind, strict=True) if LONG.match(n)}:
+    for name in {k for n, k in zip(names, kind, strict=True) if LONG.match(n) and not HOLLOW.match(n)}:
         mine = kind[label] == name
         p, h = spots[mine], high[mine]
         cell = np.floor(p[:, [0, 2]] / 0.4).astype(int)
@@ -227,6 +249,7 @@ def bases(spots, label, high, names, roofs, report):
         rest = np.where(eaves < 0.4, 0, rest)
         found = [f for f, gap in zip(found, rest, strict=True) if gap > 0.25]
     report.tell("長い物の下が空いている所", found)
+    report.tell("生け垣と石垣の縁の下の隙間", [f for name, meshes in groups.items() if HOLLOW.match(name) for f in gaping(name, meshes, floor)])
 
 
 def signs(groups, floor, others, report):
@@ -275,6 +298,11 @@ def leaves(groups, floor, trunks, report):
             gap = np.min([cast(floor, card, np.tile(way / np.linalg.norm(way), (len(card), 1))) for way in ways], axis=0)
             report.tell("VINE：崖から離れている", [(gap[k], name, card[k]) for k in np.flatnonzero(gap > 0.6)])
             continue
+        if name == "BUSH":
+            card = np.concatenate([m.points.reshape(-1, 6, 3) for key in ("BUSH", "BUSH_LOW") for m in groups.get(key, [])]).astype(float)
+            foot, at = above(floor, card.reshape(-1, 3)).reshape(-1, 6).min(1), card.mean(1)
+            gap = cKDTree(at[foot < 0.3][:, [0, 2]]).query(at[:, [0, 2]])[0]
+            report.tell("BUSH：下に葉の無い葉", [(foot[k], name, at[k]) for k in np.flatnonzero((foot > 0.6) & (gap > 0.75))])
         h = above(floor, p)
         bottom, top = np.full(count, np.inf), np.full(count, -np.inf)
         np.minimum.at(bottom, label, h)
@@ -322,17 +350,21 @@ def paint(groups, floor, report):
 
 def seams(meshes, report):
     side = [m for m in meshes if m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))]
-    under = scene([m for m in meshes if m.name.startswith(FLOOR) and not m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))])
+    every = scene([m for m in meshes if m.name.startswith(FLOOR)])
+    earth = scene([m for m in meshes if m.name.startswith("1GROUND")])
     p, t, _ = pieces(side)
     spots, _ = sampled(p, t, 0.3)
-    h = above(under, spots)
-    report.tell("脇道と駐車場の上に出た地面", [(h[k], "1ROAD_SIDE", spots[k]) for k in np.flatnonzero(h < 0.0)])
+    h = above(earth, spots)
+    report.tell("脇道と駐車場の上に出た地面", [(h[k], "1ROAD_SIDE", spots[k]) for k in np.flatnonzero((h < 0.0) & (h < above(every, spots) + 0.001))])
     _, same = np.unique(np.round(p * 500).astype(np.int64), axis=0, return_inverse=True)
     edges = np.sort(same.ravel()[np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])], axis=1)
     where = np.concatenate([p[t[:, [0, 1]]], p[t[:, [1, 2]]], p[t[:, [2, 0]]]]).mean(1)
     _, first, count = np.unique(edges, axis=0, return_index=True, return_counts=True)
     rim = where[first[count == 1]]
-    gap = np.where(above(scene([m for m in meshes if m.name.startswith(FLOOR)]), rim) < -0.01, 0, above(under, rim))
+    turn = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    beside = rim[:, None] + 0.05 * np.stack([np.cos(turn), np.zeros(16), np.sin(turn)], -1)
+    gap = above(every, beside.reshape(-1, 3)).reshape(-1, 16)
+    gap = np.where(np.isfinite(gap), gap, -np.inf).max(1)
     report.tell("脇道と駐車場の縁の段（8 cm より上）", [(gap[k], "1ROAD_SIDE", rim[k]) for k in np.flatnonzero(gap > 0.08)])
 
 
@@ -372,7 +404,7 @@ def main():
     began = time.time()
     spots, label, high, names, pairs = solids(groups, floor, report)
     began = timed("solids", began)
-    bases(spots, label, high, names, scene([m for m in shown if m.name.startswith((*FLOOR, "OBJ_roof"))]), report)
+    bases(spots, label, high, names, scene([m for m in shown if m.name.startswith((*FLOOR, "OBJ_roof"))]), report, groups, floor)
     began = timed("bases", began)
     signs(groups, floor, others, report)
     began = timed("signs", began)

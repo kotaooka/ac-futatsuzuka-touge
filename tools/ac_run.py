@@ -43,8 +43,8 @@ def race_text(base, track, layout, car, skin, sun, weather):
 
 
 def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8, limit=100, settle=1.2, ideal=False):
-    running = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, text=True, check=True).stdout
-    if "acs.exe" in running:
+    running = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, check=True).stdout
+    if b"acs.exe" in running:
         raise SystemExit("Assetto Corsa is already running. Nothing was started or changed")
     race = Path(docs) / "cfg" / "race.ini"
     keep = race.read_bytes()

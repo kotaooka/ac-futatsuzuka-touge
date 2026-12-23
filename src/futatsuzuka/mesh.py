@@ -75,6 +75,77 @@ def dense_edge(points, longest=0.45):
     return np.concatenate([*parts, points[-1:]])
 
 
+def cornered(points, tris, spots, near):
+    for spot in spots:
+        around = np.flatnonzero(((points[tris, :2].min(1) <= spot) & (points[tris, :2].max(1) >= spot)).all(1))
+        corners = points[tris[around], :2]
+        ahead = np.roll(corners, -1, 1)
+        long = np.hypot(*(ahead - corners).transpose(2, 0, 1))
+        off = ((ahead - corners)[..., 0] * (spot - corners)[..., 1] - (ahead - corners)[..., 1] * (spot - corners)[..., 0]) / np.maximum(long, 1e-9)
+        deep = np.where((off > 0).all(1) | (off < 0).all(1), np.abs(off).min(1), 0)
+        if not len(deep) or deep.max() < near:
+            continue
+        k = around[deep.argmax()]
+        a, b, c = tris[k]
+        share = np.linalg.solve(np.c_[points[[a, b, c], :2], np.ones(3)].T, np.r_[spot, 1.0])
+        points = np.vstack([points, np.r_[spot, share @ points[[a, b, c], 2]]])
+        m = len(points) - 1
+        tris = np.vstack([np.delete(tris, k, 0), [[a, b, m], [b, c, m], [c, a, m]]])
+    return points, tris
+
+
+def cut(points, tris, polygons, near=0.02):
+    points, tris = np.asarray(points, float), np.asarray(tris)
+    for polygon in polygons:
+        spots = points[tris, :2]
+        mine = ((spots.min(1) <= polygon.max(0)) & (spots.max(1) >= polygon.min(0))).all(1)
+        used, own = np.unique(tris[mine], return_inverse=True)
+        few, fresh = parted(points[used], own.reshape(-1, 3), polygon, near)
+        names = np.r_[used, len(points) + np.arange(len(few) - len(used))]
+        points, tris = np.vstack([points, few[len(used) :]]), np.concatenate([tris[~mine], names[fresh]])
+    return points, tris
+
+
+def parted(points, tris, polygon, near):
+    points, tris = cornered(points, tris, polygon, near)
+    for a, b in zip(polygon, np.roll(polygon, -1, 0)):
+        long = np.hypot(*(b - a))
+        if long < 1e-6:
+            continue
+        way = (b - a) / long
+        low, high = np.minimum(a, b), np.maximum(a, b)
+        spots = points[tris, :2]
+        mine = np.flatnonzero(((spots.min(1) <= high) & (spots.max(1) >= low)).all(1))
+        t = tris[mine]
+        off = (points[t, :2] - a) @ np.array([-way[1], way[0]])
+        off = np.where(np.abs(off) < near, 0.0, off)
+        next_off, u = np.roll(off, -1, 1), np.roll(t, -1, 1)
+        over = off * next_off < 0
+        share = np.divide(off, off - next_off, out=np.zeros_like(off), where=over)
+        at = points[t] + (points[u] - points[t]) * share[..., None]
+        along = (at[..., :2] - a) @ way
+        over &= (along > -1e-6) & (along < long + 1e-6)
+        if not over.any():
+            continue
+        _, first, back = np.unique(np.sort(np.stack([t[over], u[over]], 1), 1), axis=0, return_index=True, return_inverse=True)
+        made = np.full(t.shape, -1)
+        made[over] = len(points) + back.ravel()
+        points = np.vstack([points, at[over][first]])
+        count, fresh = over.sum(1), []
+        one = np.flatnonzero(count == 1)
+        k = over[one].argmax(1)
+        v = [t[one, (k + i) % 3] for i in range(3)]
+        q = made[one, k]
+        fresh += [np.c_[v[0], q, v[2]], np.c_[q, v[1], v[2]]]
+        two = np.flatnonzero(count == 2)
+        k = ((~over[two]).argmax(1) + 2) % 3
+        top, left, right = (t[two, (k + i) % 3] for i in range(3))
+        p, q = made[two, k], made[two, (k + 2) % 3]
+        fresh += [np.c_[top, p, q], np.c_[p, left, right], np.c_[p, right, q]]
+        tris = np.concatenate([np.delete(tris, mine[count > 0], 0), *fresh])
+    return points, tris
+
+
 def inside_polygon(points, polygon):
     p, q = np.asarray(points, float), np.asarray(polygon, float)
     hit = np.zeros(len(p), bool)

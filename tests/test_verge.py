@@ -465,3 +465,15 @@ def test_the_foot_of_a_leaning_wall_covers_the_bank_that_rises_before_it():
     middle = middle[np.argsort(middle[:, 0])]
     at = np.linspace(4.75, 5.1, 8)
     assert (np.interp(at, middle[:, 0], middle[:, 1]) > Creeping().sample(at, 0) - 0.02).all()
+
+
+class Hollow(Bank):
+    def sample(self, east, north, order=1):
+        east, north = np.broadcast_arrays(np.asarray(east, float), np.asarray(north, float))
+        return super().sample(east, north) - 0.9 * np.exp(-((np.abs(north) - 40.0) ** 2) / 0.05) * (np.abs(east) > 7.5)
+
+
+def test_the_top_edge_of_a_wall_reaches_the_ground_where_the_ground_dips():
+    ground = Hollow(2.0)
+    p = verge.wall(straight(), row("wall", 20, 60, "left", [1, 4], "stone"), ground, (0, 0))["face_stone"][0][0].reshape(-1, 9, 3)
+    assert (p[:, -1, 1] < ground.sample(p[:, -1, 0], -p[:, -1, 2]) - 0.2).all()

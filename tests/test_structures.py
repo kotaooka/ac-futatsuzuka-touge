@@ -352,3 +352,23 @@ def test_a_white_delineator_is_white_with_orange_bands():
     white, orange = (np.concatenate([q[0] for q in made[name]]) for name in ("post_white", "band_orange"))
     assert white[:, 1].max() == pytest.approx(0.8, abs=0.03) and len(made["band_orange"]) == 2
     assert np.ptp(orange[:, 1]) < 0.3 and orange[:, 1].min() > 0.45
+
+
+def test_the_ends_of_a_retaining_wall_are_closed():
+    path = np.array([[0.0, 0.0], [20.0, 0.0]])
+
+    class Slope:
+        def sample(self, east, north, order=1):
+            return np.maximum(np.asarray(north, float), 0) * 0.6
+
+    parts = structures.retaining(path, 3.0, "stone", Slope(), (0, 0))[0]["face_stone"]
+    points = np.concatenate([np.round(part[0], 3) for part in parts])
+    index = np.cumsum([0] + [len(part[0]) for part in parts])
+    tris = np.concatenate([part[3] + i for part, i in zip(parts, index, strict=False)])
+    _, same = np.unique(points, axis=0, return_inverse=True)
+    edges = np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+    _, count = np.unique(np.sort(same.ravel()[edges], axis=1), axis=0, return_counts=True)
+    first = np.unique(np.sort(same.ravel()[edges], axis=1), axis=0, return_index=True)[1]
+    for a, b in points[edges[first[count == 1]]]:
+        middle = (a + b) / 2
+        assert middle[1] < Slope().sample(0, -middle[2]) + 0.01

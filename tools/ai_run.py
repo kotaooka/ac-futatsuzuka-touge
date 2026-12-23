@@ -13,7 +13,7 @@ DOCS = Path(os.environ["AC_DOCS"])
 HERE = Path(__file__).parent
 track, layout, car, cars, seconds, out = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), float(sys.argv[5]), sys.argv[6]
 laps = sys.argv[7] if len(sys.argv) > 7 else "1"
-if "acs.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, check=True).stdout:
+if b"acs.exe" in subprocess.run(["tasklist"], capture_output=True, check=True).stdout:
     raise SystemExit("RUNNING")
 skins = sorted(x.name for x in (GAME / "content/cars" / car / "skins").iterdir())
 race = DOCS / "cfg" / "race.ini"

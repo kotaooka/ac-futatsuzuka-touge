@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -40,15 +41,17 @@ LAYOUTS = {
         "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1,
     },
 }
+ROOT = Path(__file__).resolve().parents[2]
+PREVIEWS = ROOT / "data"
 CREDITS_ENGLISH = (
-    "Terrain and road: made from the Tokyo Digital Twin Project point cloud data for the Tama area (Tokyo Metropolitan Government, CC BY 4.0). "
+    "Terrain and road: made from the point cloud, elevation and aerial photo data of the Tokyo Digital Twin Project for the Tama area (Tokyo Metropolitan Government, CC BY 4.0). "
     "Road position: © OpenStreetMap contributors (ODbL 1.0). "
-    "Distant hills: made from the Geospatial Information Authority of Japan elevation tiles."
+    "Distant hills: made from the Geospatial Information Authority of Japan elevation tiles (https://maps.gsi.go.jp/development/ichiran.html)."
 )
 CREDITS = (
-    "地形・道路：東京都デジタルツイン実現プロジェクト 多摩地域点群データ（東京都、CC BY 4.0）を加工して作成。"
+    "地形・道路：東京都デジタルツイン実現プロジェクト 多摩地域点群データ（標高・点群・航空写真。東京都、CC BY 4.0）を加工して作成。"
     "道路の位置：© OpenStreetMap contributors（ODbL 1.0）。"
-    "遠くの山：国土地理院 地理院タイル（標高タイル）を加工して作成。"
+    "遠くの山：国土地理院 地理院タイル（標高タイル、https://maps.gsi.go.jp/development/ichiran.html）を加工して作成。"
 )
 SURFACES = (
     ("ROAD", 0.96, "", 0, 1, 0, 0),
@@ -191,7 +194,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
         card = Image.new("RGBA", (355, 200), (0, 0, 0, 0))
         card.paste(outline, ((355 - outline.width) // 2, (200 - outline.height) // 2))
         card.save(ui / "outline.png")
-        Image.new("RGB", (355, 200), (40, 60, 45)).save(ui / "preview.png")
+        preview(name).save(ui / "preview.png")
         info = {
             "name": layout["title"],
             "description": (
@@ -208,7 +211,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
             "pitboxes": str(PITS),
             "run": "clockwise" if name == "loop" else "a to b",
             "author": "kotaooka",
-            "version": "0.0.1",
+            "version": version(),
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",
         }
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -218,11 +221,22 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
     return out
 
 
+def version():
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+
+
+def preview(name):
+    picture = PREVIEWS / f"preview_{name}.png"
+    if not picture.exists():
+        return Image.new("RGB", (355, 200), (40, 60, 45))
+    return Image.open(picture).convert("RGB").resize((355, 200), Image.LANCZOS)
+
+
 def game_running():
     if sys.platform != "win32":
         return False
-    listing = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, text=True, check=True)
-    return "acs.exe" in listing.stdout
+    listing = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, check=True)
+    return b"acs.exe" in listing.stdout
 
 
 def forget_lines(game):

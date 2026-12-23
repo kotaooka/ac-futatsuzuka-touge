@@ -24,6 +24,10 @@ def main():
         moving = kmh > 3
         print(f"車 {int(car)}：進み {at[0]:.3f} → {at[-1]:.3f}、周回 {int(laps.max())}、最高 {kmh.max():.0f} km/h、線からのずれ 95 % {np.percentile(away, 95):.2f} m・最大 {away.max():.2f} m")
         print(f"  位置の飛び {len(jumps)} 回、接触 {(np.diff((hit >= 0).astype(int)) > 0).sum()} 回、3 輪以上が外 {(out >= 3).sum() * 0.2:.1f} 秒、止まっていた時間 {(~moving).sum() * 0.2:.1f} 秒、傷 {r[-1, 8:12].max():.1f}")
+        if r.shape[1] > 16:
+            print(f"  上下の揺れ 中央 {np.median(r[moving, 16]):.2f} G・99 % {np.percentile(r[moving, 16], 99):.2f} G")
+            for k in np.argsort(-r[:, 16] * moving)[:8]:
+                print(f"    揺れ {r[k, 16]:.2f} G t={t[k]:.0f} {at[k]:.3f} 速さ {kmh[k]:.0f} km/h 位置 {r[k, 5]:.1f}, {-r[k, 7]:.1f}")
         for k in jumps[:8]:
             print(f"    飛び t={t[k]:.0f} {at[k]:.3f} → {at[k + 1]:.3f} 位置 {r[k, 5]:.1f}, {r[k, 7]:.1f}")
         for k in np.flatnonzero(np.diff(laps) > 0):
