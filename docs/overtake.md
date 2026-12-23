@@ -54,13 +54,11 @@ FEATURES
 
 ![Rain](images/rain.jpg)
 
-The roads beyond both junctions are closed with roadworks barriers for the game. Names of facilities on signs are made up.
-
 REQUIREMENTS
 
 - Assetto Corsa 1.16.4
-- Custom Shaders Patch for the lights, rain, grass and mist (made and tested with 0.3.2-preview67)
-- Sol or Pure, if you want night and weather
+- Custom Shaders Patch
+- Sol or Pure
 
 INSTALL
 
