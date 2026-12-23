@@ -25,6 +25,13 @@ def model(*meshes):
     return Kn5({}, kinds, list(meshes), [])
 
 
+def test_the_hanging_edge_of_a_lot_is_as_light_as_its_top():
+    p = np.array([[0, 0, 0], [4, 0, 0], [4, -0.25, 0], [0, -0.25, 0]], np.float32)
+    edge = Mesh("SKIRT_LOT_0", p, np.zeros((4, 2), np.float32), np.array([[0, 1, 2], [0, 2, 3]]), "plain", normal=np.tile(np.array([0, 1, 0], np.float32), (4, 1)))
+    made = {r.name: r.values for r in vao.bake([model(sheet("1GROUND", -0.02, -9, 9, z=(-9, 9)), edge)])}["SKIRT_LOT_0"]
+    assert made.min() > 200
+
+
 def test_records_survive_packing():
     points = np.zeros(2, vao.POINT)
     points["at"], points["light"] = [[1, 2, 3], [4, 5, 6]], [7, 200]

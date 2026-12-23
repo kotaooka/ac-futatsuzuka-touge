@@ -51,17 +51,18 @@ def make_track(out):
     room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
     surface, rows = (load(ROOT / "data" / f"{name}.csv") for load, name in ((roadside.load_surface, "surface"), (roadside.load, "roadside")))
     side_roads, things = land.load(ROOT / "data" / "paved.csv"), structures.load(ROOT / "data" / "structures.csv")
-    everywhere = land.Layered(dem, land.wide(CACHE))
     for thing in things:
         if thing.kind == "ditch":
             thing.extra["levels"] = yard.levels(thing.points, thing.high, dem, ORIGIN)
+            dem = yard.mended(dem, thing.points, thing.high, ORIGIN)
+    everywhere = land.Layered(dem, land.wide(CACHE))
     buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
     materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings, ditches=[(thing.points, thing.high) for thing in things if thing.kind == "ditch"])
     base = drawn.Floor([m for m in meshes if m.name.startswith("1")], everywhere)
     floor = drawn.Floor([m for m in meshes if m.name.startswith("1")] + land.lanes(side_roads, everywhere, shapes=shapes, floor=base), everywhere)
     furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface)
-    ditches = [yard.outline(thing.points, thing.high) + ORIGIN for thing in things if thing.kind == "ditch"]
-    rings = buildings + structures.views(things, road, rows, ORIGIN)
+    ditches = [yard.outline(thing.points, thing.high, 0.5) + ORIGIN for thing in things if thing.kind == "ditch"]
+    rings = buildings + structures.views(things, road, rows, ORIGIN) + ditches
     around = build.scenery(road, everywhere, shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings + ditches, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor))
     for extra in (furniture, around):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]

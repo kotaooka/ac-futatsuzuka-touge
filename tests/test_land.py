@@ -36,6 +36,25 @@ def test_the_second_height_map_fills_the_holes_of_the_first():
     assert got.tolist() == [1.0, 7.0]
 
 
+def test_the_edge_of_a_lot_hangs_down_so_nothing_shows_under_it():
+    p = np.array([[0.0, 5, 0], [4, 5, 0], [4, 5, 4], [0, 5, 4]])
+    part = (p, p[:, [0, 2]], np.tile([0.0, 1, 0], (4, 1)), np.array([[0, 2, 1], [0, 3, 2]]))
+    ((q, _, _, t),) = land.edged([part])
+    assert q[:, 1].max() == 5 and q[:, 1].min() == pytest.approx(4.75)
+    assert len(t) == 16
+    assert np.allclose(np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]])[:, 1], 0)
+
+
+def test_a_lot_comes_down_to_the_road_where_it_meets_a_junction():
+    lot = np.array([[0.0, 0], [12, 0], [12, 12], [0, 12]])
+    junction = np.array([[-20.0, -20], [32, -20], [32, 0], [-20, 0]])
+    p = land.lot_parts(lot, Slope(), (0, 0), mouths=[junction])[0]
+    lift = p[:, 1] - Slope().sample(p[:, 0], -p[:, 2])
+    near, far = np.abs(p[:, 2]) < 0.01, -p[:, 2] > 3
+    assert lift[near].max() < 0.02 and lift[near].min() > 0.005
+    assert lift[far] == pytest.approx(land.LIFT)
+
+
 def test_a_side_road_lies_just_above_the_ground():
     out, _, _ = land.road_parts(KNOTS, Slope(), (0, 0))
     p = out["lane"][0][0]

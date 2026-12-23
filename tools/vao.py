@@ -221,6 +221,12 @@ def bake(models, rays=64, reach=30.0, foliage=0.5, albedo=0.5, offset=0.1):
         for m in meshes:
             out[id(m)] = seen[start : start + len(m.points)]
             start += len(m.points)
+    for m, _ in found:
+        if m.name.startswith("SKIRT") and id(m) in out:
+            index = groups(m.points[:, [0, 2]].astype(float) * 1000)
+            best = np.zeros(index.max() + 1, np.float32)
+            np.maximum.at(best, index, out[id(m)])
+            out[id(m)] = best[index]
     return [Record(m.name, tuple(map(float, m.points[0])), encode(out[id(m)])) for m, _ in found if id(m) in out]
 
 

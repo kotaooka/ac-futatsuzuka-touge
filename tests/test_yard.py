@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 from test_roadside import Flat
 
 from futatsuzuka import land, structures, verge, yard
-from futatsuzuka.grid import ORIGIN
+from futatsuzuka.grid import ORIGIN, Raster
 from futatsuzuka.mesh import inside_polygon
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -47,6 +47,44 @@ def test_the_ground_stays_below_the_floor_of_the_ditch_and_level_outside_it():
     inside, outside = np.abs(points[:, 0]) < 0.8, np.abs(points[:, 0]) > 0.95
     assert out[inside, 2].max() < 8.35
     assert out[outside, 2].min() > 9.95
+
+
+def test_the_ground_climbs_out_of_the_ditch_inside_its_concrete_all_round():
+    _, side = yard.along(LINE)
+    ends = yard.ahead(side)
+    rims = [line for line in yard.shelves(LINE, 1.5, Trench(), (0, 0)) if line[:, 2].min() > 9.5]
+    outer = np.concatenate(rims)[:, :2]
+    concrete = np.abs(outer[:, 0]) < 1.5 / 2 + yard.THICK + yard.RIM
+    concrete &= (outer[:, 1] < yard.THICK - 0.02) & (outer[:, 1] > -20 - yard.THICK + 0.02)
+    assert len(rims) == 4 and ends[-1] @ np.array([0, -1]) > 0.99
+    assert concrete.all()
+
+
+def test_the_ground_has_points_in_the_open_close_to_the_concrete():
+    ring = np.concatenate(yard.collar(LINE, 1.5, Trench(), (0, 0)))
+    shape = yard.outline(LINE, 1.5)
+    edge = np.concatenate([structures.evened(np.array(pair), 0.1) for pair in itertools.pairwise(np.r_[shape, shape[:1]])])
+    gap = np.hypot(*(ring[:, None, :2] - edge[None]).transpose(2, 0, 1))
+    assert not inside_polygon(ring[:, :2], shape).any()
+    assert gap.min(1).max() < 0.2 and gap.min(0).max() < 0.6
+    assert ring[:, 2].min() > 9.5
+
+
+def test_the_points_round_the_ditch_keep_away_from_paving():
+    lot = np.array([[1.2, 5.0], [6.0, 5.0], [6.0, -12.0], [1.2, -12.0]])
+    ring = np.concatenate(yard.collar(LINE, 1.5, Trench(), (0, 0), others=[lot]))
+    beside = ring[(ring[:, 0] > 0) & (ring[:, 1] < 0)]
+    assert len(beside) and beside[:, 1].max() < -12
+
+
+def test_a_pit_beyond_the_end_of_the_ditch_is_filled_to_its_brim_but_the_ditch_stays():
+    north, east = np.mgrid[5:-28:-0.25, -8:8:0.25]
+    heights = np.where((np.abs(east) < 0.8) & (north > -21.2), 8.4, 10.0).astype(np.float32)
+    dem = Raster(heights, -8.125, 5.125, 0.25)
+    out = yard.mended(dem, LINE, 1.5, (0, 0))
+    pit, floor, far = out.sample(np.array([0.0, 0.0, 4.0]), np.array([-20.8, -10.0, -10.0]))
+    assert pit > 9.7
+    assert floor == pytest.approx(8.4, abs=0.01) and far == pytest.approx(10.0, abs=0.01)
 
 
 def test_ground_heaped_up_beside_the_ditch_is_cleared_from_inside_it_only():
@@ -136,12 +174,44 @@ def test_the_ditch_runs_clear_of_the_paved_path_and_the_fence_beside_it():
     assert cKDTree(path).query(beside)[0].min() > ditch.high / 2
 
 
+def test_no_fence_cuts_into_the_concrete_of_the_ditch_and_its_end_is_closed_off():
+    things = structures.load(DATA / "structures.csv")
+    ditch = next(t for t in things if t.kind == "ditch")
+    rim = yard.outline(ditch.points, ditch.high)
+    edge = cKDTree(land.ringed(rim, 0.05))
+    for t in things:
+        if t.kind not in ("net", "gate", "pillar", "rail"):
+            continue
+        feet = t.points[:, :2]
+        if t.kind == "net":
+            built = structures.net(t.points, t.high, Flat(), (0, 0))[1][:, [0, 2]] * [1, -1]
+            feet = np.concatenate([structures.evened(np.array(pair), 0.05) for pair in itertools.pairwise(built)])
+        elif len(t.points) > 1:
+            feet = structures.evened(t.points, 0.05)
+        assert not inside_polygon(feet, rim).any(), (t.kind, t.points[0])
+        assert edge.query(feet)[0].min() > 0.06, (t.kind, t.points[0])
+    end = yard.along(ditch.points)[0][-1]
+    box = next(t.points[:, :2] for t in things if t.kind == "net" and t.high == 1.2 and np.hypot(*(t.points[:, :2] - end).T).min() < 2)
+    pillar = next(t.points[0, :2] for t in things if t.kind == "gate" and np.hypot(*(t.points[0, :2] - end)) < 2)
+    assert np.hypot(*(box - pillar).T).min() < 0.3
+
+
+def test_nothing_green_grows_out_of_the_ditch():
+    made = next((DATA.parent / "build").glob("*/*_ground.kn5"), None)
+    if made is None:
+        pytest.skip("needs a built track")
+    from futatsuzuka.kn5 import read_kn5
+
+    ditch = next(t for t in structures.load(DATA / "structures.csv") if t.kind == "ditch")
+    inside = yard.outline(ditch.points, ditch.high - 2 * yard.THICK)
+    leaves = np.concatenate([m.points[:, [0, 2]] * [1, -1] for m in read_kn5(made).meshes if m.name.startswith(("VINE", "BUSH", "OBJ_tuft"))])
+    assert inside_polygon(leaves, inside).mean() * len(leaves) < 1
+
+
 def test_the_ditch_follows_the_dip_in_the_measured_ground():
     saved = DATA.parent / "cache" / "dem.npz"
     if not saved.exists():
         pytest.skip("needs measured heights")
-    from futatsuzuka.grid import Raster
-
     held = np.load(saved)
     dem = Raster(held["a"], float(held["west"]), float(held["north"]), 0.25)
     ditch = next(t for t in structures.load(DATA / "structures.csv") if t.kind == "ditch")

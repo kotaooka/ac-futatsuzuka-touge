@@ -195,8 +195,16 @@ def evened(path, step):
     return np.stack([np.interp(at, along, path[:, k]) for k in range(2)], -1)
 
 
+def cornered(path, step, sharp=0.8):
+    path = np.asarray(path, float)[:, :2]
+    way = hardware.unit(np.diff(path, axis=0))
+    turns = [k for k in range(1, len(path) - 1) if way[k - 1] @ way[k] < sharp]
+    legs = [evened(path[a : b + 1], step) for a, b in pairwise([0, *turns, len(path) - 1])]
+    return np.concatenate([legs[0], *(leg[1:] for leg in legs[1:])])
+
+
 def net(path, high, dem, origin, kit=None, style=""):
-    foot = grounded(evened(path, NET_POST), dem, origin)
+    foot = grounded(cornered(path, NET_POST), dem, origin)
     top = foot + UP * high
     thick = 0.03 if high < 2 else 0.05
     posts = [hardware.rod(a - UP * 1.2, b, thick, 8) for a, b in zip(foot, top)]

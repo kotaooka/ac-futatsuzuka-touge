@@ -282,11 +282,19 @@ def smooth(line, step=0.1):
     return np.vstack(out)
 
 
+def widened(rows, parts):
+    f = np.linspace(0, rows.shape[1] - 1, (rows.shape[1] - 1) * parts + 1)
+    k = np.minimum(f.astype(int), rows.shape[1] - 2)
+    g = (f - k).reshape(1, -1, *[1] * (rows.ndim - 2))
+    return rows[:, k] * (1 - g) + rows[:, k + 1] * g
+
+
 def cleared(rows, z, height, parts=20):
-    f = np.linspace(0, 1, parts + 1)[1:-1, None, None]
-    between = rows[:-1] * (1 - f[..., None]) + rows[1:] * f[..., None]
+    wide, level = widened(rows, 4), widened(z, 4)
+    f = np.linspace(0, 1, parts + 1)[:, None, None]
+    between = wide[:-1] * (1 - f[..., None]) + wide[1:] * f[..., None]
     ground = height(between.reshape(-1, 2)).reshape(between.shape[:-1])
-    short = np.nan_to_num(np.maximum(ground + CLEAR - (z[:-1] * (1 - f) + z[1:] * f), 0)).max((0, 2))
+    short = np.nan_to_num(np.maximum(ground + CLEAR - (level[:-1] * (1 - f) + level[1:] * f), 0)).max((0, 2))
     lift = np.maximum(np.r_[short, 0], np.r_[0, short])
     return z + lift[:, None]
 

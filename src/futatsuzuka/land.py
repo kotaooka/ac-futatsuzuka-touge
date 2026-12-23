@@ -25,6 +25,7 @@ CANOPY = 17.0
 SHEET = 400
 PIXELS = 2048
 LIFT = 0.035
+LOW = 0.012
 KERB = 0.15
 SUNK = 0.45
 SIDE_LINE = 0.4
@@ -236,12 +237,12 @@ def road_parts(knots, dem, origin=ORIGIN, count=9, red=None, centred=None):
     return out, strip, t
 
 
-def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None):
+def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
     roads = [road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"]
     if floor:
         roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
-    lots = [lot_parts(k[:, :2] + origin, under, origin) for _, kind, k in rows if kind in ("lot", "gravel")]
+    lots = [lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths) for _, kind, k in rows if kind in ("lot", "gravel")]
     lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
 
@@ -287,7 +288,7 @@ def walkway_parts(shape, dem, origin=ORIGIN):
     return [top, wound(p, uv, n, tris)]
 
 
-def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
+def lot_parts(shape, dem, origin=ORIGIN, step=1.5, mouths=(), blend=2.5):
     rim = dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], 1.5)[:-1, :2]
     lo, hi = shape.min(0), shape.max(0)
     g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step)), -1).reshape(-1, 2)
@@ -296,7 +297,11 @@ def lot_parts(shape, dem, origin=ORIGIN, step=1.5):
     xy = np.concatenate([rim, g[gap > step * 0.5]])
     tris = Delaunay(xy - xy.mean(0)).simplices
     tris = tris[inside_polygon(xy[tris].mean(1), shape)]
-    p = to_track(np.c_[xy, dem.sample(*xy.T) + LIFT], origin)
+    lift = np.full(len(xy), LIFT)
+    if len(mouths):
+        off = cKDTree(np.concatenate([ringed(s, 0.1) for s in mouths])).query(xy)[0]
+        lift = LOW + (LIFT - LOW) * np.clip(off / blend, 0, 1)
+    p = to_track(np.c_[xy, dem.sample(*xy.T) + lift], origin)
     normal = Mesh("x", p, xy, tris, "x").normals()
     normal = normal * np.sign(normal[:, 1:2])
     return wound(p, (xy - origin) / 4.0, normal, tris)
@@ -314,7 +319,7 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     for name, kind, knots in rows:
         if kind in ("lot", "gravel"):
-            made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin))
+            made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes))
             continue
         if kind == "walkway":
             made.setdefault("walkway", []).extend(walkway_parts(knots[:, :2] + origin, under, origin))
@@ -332,6 +337,8 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     for key in ("lane", "gravel"):
         if key in made:
             made[key] = tucked(made[key], shapes, origin)
+    if "lane" in made:
+        made["skirt"] = edged(made["lane"])
     return made
 
 
@@ -372,6 +379,19 @@ def tucked(parts, shapes, origin, deep=0.06, inset=0.3):
         plan = np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]]
         inside = np.any([inside_polygon(plan, s) for s in shapes], axis=0) & (rim.query(plan)[0] > inset) if len(shapes) else np.zeros(len(p), bool)
         out.append((p - inside[:, None] * [0.0, deep, 0.0], uv, n, t))
+    return out
+
+
+def edged(parts, deep=0.25):
+    out = []
+    for p, uv, _, t in parts:
+        sides = np.sort(np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]], 1)
+        kinds, count = np.unique(sides, axis=0, return_counts=True)
+        a, b = kinds[count == 1].T
+        k, n = np.arange(len(a)), len(a)
+        hung = np.r_[p[a], p[b], p[b] - [0, deep, 0], p[a] - [0, deep, 0]]
+        one = np.r_[np.c_[k, n + k, 2 * n + k], np.c_[k, 2 * n + k, 3 * n + k]]
+        out.append((hung, np.r_[uv[a], uv[b], uv[b], uv[a]], np.tile([0.0, 1.0, 0.0], (len(hung), 1)), np.r_[one, one[:, ::-1]]))
     return out
 
 

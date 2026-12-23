@@ -153,10 +153,10 @@ def by_tile(points, tris):
 
 
 def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=()):
-    lanes = land.lanes(others, whole_dem or dem, origin) if len(others) else []
+    lanes = land.lanes(others, whole_dem or dem, origin, mouths=shapes) if len(others) else []
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
     fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]]) if outlines or len(rings) else None
-    points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines]], shelves=[shelf for line, wide in ditches for shelf in yard.shelves(line, wide, dem, origin)], fine=fine)
+    points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines]], shelves=[shelf for line, wide in ditches for shelf in [*yard.shelves(line, wide, dem, origin), *yard.collar(line, wide, dem, origin, others=outlines)]], fine=fine)
     points = settled(points, road, whole_dem or dem, shapes)
     for line, wide in ditches:
         points = yard.dug(points, line, wide, dem, origin)
@@ -291,7 +291,7 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
         for name, group in more.items():
             made.setdefault(name, []).extend(group)
         hits += walls
-    made["tuft"] = roadside.tufts(road, rows, dem, shapes, origin)
+    made["tuft"] = roadside.tufts(road, rows, dem, [*shapes, *(yard.outline(thing.points, thing.high, 0.3) + origin for thing in things if thing.kind == "ditch")], origin)
     meshes = []
     for name in sorted(made):
         shadows = name not in FLAT
@@ -309,7 +309,7 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines)
     for name, parts in land.paved(side_roads, dem, origin, floor, shapes).items():
-        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane")}
+        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
     meshes += land.outer(cache, origin)
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]

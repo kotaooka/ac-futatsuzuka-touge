@@ -2,8 +2,8 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from . import hardware, roadside
-from .mesh import dense_edge, to_track
+from . import hardware, land, roadside
+from .mesh import dense_edge, inside_polygon, to_track
 
 UP = hardware.UP
 THICK = 0.2
@@ -50,9 +50,43 @@ def shelves(line, wide, dem, origin):
     for end, way in ((0, -ahead(side)[0]), (-1, ahead(side)[-1])):
         foot = path[end] + origin
         level = np.interp(across[:, 0], [-1, 1], [rims[0][end], rims[1][end]])
-        out.append(np.c_[foot + way * THICK / 2 + side[end] * across * (wide / 2 + THICK / 2), np.full(7, floor[end] - SPARE)])
-        out.append(np.c_[foot + way * (THICK + 0.03) + side[end] * across * (wide / 2 + THICK + 0.03), level])
+        out.append(np.c_[foot + way * THICK * 0.1 + side[end] * across * (wide / 2 + THICK / 2), np.full(7, floor[end] - SPARE)])
+        out.append(np.c_[foot + way * (THICK - 0.04) + side[end] * across * (wide / 2 + THICK + 0.03), level])
     return out
+
+
+def collar(line, wide, dem, origin, off=0.08, others=(), room=0.3):
+    path, side, _, rims = levels(line, wide, dem, origin)
+    reach = wide / 2 + THICK + RIM + off
+    out = [np.c_[path + origin + side * sign * reach, rim - 0.02] for sign, rim in zip((-1, 1), rims)]
+    across = np.linspace(-1, 1, 7)[:, None]
+    for end, way in ((0, -ahead(side)[0]), (-1, ahead(side)[-1])):
+        level = np.interp(across[:, 0], [-1, 1], [rims[0][end], rims[1][end]]) - 0.02
+        out.append(np.c_[path[end] + origin + way * (THICK + off) + side[end] * across * reach, level])
+    for shape in others:
+        rim = cKDTree(land.ringed(shape, 0.05))
+        out = [row[~inside_polygon(row[:, :2], shape) & (rim.query(row[:, :2])[0] > room)] for row in out]
+    return [row for row in out if len(row)]
+
+
+def mended(dem, line, wide, origin, reach=1.4):
+    path, side, _, rims = levels(line, wide, dem, origin)
+    at = path + origin
+    row, col = dem.index(at[:, 0], at[:, 1])
+    margin = int((wide / 2 + reach) / dem.cell) + 3
+    y, x = np.mgrid[max(int(row.min()) - margin, 0) : int(row.max()) + margin, max(int(col.min()) - margin, 0) : int(col.max()) + margin]
+    keep = (y < dem.array.shape[0]) & (x < dem.array.shape[1])
+    y, x = y[keep], x[keep]
+    spots = np.c_[dem.west + (x + 0.5) * dem.cell, dem.north - (y + 0.5) * dem.cell]
+    gap, i = cKDTree(at).query(spots)
+    away = ((spots - at[i]) * side[i]).sum(1)
+    past = np.abs(((spots - at[i]) * ahead(side)[i]).sum(1)) * ((i == 0) | (i == len(at) - 1))
+    beyond = np.maximum(np.abs(away) - wide / 2 - THICK, past - THICK)
+    near = (beyond > 0) & (gap < wide / 2 + reach)
+    rim = np.where(away > 0, rims[1][i], rims[0][i]) - 0.02 - 0.08 * beyond
+    out = dem.array.copy()
+    out[y[near], x[near]] = np.maximum(out[y[near], x[near]], rim[near])
+    return type(dem)(out, dem.west, dem.north, dem.cell)
 
 
 def dug(points, line, wide, dem, origin, brim=True):
@@ -64,15 +98,17 @@ def dug(points, line, wide, dem, origin, brim=True):
     away = ((out[near, :2] - path[i] - origin) * side[i]).sum(1)
     past = np.abs(((out[near, :2] - path[i] - origin) * ahead(side)[i]).sum(1))
     ends = (i == 0) | (i == len(path) - 1)
-    inside = (np.abs(away) < wide / 2 + THICK * 0.75) & ~(ends & (past > THICK * 0.75))
+    inside = (np.abs(away) < wide / 2 + THICK * 0.75) & ~(ends & (past > THICK * 0.5))
     rim = np.where(away > 0, rims[1][i], rims[0][i])
     out[near, 2] = np.where(inside, np.minimum(out[near, 2], floor[i] - SPARE), np.where(brim & (np.abs(away) < wide / 2 + BRIM), np.clip(out[near, 2], rim - 0.02, rim + 0.02), out[near, 2]))
     return out
 
 
-def outline(line, wide):
+def outline(line, wide, spare=0.0):
     path, side = along(line)
-    half = side * (wide / 2 + THICK + RIM)
+    way = ahead(side)
+    path = np.concatenate([path[:1] - way[:1] * (THICK + spare), path, path[-1:] + way[-1:] * (THICK + spare)])
+    half = side[np.r_[0, np.arange(len(side)), -1]] * (wide / 2 + THICK + RIM + spare)
     return np.concatenate([path + half, (path - half)[::-1]])
 
 

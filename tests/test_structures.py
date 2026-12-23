@@ -112,6 +112,14 @@ def test_a_colour_value_goes_to_its_own_slot(tmp_path):
     assert back["ksEmissive"] == pytest.approx((1.0, 2.0, 3.0)) and back["ksDiffuse"] == pytest.approx(0.3)
 
 
+def test_a_fence_that_turns_a_corner_has_a_post_on_the_corner():
+    path = np.array([[0.0, 0.0], [0.0, -3.4], [1.9, -3.4], [1.9, -2.2]])
+    foot = structures.net(path, 1.2, Flat(), (0, 0))[1][:, [0, 2]] * [1, -1]
+    for corner in path:
+        assert np.hypot(*(foot - corner).T).min() < 1e-6
+    assert np.hypot(*np.diff(foot, axis=0).T).max() < structures.NET_POST * 1.5
+
+
 def test_nothing_listed_stands_on_the_junctions():
     shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
     things = structures.load(DATA / "structures.csv")

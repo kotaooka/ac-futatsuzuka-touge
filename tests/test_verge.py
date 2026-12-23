@@ -93,6 +93,12 @@ def test_marks_sit_on_the_pavement_at_the_place_listed():
     assert len(bars) == 8 and all(np.ptp(bar[0][:, 2]) == pytest.approx(4.0, abs=0.01) for bar in bars)
 
 
+def test_a_line_clears_a_narrow_ridge_between_its_middle_and_its_edge():
+    ridge = lambda plan: np.where(np.abs(plan[:, 0] - 0.12) < 0.03, 0.03, 0.0)
+    part = verge.ribbon(np.array([[0.0, 0.0], [0.0, 4.0]]), 0.45, ridge, (0, 0))
+    assert part[0][:, 1].min() >= 0.03
+
+
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
     assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ"}
