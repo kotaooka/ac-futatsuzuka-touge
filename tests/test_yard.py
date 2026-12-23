@@ -151,13 +151,13 @@ def test_the_night_gate_at_the_y_is_shut_from_pillar_to_pillar():
     assert not [t for t in things if t.kind == "closure" and t.points[:, 1].mean() < -570]
 
 
-def test_the_shut_gate_leaves_the_turn_at_the_y_clear():
-    saved = DATA.parent / "cache" / "turns.pkl"
+def test_the_shut_gate_stands_well_past_the_end_of_the_run():
+    saved = DATA.parent / "cache" / "road.pkl"
     if not saved.exists():
-        pytest.skip("needs the turning paths")
+        pytest.skip("needs the surveyed road")
     gate = structures.evened(np.array([[27.3, -571.2], [34.9, -567.0]]), 0.2)
-    paths = [path[:, :2] - ORIGIN for (name, _), path in pickle.loads(saved.read_bytes()).items() if name == "y" and path is not None]
-    assert paths and min(cKDTree(gate).query(path)[0].min() for path in paths) > 5
+    centre = pickle.loads(saved.read_bytes())["road"].centre - ORIGIN
+    assert cKDTree(gate).query(centre)[0].min() > 5
 
 
 def test_the_ditch_runs_clear_of_the_paved_path_and_the_fence_beside_it():

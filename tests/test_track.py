@@ -8,7 +8,7 @@ def test_installing_forgets_only_the_old_lines_of_this_track(tmp_path, monkeypat
     source.mkdir()
     (source / "a.kn5").write_bytes(b"x")
     kept = game / "cache" / "ai_payloads" / "monza_.bin"
-    old = [game / "cache" / folder / f"{track.TRACK_ID}_loop_1.bin" for folder in ("ai_alt_lanes", "ai_grids", "ai_payloads")]
+    old = [game / "cache" / folder / f"{track.TRACK_ID}_downhill_1.bin" for folder in ("ai_alt_lanes", "ai_grids", "ai_payloads")]
     for path in (kept, *old):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x")
@@ -28,9 +28,9 @@ def test_the_picture_in_the_track_list_is_the_photograph_when_there_is_one(tmp_p
     from PIL import Image
 
     monkeypatch.setattr(track, "PREVIEWS", tmp_path)
-    assert track.preview("loop").size == (355, 200)
-    Image.new("RGB", (710, 400), (200, 10, 10)).save(tmp_path / "preview_loop.png")
-    shown = track.preview("loop")
+    assert track.preview("uphill").size == (355, 200)
+    Image.new("RGB", (710, 400), (200, 10, 10)).save(tmp_path / "preview_uphill.png")
+    shown = track.preview("uphill")
     assert shown.size == (355, 200) and shown.getpixel((100, 100)) == (200, 10, 10)
 
 

@@ -2,9 +2,7 @@ from itertools import pairwise
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from scipy.linalg import cho_solve_banded, cholesky_banded
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d
-from scipy.sparse import coo_matrix
 from scipy.spatial import cKDTree
 
 from .aispline import EXTRA, POINT, Spline, nearest_grid
@@ -13,16 +11,8 @@ from .mesh import to_track
 
 GRAVITY = 9.81
 STEP = 1.5
-MARGIN = 1.6
-HARD = 0.3
-SOLID = ("wall", "kerb", "rail", "fence", "stairs", "barrier", "railing")
-TIGHT = 0.15
-RELAX = 0.5
-INSIDE = 1.0
-BENDY = 0.06
 CREST = 0.3
 DIP = 0.8
-PULL = 0.004
 GRIP = 1.1
 ACCEL = 4.0
 BRAKE = 8.5
@@ -41,120 +31,7 @@ def travel(road, sign):
     return road.s, road.right, road.left, road.heights
 
 
-def corridor(width, right=MARGIN, left=MARGIN):
-    width = np.maximum(width, 1e-6)
-    low, high = right / width, 1 - left / width
-    middle = right / (right + left) + 0 * width
-    return np.where(low > high, middle, low), np.where(low > high, middle, high)
-
-
-def hard_sides(rows, rails=()):
-    return [(row["side"], row["start"], row["end"]) for row in rows if row["kind"] in SOLID] + [tuple(r[:3]) for r in rails]
-
-
-def margins(road, sign, hard=(), margin=MARGIN, more=HARD):
-    side = {name: np.full(len(road.s), float(margin)) for name in ("left", "right")}
-    for name, start, end in hard:
-        for key, kept in side.items():
-            if name in (key, "both"):
-                kept[(road.s >= start - 2) & (road.s <= end + 2)] = margin + more
-    right, left = (gaussian_filter1d(side[name], 8.0, mode="nearest") for name in ("right", "left"))
-    return (left[::-1], right[::-1]) if sign < 0 else (right, left)
-
-
-def bend(points):
-    step = np.hypot(*np.diff(points, axis=0).T)
-    return step[:-1], step[1:]
-
-
-def boxed(matrix, wanted, low, high, start, rounds=6000, close=1e-7):
-    normal = (matrix.T @ matrix).tocsc()
-    pulled = matrix.T @ wanted
-    n = len(start)
-    bands = np.zeros((3, n))
-    for k in range(3):
-        bands[k, : n - k] = normal.diagonal(-k)
-    weight = bands[0].mean() * 0.01
-    z, u = np.clip(start, low, high), np.zeros(n)
-
-    def factor():
-        lifted = bands.copy()
-        lifted[0] += weight
-        return cholesky_banded(lifted, lower=True)
-
-    solved = factor()
-    for i in range(rounds):
-        x = cho_solve_banded((solved, True), pulled + weight * (z - u))
-        moved = np.clip(x + u, low, high)
-        u += x - moved
-        apart, shift = np.abs(x - moved).max(), np.abs(moved - z).max()
-        z = moved
-        if max(apart, shift) < close:
-            break
-        if i % 25 == 24 and (apart > 5 * shift or shift > 5 * apart):
-            factor_by = 2.0 if apart > shift else 0.5
-            weight *= factor_by
-            u /= factor_by
-            solved = factor()
-    return z
-
-
-def curvature(points):
-    before, after = bend(points)
-    before, after = np.maximum(before, 0.05), np.maximum(after, 0.05)
-    turn = 2 * ((points[2:] - points[1:-1]) / after[:, None] - (points[1:-1] - points[:-2]) / before[:, None]) / (before + after)[:, None]
-    return np.hypot(*turn.T)
-
-
-def fractions(right, left, low, high, rounds=12, pull=PULL, tight=TIGHT, power=4, calm=6.0, most=200.0):
-    across = left - right
-    n = len(right)
-    boost = np.ones(n - 2)
-    f = np.full(n, 0.5)
-    mid = np.arange(1, n - 1)
-    for _ in range(rounds):
-        before, after = bend(right + f[:, None] * across)
-        before, after = np.maximum(before, 0.05), np.maximum(after, 0.05)
-        span = (before + after) / 2
-        scale = np.sqrt(span) / span
-        gain = np.stack([scale / before, -scale * (1 / before + 1 / after), scale / after], 1)
-        felt = gaussian_filter1d(curvature(right + f[:, None] * across), calm, mode="nearest")
-        boost = 0.5 * boost + 0.5 * np.minimum(1 + (felt / tight) ** power, most)
-        gain *= np.sqrt(boost)[:, None]
-        rows, cols, values, wanted = [], [], [], []
-        for axis in range(2):
-            row = (axis * (n - 2) + np.arange(n - 2))[:, None].repeat(3, 1)
-            col = mid[:, None] + np.array([-1, 0, 1])
-            rows.append(row)
-            cols.append(col)
-            values.append(gain * across[col, axis])
-            wanted.append(-(gain * right[col, axis]).sum(1))
-        rows.append(2 * (n - 2) + np.arange(n))
-        cols.append(np.arange(n))
-        values.append(np.full(n, pull))
-        wanted.append(np.full(n, pull * 0.5))
-        matrix = coo_matrix(
-            (np.concatenate([v.ravel() for v in values]), (np.concatenate([r.ravel() for r in rows]), np.concatenate([c.ravel() for c in cols]))),
-            shape=(3 * n - 4, n),
-        ).tocsr()
-        f = boxed(matrix, np.concatenate(wanted), low, high, f)
-    return np.clip(f, low, high)
-
-
-def racing_line(road, sign, margin=MARGIN, hard=()):
-    _, right, left, _ = travel(road, sign)
-    middle = gaussian_filter1d((left + right) / 2, 4.0, axis=0, mode="nearest")
-    way = np.gradient(middle, axis=0)
-    spin = np.gradient(way, axis=0)
-    leftward = way[:, 0] * spin[:, 1] - way[:, 1] * spin[:, 0] > 0
-    bent = np.clip(np.r_[0, curvature(middle), 0] / BENDY - 1, 0, 1)
-    shift = [np.where(leftward == inner, INSIDE, -RELAX) * bent for inner in (False, True)]
-    keep = [gaussian_filter1d(m + more, 6.0, mode="nearest") for m, more in zip(margins(road, sign, hard, margin), shift, strict=True)]
-    low, high = corridor(np.hypot(*(left - right).T), *keep)
-    return fractions(right, left, low, high)
-
-
-def on_road(road, sign, f, origin=ORIGIN, hard=()):
+def on_road(road, sign, f, origin=ORIGIN):
     s, right, left, heights = travel(road, sign)
     across = np.linspace(0, 1, heights.shape[1])
     at = np.clip(f, 0, 1) * (len(across) - 1)
@@ -164,13 +41,10 @@ def on_road(road, sign, f, origin=ORIGIN, hard=()):
     line = to_track(np.c_[right + f[:, None] * (left - right), z], origin)
     edge_right = to_track(np.c_[right, heights[:, 0]], origin)
     edge_left = to_track(np.c_[left, heights[:, -1]], origin)
-    width = np.hypot(*(left - right).T)
     tangent = np.gradient(line, axis=0)
     up = np.cross(tangent, edge_left - edge_right)
     up /= np.linalg.norm(up, axis=1)[:, None]
-    keep_right, keep_left = (m - m.min() for m in margins(road, sign, hard))
-    room = np.c_[(1 - f) * width - keep_left, f * width - keep_right]
-    return s, line, np.maximum(room, 0.3), up
+    return s, line, up
 
 
 def draped(road, origin, points, reach=0.6):
@@ -188,14 +62,14 @@ def draped(road, origin, points, reach=0.6):
     return out
 
 
-def resampled(line, sides, up, step=STEP):
+def resampled(line, up, step=STEP):
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
     keep = np.r_[True, np.diff(along) > 1e-6]
-    along, line, sides, up = along[keep], line[keep], sides[keep], up[keep]
+    along, line, up = along[keep], line[keep], up[keep]
     t = np.linspace(0, along[-1], max(round(along[-1] / step), 3) + 1)
     out_up = np.stack([np.interp(t, along, up[:, k]) for k in range(3)], 1)
     out_up /= np.linalg.norm(out_up, axis=1)[:, None]
-    return CubicSpline(along, line)(t), np.stack([np.interp(t, along, sides[:, k]) for k in range(2)], 1), out_up, t
+    return CubicSpline(along, line)(t), out_up
 
 
 def turning(position):
@@ -259,30 +133,6 @@ def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP):
     extra["forward"] = forward
     extra["grade"] = np.r_[grade[:-1], 0]
     return Spline(points, extra, nearest_grid(points["position"]))
-
-
-def fast_lane(road, layout, origin=ORIGIN, margin=MARGIN, hard=()):
-    sign = layout["sign"]
-    f = racing_line(road, sign, margin, hard)
-    s, line, sides, up = on_road(road, sign, f, origin, hard)
-    a, b = (int(np.clip(np.searchsorted(s, sign * layout[k]), 0, len(s) - 1)) for k in ("first", "stop"))
-    position, sides, up, _ = resampled(line[a : b + 1], sides[a : b + 1], up[a : b + 1])
-    return spline(position, sides, up)
-
-
-def closed(position, sides, up, grip=GRIP, brake=BRAKE, neighbours=40):
-    n = len(position)
-    three = spline(np.tile(position, (3, 1)), np.tile(sides, (3, 1)), np.tile(up, (3, 1)), grip=grip, brake=brake)
-    points, extra = three.points[n : 2 * n].copy(), three.extra[n : 2 * n].copy()
-    points["length"] -= points["length"][0]
-    points["id"] = np.arange(n)
-    return Spline(points, extra, nearest_grid(points["position"], neighbours=neighbours))
-
-
-def lifted(made):
-    points = made.points.copy()
-    points["position"] = raised(points["position"].astype(float))
-    return Spline(points, made.extra.copy(), made.grid)
 
 
 def beyond(road, layout, made, origin=ORIGIN, count=RAMP, step=STEP):
@@ -351,15 +201,14 @@ def ideal_line(made, tail=None, depth=UNDER, count=RAMP, step=STEP):
     return Spline(points, extra, nearest_grid(points["position"][:n]))
 
 
-def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, lead=30.0, approach=0.0):
+def hints(made, grip=0.85, brake=0.8, danger=1.0, span=20.0, least=20.0, before=50.0, sharp_grip=0.7, sharp_brake=0.65, lead=30.0):
     length = made.points["length"].astype(float)
     total = length[-1]
     kmh = made.extra["speed"].astype(float) * 3.6
     step = np.r_[STEP, np.diff(length)]
     cap = heave(np.r_[0, made.extra["grade"][1:]].astype(float), step) * 3.6
     sharp = np.r_[False, made.extra["radius"][1:-1] < SHARP, False]
-    ahead = (length[sharp] - length[:, None]) % total if sharp.any() else np.full((len(length), 1), np.inf)
-    risky = sharp | (ahead.min(1) < approach) | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
+    risky = sharp | ((cap < TOP * 3.6) & (kmh > 0.97 * cap))
     out = [f"[DANGER_0]\nSTART=0\nEND=1\nLEFT={danger}\nRIGHT={danger}\n"]
     runs = np.flatnonzero(np.diff(np.r_[False, sharp, False].astype(int)))
     marks = [0.0]

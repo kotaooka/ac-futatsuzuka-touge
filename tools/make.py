@@ -20,7 +20,6 @@ from futatsuzuka import (
     junction,
     kit,
     land,
-    loop,
     roadside,
     structures,
     survey,
@@ -29,7 +28,6 @@ from futatsuzuka import (
     yard,
 )
 from futatsuzuka.grid import ORIGIN, Raster
-from futatsuzuka.turning import clearance
 
 CACHE = ROOT / "cache"
 
@@ -43,12 +41,11 @@ def shape_road():
 
 
 def make_track(out):
-    saved, turns = (pickle.loads((CACHE / name).read_bytes()) for name in ("road.pkl", "turns.pkl"))
+    saved = pickle.loads((CACHE / "road.pkl").read_bytes())
     d = np.load(CACHE / "dem.npz")
     shapes = list(junction.load(ROOT / "data" / "junctions.json").values())
     dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
     road, paint = junction.joined(saved["road"], dem), saved["paint"]
-    room = clearance(*shapes, np.r_[road.left, road.right[::-1]])
     surface, rows = (load(ROOT / "data" / f"{name}.csv") for load, name in ((roadside.load_surface, "surface"), (roadside.load, "roadside")))
     side_roads, things = land.load(ROOT / "data" / "paved.csv"), structures.load(ROOT / "data" / "structures.csv")
     for thing in things:
@@ -69,8 +66,7 @@ def make_track(out):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
         meshes += extra[1]
     textures |= build.textures(CACHE) | build.aerial(CACHE)
-    best = {name: loop.best_turn(turns, name) for name in "ty"}
-    folder = track.write_track(out, road, paint, best, lambda line: dem.sample(line[:, 0], line[:, 1]), room, materials, meshes, textures, fx.config(fx.mists(road, floor)))
+    folder = track.write_track(out, road, paint, materials, meshes, textures, fx.config(fx.mists(road, floor)))
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
     return folder
 

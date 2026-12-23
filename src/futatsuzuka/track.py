@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import loop
-from .ailine import beyond, fast_lane, hints, ideal_line, lifted
+from . import lane as lanes
+from .ailine import beyond, hints, ideal_line
 from .aispline import write_ai
 from .cameras import scene_of, sights, write_cameras
 from .grid import ORIGIN, ORIGIN_LATLON
@@ -20,24 +20,17 @@ TRACK_ID = "ko_futatsuzuka_pass"
 PITS = 4
 YEAR = 2026
 GATE_OUT = 1.0
-APPROACH = 100.0
 LAYOUTS = {
-    "loop": {
-        "title": "Futatsuzuka Pass - Loop",
-        "text": "左側車線を下り、Y字路でUターンして左側車線を上り、T字路でUターンして戻る周回。",
-        "english": "A lap in the left lane: down to the Y-junction, U-turn, back up, and U-turn at the T-junction.",
-        "start": 50.0, "sector": 1300.0, "grid": 43.0, "gap": 7.0, "sign": 1,
-    },
     "downhill": {
         "title": "Futatsuzuka Pass - Downhill",
-        "text": "T字路からY字路へ下る。",
-        "english": "Runs down from the T-junction to the Y-junction.",
+        "text": "T字路からY字路へ、左側車線を下る。",
+        "english": "Runs down the left lane from the T-junction to the Y-junction.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
     },
     "uphill": {
         "title": "Futatsuzuka Pass - Uphill",
-        "text": "Y字路からT字路へ上る。",
-        "english": "Climbs from the Y-junction to the T-junction.",
+        "text": "Y字路からT字路へ、左側車線を上る。",
+        "english": "Climbs the left lane from the Y-junction to the T-junction.",
         "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1,
     },
 }
@@ -82,7 +75,7 @@ def place(road, s, fraction, origin, lift=0.0, sign=1):
 
 
 def lane_place(road, paint, s, sign, origin, lift=0.0):
-    lane = loop.lanes(road, paint)[0 if sign > 0 else 1]
+    lane = lanes.lanes(road, paint)[0 if sign > 0 else 1]
     i = int(np.clip(np.searchsorted(road.s, s), 2, len(road.s) - 3))
     across = road.left[i] - road.right[i]
     f = float((lane[i] - road.right[i]) @ across / (across @ across))
@@ -90,9 +83,9 @@ def lane_place(road, paint, s, sign, origin, lift=0.0):
     return p, way
 
 
-def gate(name, road, paint, s, sign, origin, lane):
+def gate(name, road, s, sign, origin):
     i = int(np.searchsorted(road.s, s))
-    middle = loop.paint_on(road, paint)[i]
+    middle = road.centre[i]
     ends = {"L": road.left[i], "R": road.right[i]}
     if sign < 0:
         ends = {"L": ends["R"], "R": ends["L"]}
@@ -101,26 +94,20 @@ def gate(name, road, paint, s, sign, origin, lane):
     out = []
     for side, spot in ends.items():
         away = (spot - middle) / np.hypot(*(spot - middle))
-        spot = middle if lane and side == "R" else spot + away * GATE_OUT
-        out.append(Node(f"{name}_{side}", frame(to_track(np.r_[spot, z + 0.3], origin), way)))
+        out.append(Node(f"{name}_{side}", frame(to_track(np.r_[spot + away * GATE_OUT, z + 0.3], origin), way)))
     return out
 
 
-def layout_nodes(road, paint, name, layout, origin=ORIGIN):
-    sign, lap = layout["sign"], name == "loop"
+def layout_nodes(road, paint, layout, origin=ORIGIN):
+    sign = layout["sign"]
     out = []
     for i in range(PITS):
-        s = layout["grid"] - sign * i * layout["gap"]
-        p, way = lane_place(road, paint, s, sign, origin, 0.5) if lap else place(road, s, 0.5, origin, 0.5, sign)
+        p, way = lane_place(road, paint, layout["grid"] - sign * i * layout["gap"], sign, origin, 0.5)
         out += [Node(f"AC_PIT_{i}", frame(p, way)), Node(f"AC_START_{i}", frame(p, way))]
         if i == 0:
             out.append(Node("AC_HOTLAP_START_0", frame(p, way)))
-    if lap:
-        out += gate("AC_TIME_0", road, paint, layout["start"], 1, origin, True)
-        out += gate("AC_TIME_1", road, paint, layout["sector"], -1, origin, True)
-    else:
-        out += gate("AC_AB_START", road, paint, layout["start"], sign, origin, False)
-        out += gate("AC_AB_FINISH", road, paint, layout["finish"], sign, origin, False)
+    out += gate("AC_AB_START", road, layout["start"], sign, origin)
+    out += gate("AC_AB_FINISH", road, layout["finish"], sign, origin)
     return out
 
 
@@ -157,7 +144,7 @@ def draw_map(road, folder, origin, margin=20, size=1600):
     return image
 
 
-def write_track(folder, road, paint, turns, height, room, materials, meshes, textures, extension="", origin=ORIGIN):
+def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
@@ -168,7 +155,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
         data = out / name / "data"
         data.mkdir(parents=True)
         own = f"{TRACK_ID}_{name}.kn5"
-        write_kn5(out / own, Kn5({}, [], [], layout_nodes(road, paint, name, layout, origin)))
+        write_kn5(out / own, Kn5({}, [], [], layout_nodes(road, paint, layout, origin)))
         (out / f"models_{name}.ini").write_text(
             "\n".join(f"[MODEL_{i}]\nFILE={f}\nPOSITION=0,0,0\nROTATION=0,0,0\n" for i, f in enumerate([f"{TRACK_ID}_ground.kn5", own])),
             encoding="ascii",
@@ -177,15 +164,11 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
         (data / "lighting.ini").write_text("[LIGHTING]\nSUN_PITCH_ANGLE=45\nSUN_HEADING_ANGLE=45\n", encoding="ascii")
         (data / "groove.ini").write_text("[HEADER]\nGROOVES_NUMBER=0\n", encoding="ascii")
         (data / "crew.ini").write_text("[HEADER]\nVERSION=1\n", encoding="ascii")
-        if name == "loop":
-            lane = loop.fast_lane(road, paint, turns, layout["start"], height, room, origin)
-            shown, length = lifted(lane), float(lane.points["length"][-1] + np.linalg.norm(lane.points["position"][0] - lane.points["position"][-1]))
-        else:
-            lane = fast_lane(road, layout, origin)
-            shown, length = ideal_line(lane, beyond(road, layout, lane, origin)), abs(layout["finish"] - layout["start"])
+        lane = lanes.fast_lane(road, paint, layout, origin)
+        shown, length = ideal_line(lane, beyond(road, layout, lane, origin)), abs(layout["finish"] - layout["start"])
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
         write_ai(data / "ideal_line.ai", shown)
-        (data / "ai_hints.ini").write_text(hints(lane, approach=APPROACH if name == "loop" else 0.0), encoding="ascii")
+        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
         write_cameras(data, lane, scene, marks)
         outline = draw_map(road, out / name, origin)
         ui = out / "ui" / name
@@ -209,7 +192,7 @@ def write_track(folder, road, paint, turns, height, room, materials, meshes, tex
             "length": f"{length:.0f}",
             "width": f"{np.percentile(road.width, 5):.1f}-{np.percentile(road.width, 95):.1f}",
             "pitboxes": str(PITS),
-            "run": "clockwise" if name == "loop" else "a to b",
+            "run": "a to b",
             "author": "kotaooka",
             "version": version(),
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",

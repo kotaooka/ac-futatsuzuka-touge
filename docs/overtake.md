@@ -5,7 +5,7 @@
 | 欄 | 入れるもの |
 |---|---|
 | Title | Futatsuzuka Pass (Tokyo) |
-| Tag line | 1.4 km mountain pass in Hinode, Tokyo, built from public point cloud data. Loop, downhill and uphill |
+| Tag line | 1.4 km mountain pass in Hinode, Tokyo, built from public point cloud data. Downhill and uphill |
 | Attach files | `ko_futatsuzuka_pass-<version>.zip` |
 | Version number | `<version>` |
 | Tags | touge, japan, tokyo, hinode, mountain pass, hillclimb, downhill, lidar, csp, rainfx, night |
@@ -28,11 +28,10 @@ The road shape, gradient and width come from the 0.25 m elevation data published
 
 TRACK
 
-- Loop: about 2.8 km a lap in the left lane, with a U-turn at each end
-- Downhill and Uphill: 1.26 km timed
+- Downhill and Uphill: 1.26 km timed. The AI and the ideal line keep to the left lane
 - 54 m of height difference, 3.9 % on average and 6.5 % at the steepest
 - 7.6 to 10.2 m wide for most of its length
-- Up to 4 cars, with AI on all three layouts
+- Up to 4 cars, with AI on both layouts
 
 ![Stone wall](images/stone-wall.jpg)
 

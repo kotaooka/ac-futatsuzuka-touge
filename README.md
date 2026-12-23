@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 **Futatsuzuka Pass in Hinode, Tokyo, as an Assetto Corsa track built from Tokyo's public point cloud data.**
 
-The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The track runs from the T-junction at the top to the Y-junction at the bottom, and you can turn around at both ends and keep lapping in the left lane.
+The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The track runs from the T-junction at the top to the Y-junction at the bottom, and is driven either way, downhill or uphill, in the left lane.
 
 **Work in progress. There is no release yet.**
 
@@ -14,7 +14,7 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 
 - Track name: Futatsuzuka Pass (folder `ko_futatsuzuka_pass`)
 - Road: about 1.4 km, falling 54 m, two lanes, 7.6 to 10.2 m wide for most of its length
-- Layouts: Loop (about 2.8 km a lap, with a U-turn at each end), Downhill and Uphill (1.26 km timed)
+- Layouts: Downhill and Uphill, 1.26 km timed. The AI cars and the ideal line keep to the left lane
 - Up to 4 cars
 - Summer scenery
 
@@ -95,7 +95,7 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Collisions: guardrails, fences, walls, slopes, buildings and poles
 - Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
 - The roads beyond both junctions are closed with roadworks barriers for the game. The real roads are open. The gate on the south road at the Y-junction is shown shut, as it is at night
-- AI: a driving line and an ideal line for all three layouts
+- AI: a driving line and an ideal line for both layouts
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
 

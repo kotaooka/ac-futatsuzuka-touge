@@ -54,12 +54,6 @@ uv run python tools/make.py road
 センターラインと左右の白線は、東京都の航空写真と点群の反射から読み取った値（`data/lanes.csv`。追跡したセンターラインからの位置、左が正、m）をなめらかにつなぐ。舗装はその 0.4 m 外まで。センターラインの種類は `data/centreline.csv`。交差点の舗装の輪郭は `data/junctions.json`（原点からの東・北、m。Y 字路は白線の約 0.35 m 外）。脇道とつながる辺は、脇道の端（道に直角）に合わせ、2 cm 重ねて両脇を 5 cm 広げる。舗装の間に地面が出ないようにするため。脇道の始まりの 3 m は、交差点の舗装の高さへなめらかに上げて段をなくす（`land.joined`）。脇道の下で交差点の縁に接する地面の三角形は描かない（`build.under_joint`）。T 字路の東西の脇道は、センターラインの位置（`land.MIDDLES`、始まりからの m と中心から左への m）と赤く塗る範囲（`land.REDS`。`None` はセンターラインの際、`"edge"` は白線の際）を航空写真に合わせる。
 
 ```powershell
-uv run python tools/check_turns.py
-```
-
-両端の U ターンを切り返しなしの右回りで回れるかを調べ、周回の線のもとを `cache/turns.pkl` に残す。
-
-```powershell
 uv run python tools/make.py track --install
 ```
 
@@ -115,18 +109,16 @@ CSP（`fx.py`）では、昼は on のレンズと歩行者用を明るくし、
 uv run python tools/check_road.py
 ```
 
-```powershell
-uv run python tools/check_loop.py
-```
-
 AI に走らせて記録する。`AC_GAME` と `AC_DOCS`（ドキュメントの Assetto Corsa フォルダ）が要る。
 
 ```powershell
-uv run python tools/ai_run.py ko_futatsuzuka_pass loop ks_toyota_ae86 1 290 log.csv 3
+uv run python tools/ai_run.py ko_futatsuzuka_pass downhill ks_toyota_ae86,ks_mazda_miata 4 130 log.csv 1
 ```
 
+車はコンマで区切って並べると、順番に割り当てる。
+
 ```powershell
-uv run python tools/ai_check.py loop log.csv
+uv run python tools/ai_check.py downhill log.csv
 ```
 
 ```powershell
@@ -161,7 +153,7 @@ uv run pytest -q
 uv run ruff check .
 ```
 
-AI の線の左右の余白（`fast_lane.ai` の `side_left`・`side_right`）は、車が線から左右に離れてよい幅として使われる。2 m より小さいと、足りない分だけ反対側へ逃げて走る（AE86 で測った値：左右 0.1 m なら 2.3 m 左、3 m なら 0.15 m）。周回では左右とも 2.5 m にしている。
+AI の線の左右の余白（`fast_lane.ai` の `side_left`・`side_right`）は、車が線から左右に離れてよい幅として使われる。2 m より小さいと、足りない分だけ反対側へ逃げて走る（AE86 で測った値：左右 0.1 m なら 2.3 m 左、3 m なら 0.15 m）。下りも上りも左右とも 2.5 m にしている（`lane.ROOM`）。線は左側車線の、白線の外の舗装の端とセンターラインの間を 45：55 に分ける所を通る（`lane.INNER`）。カーブの内側に寄りすぎないよう、センターラインから 1.7 m（狭い所は車線の真ん中）より近づけない（`lane.CLEAR`）。`ai_check.py` は、計測の終わりまでに車体がセンターラインをまたいだ時間も出す。
 
 `ai_check.py` は上下の揺れの大きい所も 8 か所まで出す。
 
