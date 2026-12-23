@@ -176,7 +176,7 @@ uv run python tools/pack.py
 uv run --with matplotlib python tools/figures.py
 ```
 
-README の「データと精度」の図を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
+README の「データと精度」の図を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。README のコース写真は `course-*.jpg`（1600×900）、投稿文の写真はそれ以外の名前のもの。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
 
 ```powershell
 uv run python tools/cards.py docs/images/esses.jpg

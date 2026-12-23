@@ -10,7 +10,7 @@ The road shape, gradient, width and the terrain around it come from the 0.25 m e
 
 The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,139.2535)
 
-![A bend below a stone retaining wall](docs/images/stone-wall.jpg)
+![A bend below a stone retaining wall](docs/images/course-stone-wall.jpg)
 
 - Track name: Futatsuzuka Pass (folder `ko_futatsuzuka_pass`)
 - Road: about 1.4 km, falling 54 m, two lanes, 7.6 to 10.2 m wide for most of its length
@@ -37,16 +37,15 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/chevrons.jpg" alt="Red paving and chevron markings in a bend" width="100%"><br>Red paving and chevron markings</td>
-<td width="50%"><img src="docs/images/esses.jpg" alt="Bends in the middle of the pass" width="100%"><br>Bends in the middle of the pass</td>
+<td width="50%"><img src="docs/images/course-t-junction.jpg" alt="The T-junction at the top" width="100%"><br>The T-junction at the top</td>
+<td width="50%"><img src="docs/images/course-hedges.jpg" alt="A bend between hedges" width="100%"><br>A bend between hedges</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/frame-wall.jpg" alt="A slope held by a concrete frame" width="100%"><br>A slope held by a concrete frame</td>
-<td width="50%"><img src="docs/images/t-junction.jpg" alt="The T-junction at the top" width="100%"><br>The T-junction at the top</td>
+<td width="50%"><img src="docs/images/course-chevrons.jpg" alt="Red paving and chevron markings in a bend" width="100%"><br>Red paving and chevron markings</td>
+<td width="50%"><img src="docs/images/course-rain-night.jpg" alt="The concrete frame slope on a rainy night" width="100%"><br>Rain at night, by the concrete frame slope</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/night.jpg" alt="Night" width="100%"><br>Night</td>
-<td width="50%"><img src="docs/images/rain.jpg" alt="Rain" width="100%"><br>Rain</td>
+<td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="The Y-junction at the bottom" width="100%"><br>The Y-junction at the bottom</td>
 </tr>
 </table>
 

@@ -10,7 +10,7 @@
 
 実際の場所：[Google マップで見る](https://www.google.com/maps?q=35.7576,139.2535)
 
-![石積みの擁壁の下のカーブ](docs/images/stone-wall.jpg)
+![石積みの擁壁の下のカーブ](docs/images/course-stone-wall.jpg)
 
 - コース名：Futatsuzuka Pass（フォルダ名 `ko_futatsuzuka_pass`）
 - 道：約 1.4 km、標高差 54 m の 2 車線。道幅はほとんどの区間で 7.6〜10.2 m
@@ -37,16 +37,15 @@
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/chevrons.jpg" alt="カーブの赤い舗装とくの字の線" width="100%"><br>赤い舗装とくの字の線</td>
-<td width="50%"><img src="docs/images/esses.jpg" alt="中腹のカーブ" width="100%"><br>中腹のカーブ</td>
+<td width="50%"><img src="docs/images/course-t-junction.jpg" alt="頂上側の T 字路" width="100%"><br>頂上側の T 字路</td>
+<td width="50%"><img src="docs/images/course-hedges.jpg" alt="生け垣の間のカーブ" width="100%"><br>生け垣の間のカーブ</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/frame-wall.jpg" alt="のり枠の斜面" width="100%"><br>のり枠の斜面</td>
-<td width="50%"><img src="docs/images/t-junction.jpg" alt="頂上側の T 字路" width="100%"><br>頂上側の T 字路</td>
+<td width="50%"><img src="docs/images/course-chevrons.jpg" alt="カーブの赤い舗装とくの字の線" width="100%"><br>赤い舗装とくの字の線</td>
+<td width="50%"><img src="docs/images/course-rain-night.jpg" alt="雨の夜ののり枠の斜面" width="100%"><br>雨の夜、のり枠の斜面の前</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/night.jpg" alt="夜" width="100%"><br>夜</td>
-<td width="50%"><img src="docs/images/rain.jpg" alt="雨" width="100%"><br>雨</td>
+<td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="ふもと側の Y 字路" width="100%"><br>ふもと側の Y 字路</td>
 </tr>
 </table>
 
