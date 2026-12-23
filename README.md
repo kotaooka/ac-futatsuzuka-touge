@@ -30,8 +30,8 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 ## What you need
 
 - Assetto Corsa 1.16.4
-- Custom Shaders Patch for the night lights, rain, grass and mist (made and tested with 0.3.2-preview67)
-- Sol or Pure, if you want night and weather
+- Custom Shaders Patch
+- Sol or Pure
 
 ## Pictures
 
@@ -93,12 +93,9 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Road: yellow and white lines, red paving, chevrons, arrows, manholes and joints that you can feel
 - Collisions: guardrails, fences, walls, slopes, buildings and poles
 - Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
-- The roads beyond both junctions are closed with roadworks barriers for the game. The real roads are open. The gate on the south road at the Y-junction is shown shut, as it is at night
 - AI: a driving line and an ideal line for both layouts
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
-
-Names of facilities on signs are made up. Phone numbers and names of organisations are left out.
 
 ## Credits
 
