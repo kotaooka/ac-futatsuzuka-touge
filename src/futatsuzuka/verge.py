@@ -6,15 +6,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter
+from scipy.spatial import cKDTree
 
 from . import boulders, hardware, roadside, trees
 from .ailine import draped
 from .drawn import Floor
+from .grid import Raster
 from .hardware import UP
 from .mesh import to_track
 from .parts import join
 
 GUTTER = 0.4
+LID_LONG = 0.5
 PROUD = 0.012
 SUNK = 0.35
 PAINTED = 0.016
@@ -29,6 +32,9 @@ RIB_ROWS = 1.1
 RIB_CELLS = 4
 LEVEL = 0.93
 TUCK = 0.4
+BENCH = 0.25
+BENCH_RISE = 2.2
+BENCH_REACH = 6.0
 TALL = 2.6
 BEND = 0.45
 SHEET_HIGH = 2.0
@@ -66,7 +72,7 @@ def border(road, row, dem, origin, wide, high, tile, follow=0.0):
 
 
 def gutter(road, row, dem, origin):
-    tile = {"plain": 4.0, "lid": 2.4, "grate": 1.0}[row.style]
+    tile = {"plain": 4.0, "lid": LID_LONG * 4, "grate": 1.0}[row.style]
     return {f"gutter_{row.style}": [border(road, row, dem, origin, GUTTER, PROUD, tile, 0.06)]}
 
 
@@ -176,6 +182,31 @@ def sprigs(line, n, steep, seed=23):
         return []
     way = hardware.unit(n.reshape(-1, 3)[k] * [1, 0, 1])
     return [trees.shoots(line.reshape(-1, 3)[k] - n.reshape(-1, 3)[k] * 0.1, way, rng, 0.3, 0.6)]
+
+
+def benched(road, rows, dem):
+    array = dem.array.copy()
+    for row in rows:
+        if row.kind != "frame":
+            continue
+        edge, other = (road.left, road.right) if row.side == "left" else (road.right, road.left)
+        within = (road.s >= row.start - 1) & (road.s <= row.end + 1)
+        lo, hi = edge[within].min(0) - BENCH_REACH, edge[within].max(0) + BENCH_REACH
+        r0, c0 = (int(v) for v in dem.index(lo[0], hi[1]))
+        r1, c1 = (int(v) for v in dem.index(hi[0], lo[1]))
+        r, c = np.mgrid[max(r0, 0):min(r1 + 1, array.shape[0]), max(c0, 0):min(c1 + 1, array.shape[1])]
+        spot = np.c_[dem.west + (c.ravel() + 0.5) * dem.cell, dem.north - (r.ravel() + 0.5) * dem.cell]
+        fine = np.linspace(0, len(edge) - 1, len(edge) * 4)
+        rim, far = (np.stack([np.interp(fine, np.arange(len(edge)), line[:, k]) for k in (0, 1)], -1) for line in (edge, other))
+        gap, i = cKDTree(rim).query(spot)
+        s, z = np.interp(fine[i], np.arange(len(edge)), road.s), np.interp(fine[i], np.arange(len(edge)), road.heights[:, -1 if row.side == "left" else 0])
+        out = ((spot - rim[i]) * (rim[i] - far[i])).sum(1) > 0
+        toe = row.offsets[0] - 0.1
+        cap = z + BENCH + np.maximum(gap - toe, 0) * BENCH_RISE
+        use = out & (gap < BENCH_REACH) & (s >= row.start) & (s <= row.end)
+        old = array[r.ravel(), c.ravel()]
+        array[r.ravel(), c.ravel()] = np.where(use, np.fmin(old, cap), old)
+    return Raster(array, dem.west, dem.north, dem.cell)
 
 
 def anchor(at, normal):

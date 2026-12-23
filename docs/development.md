@@ -83,7 +83,7 @@ uv run python tools/make.py track --install
 ### 建物の付属物と法枠
 
 - `data/structures.csv` の `services`：壁の下の出っ張りに並ぶ室外機・排気ダクトと、壁の縦の溝。`points` は出っ張りの前面の線、`base` は上面の高さ、`high` は溝の下端の高さ
-- `data/roadside.csv` の `frame`：法枠。`offsets` の幅を 1.1 m ごとに割って段にし、道に沿って 2 m ごとに柱を立てる。交点にアンカーの金具、升目の中は吹き付けと落ち葉（`face_frame`）。斜面がゆるい所では枠を付けない。つると低い木は舗装の縁から 3 m（`build.BARE`）より外に生やす
+- `data/roadside.csv` の `frame`：法枠。`offsets` の幅を 1.1 m ごとに割って段にし、道に沿って 2 m ごとに柱を立てる。交点にアンカーの金具、升目の中は吹き付けと落ち葉（`face_frame`）。斜面がゆるい所では枠を付けない。つると低い木は舗装の縁から `build.BARE` より外に生やす。足もとには `verge.benched` で低い帯を作り、電柱と標識はそこに立てる（枠や石垣の縁から 0.3 m 以上離れていることをテストで確かめる）
 
 ### 窓と夜の窓明かり
 

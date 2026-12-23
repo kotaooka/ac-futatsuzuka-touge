@@ -318,8 +318,8 @@ def gatepost(foot, high, face, style, wide=0.85, deep=0.55):
     right = np.cross(UP, face)
     axes = (right, UP, face)
     made = {"wall_post": [hardware.block(foot + UP * (high - 0.6) / 2, axes, (wide, high + 0.6, deep))]}
-    made["steel"] = [hardware.block(foot + UP * (high - 0.35) + face * (deep / 2 + 0.04) + right * k * 0.12, axes, (0.12, 0.1, 0.08)) for k in (-1, 1)]
     if style:
+        made["steel"] = [hardware.block(foot + UP * (high - 0.35) + face * (deep / 2 + 0.04) + right * k * 0.12, axes, (0.12, 0.1, 0.08)) for k in (-1, 1)]
         made[f"sign_{style}"] = [picture(foot + UP * (high - 1.6) + face * (deep / 2 + 0.02), face, 0.45, 1.2)]
     return made
 
@@ -513,6 +513,14 @@ def above(quad, dem, origin, clear=0.3):
     return quad[:, 1].min() > dem.sample(corner[:, 0], corner[:, 1]).max() + clear
 
 
+def covered(thing):
+    ring = thing.points[:, :2]
+    if thing.kind == "hip":
+        way = ring.mean(0) - ring
+        ring = ring + way / np.linalg.norm(way, axis=1)[:, None] * EAVES * 1.41
+    return thing, ring, thing.points[:, 2].min()
+
+
 def hidden(quad, tops):
     middle = quad.mean(0) + hardware.unit(np.cross(quad[1] - quad[0], UP)) * 0.3
     return any(quad[:, 1].min() < top and inside_polygon(middle[None, [0, 2]] * [1, -1], ring)[0] for ring, top in tops)
@@ -520,12 +528,13 @@ def hidden(quad, tops):
 
 def gathered(things, dem, origin, kit=None):
     made, hits = {}, []
-    tops = [(thing.points[:, :2], thing.points[:, 2].min()) for thing in things if thing.kind in ("block", "hip")]
+    tops = [covered(thing) for thing in things if thing.kind in ("block", "hip")]
     for thing in things:
         face = heading(thing.facing)
         foot = None if thing.kind in ("block", "hip") else grounded(thing.points, dem, origin)
         if thing.kind in ("block", "hip"):
-            got, skin = {"block": block, "hip": hip}[thing.kind](thing, lambda quad: above(quad, dem, origin) and not hidden(quad, tops))
+            others = [(ring, top) for other, ring, top in tops if other is not thing]
+            got, skin = {"block": block, "hip": hip}[thing.kind](thing, lambda quad, others=others: above(quad, dem, origin) and not hidden(quad, others))
             hits += skin
         elif thing.kind == "gate":
             got = gate(foot, thing.high, thing.style)

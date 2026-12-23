@@ -277,6 +277,12 @@ def test_a_standing_notice_blocks_a_car_across_its_whole_board():
     assert across[:, 1].min() < 0.1 and across[:, 1].max() > 0.9 + structures.NOTICES["landfill"][1] - 0.1
 
 
+def test_the_two_pillars_beside_the_drive_of_the_home_are_as_high_as_each_other():
+    posts = sorted((t for t in structures.load(DATA / "structures.csv") if t.kind == "gatepost"), key=lambda t: t.points[0, 0])
+    assert len(posts) == 3
+    assert abs(posts[0].high - posts[1].high) <= 0.15 and posts[2].high < posts[1].high - 0.8
+
+
 def test_a_gatepost_is_a_tall_concrete_pillar_with_its_name_plate_on_the_road_face():
     made, hits = one("gatepost", [[0, 0]], high=2.9, style="home_plate", facing=180)
     pillar = np.concatenate([q[0] for q in made["wall_post"]])
@@ -406,3 +412,9 @@ def test_outdoor_units_stand_on_the_ledge_and_the_wall_below_has_dark_slots():
     assert white[:, 1].min() >= 4.0 and white[:, 1].max() < 4.8
     slots = np.concatenate([part[0] for part in made["recess"]])
     assert slots[:, 1].min() == pytest.approx(1.0) and slots[:, 1].max() < 4.0
+
+
+def test_a_house_under_a_hip_roof_keeps_the_windows_on_all_its_sides():
+    made, _ = one("hip", [[0, 0, 7], [14, 0, 7], [14, 10, 7], [0, 10, 7]], high=10, style="window/grey")
+    glass = np.array([part[2][0] for name in ("window_glow", "window_pane") for part in made.get(name, [])])
+    assert len({tuple(np.round(n, 3)) for n in glass}) == 4

@@ -55,6 +55,7 @@ def make_track(out):
         if thing.kind == "ditch":
             thing.extra["levels"] = yard.levels(thing.points, thing.high, dem, ORIGIN)
             dem = yard.mended(dem, thing.points, thing.high, ORIGIN)
+    dem = verge.benched(road, rows, dem)
     everywhere = land.Layered(dem, land.wide(CACHE))
     buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip")]
     materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings, ditches=[(thing.points, thing.high) for thing in things if thing.kind == "ditch"])

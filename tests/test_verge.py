@@ -6,6 +6,7 @@ import pytest
 from test_roadside import Flat
 
 from futatsuzuka import roadside, signboards, structures, verge
+from futatsuzuka.grid import Raster
 from futatsuzuka.road import Road
 from futatsuzuka.roadside import Row
 
@@ -39,6 +40,12 @@ def test_the_gutter_lies_just_outside_the_pavement(side):
     assert p[:, 1].max() == pytest.approx(verge.PROUD, abs=1e-6)
     face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     assert ((face * n[t[:, 0]]).sum(1) > 0).all()
+
+
+def test_a_gutter_lid_is_half_a_metre_long():
+    p, uv, _, _ = verge.gutter(straight(), row("gutter", 20, 60, "left", [0], "lid"), Bank(), (0, 0))["gutter_lid"][0]
+    lids = np.ptp(uv, axis=0).max() * 4
+    assert np.ptp(p[:, 2]) / lids == pytest.approx(0.5, abs=0.01)
 
 
 def test_a_wall_stands_in_front_of_the_bank():
@@ -75,6 +82,19 @@ def test_a_frame_is_a_grid_of_two_metre_cells_with_an_anchor_on_every_crossing()
     over = face[..., 1] - Bank(1.0).sample(face[..., 0], 0)
     assert (over[1:-1, 1:-1] > -0.01).all()
     assert max(over[0].max(), over[-1].max(), over[:, 0].max(), over[:, -1].max()) < -0.2
+
+
+def test_the_foot_of_a_frame_leaves_a_low_strip_beside_the_road():
+    rows = np.mgrid[0:400, 0:160].astype(float)
+    east = -20 + (rows[1] + 0.5) * 0.25
+    dem = Raster(np.maximum(np.abs(east) - 4.0, 0) * 2.0, -20.0, 0.0, 0.25)
+    out = verge.benched(straight(), [row("frame", 20, 40, "right", [1.15, 6.65])], dem)
+    changed = np.flatnonzero((out.array < dem.array - 0.01).any(0))
+    side = np.sign(-20 + (changed + 0.5) * 0.25)
+    assert len(changed) and len(set(side)) == 1
+    x = side[0] * (np.abs(straight().right[0, 0]) + np.array([0.5, 0.9]))
+    north = straight().centre[60, 1]
+    assert (out.sample(x, np.full(2, north)) <= verge.BENCH + 0.15).all()
 
 
 def test_a_frame_stops_where_the_bank_is_level():

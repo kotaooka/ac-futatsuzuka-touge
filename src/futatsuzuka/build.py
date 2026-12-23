@@ -324,7 +324,7 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
 
 
 HELD = {"wall": 1.2, "frame": 0.6, "sheet": 1.2}
-BARE = 3.0
+BARE = 3.3
 
 
 def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=()):

@@ -129,6 +129,13 @@ def test_no_sign_pole_or_mirror_stands_inside_a_cut_slope_or_wall():
     assert buried == []
 
 
+def test_every_pole_and_sign_stands_clear_of_the_foot_of_a_frame_or_wall():
+    rows = roadside.load(DATA / "roadside.csv")
+    thick = {"pole": 0.17, "sign": 0.03, "mirror": 0.05}
+    near = [(r.kind, r.start, r.side) for r in rows if r.kind in thick for f in rows if f.kind in ("frame", "wall") and f.side == r.side and f.start <= r.start <= f.end and r.offsets[0] + thick[r.kind] > f.offsets[0] - 0.3]
+    assert near == []
+
+
 class Bank:
     def sample(self, x, y):
         return np.maximum(np.asarray(x) - 4.0, 0) * 1.5
