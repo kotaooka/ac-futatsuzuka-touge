@@ -7,6 +7,7 @@ import numpy as np
 from . import closing, facade, hardware, roadside, yard
 from .facade import BAY, STOREY
 from .mesh import inside_polygon, to_track
+from .parts import join
 
 UP = hardware.UP
 EAVES = 0.7
@@ -314,16 +315,43 @@ def post(foot, wide, high=3.0):
     return hardware.block(foot + UP * high / 2, ([1, 0, 0], UP, [0, 0, 1]), (wide, high + 1, wide))
 
 
+def formed(foot, high, right, face, wide, deep, chamfer=0.025, bury=0.6):
+    a, b, c = wide / 2, deep / 2, chamfer
+    ring = np.array([[-a + c, b], [a - c, b], [a, b - c], [a, c - b], [a - c, -b], [c - a, -b], [-a, c - b], [-a, b - c], [-a + c, b]])
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ring, axis=0).T))] / POST_SHEET
+    levels = np.array([-bury, high * 0.3, high * 0.65, high - c])
+    parts = []
+    for k in range(8):
+        p, q = (right * x + face * y for x, y in ring[k : k + 2])
+        out = hardware.unit(np.cross(UP, q - p))
+        out = out * np.sign(out @ (p + q))
+        spots = np.stack([foot + p + UP * levels[:, None], foot + q + UP * levels[:, None]], 1).reshape(-1, 3)
+        uv = np.stack([np.tile(run[k : k + 2], len(levels)), np.repeat((high - levels) / POST_SHEET, 2)], -1)
+        parts.append(hardware.wound(spots, uv, np.tile(out, (len(spots), 1)), hardware.lattice(len(levels), 2)))
+    small = ring[:-1] * [(a - c) / a, (b - c) / b]
+    rim = np.concatenate([foot + right * r[:, :1] + face * r[:, 1:] + UP * h for r, h in ((ring[:-1], high - c), (small, high))])
+    t = np.array([[k, (k + 1) % 8, 8 + (k + 1) % 8] for k in range(8)] + [[k, 8 + (k + 1) % 8, 8 + k] for k in range(8)] + [[8, 8 + k, 9 + k] for k in range(1, 7)])
+    flat = np.r_[ring[:-1], small]
+    parts.append(hardware.wound(rim, np.c_[flat[:, 0] / POST_SHEET + 0.5, np.full(16, 0.004) + 0.01 * (flat[:, 1] / deep + 0.5)], np.tile(UP, (16, 1)), t))
+    return join(parts)
+
+
 def gatepost(foot, high, face, style, wide=0.85, deep=0.55):
     right = np.cross(UP, face)
     axes = (right, UP, face)
-    made = {"wall_post": [hardware.block(foot + UP * (high - 0.6) / 2, axes, (wide, high + 0.6, deep))]}
-    if style:
-        made["steel"] = [hardware.block(foot + UP * (high - 0.35) + face * (deep / 2 + 0.04) + right * k * 0.12, axes, (0.12, 0.1, 0.08)) for k in (-1, 1)]
+    made = {"wall_post": [formed(foot, high, right, face, wide, deep)]}
+    if high > 2.5:
+        made["trim_white"] = [hardware.block(foot + UP * (high - 0.55) + face * (deep / 2 + 0.03), axes, (0.13, 0.1, 0.06))]
+    if style == "intercom":
+        pipe = foot + face * (deep / 2 + 0.02) - right * wide * 0.34
+        made["trim_white"] = [hardware.block(foot + UP * (high - 0.55) + face * (deep / 2 + 0.05) - right * wide * 0.3, axes, (0.24, 0.32, 0.1))]
+        made["steel"] = [hardware.rod(pipe - UP * 0.3, pipe + UP * (high - 0.7), 0.014, 8)]
+    elif style:
         made[f"sign_{style}"] = [picture(foot + UP * (high - 1.6) + face * (deep / 2 + 0.02), face, 0.45, 1.2)]
     return made
 
 
+POST_SHEET = 3.2
 RIBBED = np.array([[0.05, 0.95], [0.085, 0.93], [0.085, 0.845], [0.015, 0.805], [0.015, 0.76], [0.085, 0.68], [0.085, 0.595], [0.05, 0.58]])
 SLEEVE = np.array([[0.05, 0.96], [0.1, 0.94], [0.1, 0.85], [0.1, 0.81], [0.1, 0.765], [0.1, 0.68], [0.1, 0.575], [0.05, 0.56]])
 SLEEVE_LONG = 0.55

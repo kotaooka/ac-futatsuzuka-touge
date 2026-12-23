@@ -30,6 +30,11 @@ RIB = 0.22
 RIB_GAP = 2.0
 RIB_ROWS = 1.1
 RIB_CELLS = 4
+RIB_DEEP = 0.16
+RIB_SHEET = 2.0
+CELLS_WIDE = 4
+CELLS_TALL = 2
+LITTER = 0.05
 LEVEL = 0.93
 TUCK = 0.4
 BENCH = 0.25
@@ -146,31 +151,63 @@ def cap(front, back, outward):
     return hardware.wound(p, uv, np.tile(outward, (len(p), 1)), t)
 
 
-def beam(a, b, normal, wide):
-    way = hardware.unit(b - a)
-    normal = hardware.unit(normal - way * (normal @ way))
-    return hardware.block((a + b) / 2, (way, normal, np.cross(way, normal)), (np.linalg.norm(b - a) + 0.02, wide, wide), uv=(0.1, 0.3), spread=0.12)
+def rib(path, normal, wide, start=0.0, deep=RIB_DEEP):
+    way = hardware.unit(np.gradient(path, axis=0))
+    normal = hardware.unit(normal - way * (normal * way).sum(1)[:, None])
+    side = np.cross(way, normal)
+    along = start + np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))] / RIB_SHEET
+    half, top = wide / 2, wide / 2
+    parts = []
+    for rows, out, across in (
+        ([(half, -deep), (half, 0.03), (half, top - 0.012), (half - 0.012, top)], side, (0.0, 0.14, 0.24, 0.26)),
+        ([(half - 0.012, top), (0.012 - half, top)], normal, (0.26, 0.74)),
+        ([(0.012 - half, top), (-half, top - 0.012), (-half, 0.03), (-half, -deep)], -side, (0.74, 0.76, 0.86, 1.0)),
+    ):
+        p = np.stack([path + side * a + normal * b for a, b in rows], 1)
+        uv = np.stack(np.broadcast_arrays(np.array(across)[None], along[:, None]), -1)
+        parts.append(hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.repeat(out, len(rows), 0), hardware.lattice(len(path), len(rows))))
+    for k, out in ((0, -way[0]), (-1, way[-1])):
+        q = np.array([path[k] + side[k] * a + normal[k] * b for a, b in ((half, -deep), (-half, -deep), (-half, top), (half, top))])
+        parts.append(hardware.wound(q, np.array([[0, 0], [1, 0], [1, 0.1], [0, 0.1]]) + [0, along[k]], np.tile(out, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    return join(parts)
+
+
+def ribs_of(line, n, steep):
+    out = []
+    half = RIB_CELLS // 2
+    for axis in (0, 1):
+        at, up, held = (np.moveaxis(a, axis, 0) for a in (line, n, steep))
+        for row in range(0, at.shape[1], RIB_CELLS):
+            for i in range(0, len(at) - half, half):
+                if not (held[i, row] and held[i + half, row]):
+                    continue
+                path, normal = at[i : i + half + 1, row], up[i : i + half + 1, row]
+                spot = np.arange(half + 1.0)
+                inset = RIB * 0.7 / np.linalg.norm(path[1:] - path[:-1], axis=1)
+                spot = np.sort(np.r_[spot, inset[0] if i % RIB_CELLS == 0 else half - inset[-1]])
+                path, normal = (np.stack([np.interp(spot, np.arange(half + 1), a[:, k]) for k in range(3)], 1) for a in (path, normal))
+                out.append(rib(path, normal, RIB, (i * 0.13 + row * 0.37 + axis * 0.21) % 1))
+    return out
 
 
 def frame(road, row, dem, origin):
     p, n = slope(road, row, dem, origin, RIB_GAP / RIB_CELLS, RIB_ROWS / RIB_CELLS)
     rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
     proud = np.maximum(np.nan_to_num(rough - p[..., 1]), 0) * n[..., 1]
-    face = p + n * (0.03 + np.minimum(gaussian_filter(maximum_filter(proud, 3), 0.7), 0.3))[..., None]
+    swell = 0.03 + np.minimum(gaussian_filter(maximum_filter(proud, 3), 0.7), 0.3)
+    face = p + n * swell[..., None]
     steep = n[..., 1] < LEVEL
-    line = p + n * (0.05 + gaussian_filter(np.minimum(proud, 0.3), (3, 3)))[..., None]
-    pairs = [((i, k), (i, k + 2)) for i in range(0, len(p), RIB_CELLS) for k in range(0, p.shape[1] - 2, 2)]
-    pairs += [((i, k), (i + 2, k)) for k in range(0, p.shape[1], RIB_CELLS) for i in range(0, len(p) - 2, 2)]
-    ribs = [beam(line[a], line[b], n[a] + n[b], RIB) for a, b in pairs if steep[a] and steep[b]]
+    line = p + n * (0.04 + np.maximum(swell, gaussian_filter(swell, 2)))[..., None]
+    ribs = ribs_of(line, n, steep)
     bolts = [anchor(line[i, k] + n[i, k] * RIB / 2, n[i, k]) for i in range(0, len(p), RIB_CELLS) for k in range(0, p.shape[1], RIB_CELLS) if steep[i, k]]
+    face = face + n * (LITTER * np.array([1.0, 0.8, 0.1, 0.0])[np.arange(p.shape[1]) % RIB_CELLS])[None, :, None]
     face = np.where(steep[..., None], face, p - n * TUCK)
     rim = np.pad(p - n * TUCK, ((1, 1), (1, 1), (0, 0)), mode="edge")
     rim[1:-1, 1:-1] = face
     face, normal = rim, np.pad(n, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
-    up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
-    uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
-    return {"gutter_plain": ribs, "steel": bolts, "shrub": sprigs(line, n, steep), "face_frame": [hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))]}
+    i, k = np.mgrid[-1 : len(p) + 1, -1 : p.shape[1] + 1]
+    uv = np.stack([i / RIB_CELLS / CELLS_WIDE, -k / RIB_CELLS / CELLS_TALL], -1)
+    return {"rib_concrete": ribs, "steel": bolts, "shrub": sprigs(p + n * swell[..., None], n, steep), "face_frame": [hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))]}
 
 
 def sprigs(line, n, steep, seed=23):

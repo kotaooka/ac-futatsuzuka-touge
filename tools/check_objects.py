@@ -21,7 +21,7 @@ from futatsuzuka.kn5 import read_kn5
 from futatsuzuka.mesh import inside_polygon
 
 FLOOR = ("1ROAD", "1GROUND")
-LONG = re.compile("OBJ_(wall_|face_|gutter_|hedge|sheet|grave)")
+LONG = re.compile("OBJ_(wall_|face_|gutter_|rib_|hedge|sheet|grave)")
 HOLLOW = re.compile("OBJ_(face_|hedge)")
 LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "VINE", "FAR_", "OBJ_spray", "OBJ_shrub", "OBJ_tuft")
 PAINT = ("LINE_", "OBJ_white", "OBJ_yellow", "OBJ_manhole")
@@ -404,7 +404,7 @@ def main():
     began = time.time()
     spots, label, high, names, pairs = solids(groups, floor, report)
     began = timed("solids", began)
-    bases(spots, label, high, names, scene([m for m in shown if m.name.startswith((*FLOOR, "OBJ_roof"))]), report, groups, floor)
+    bases(spots, label, high, names, scene([m for m in shown if m.name.startswith((*FLOOR, "OBJ_roof", "OBJ_face_"))]), report, groups, floor)
     began = timed("bases", began)
     signs(groups, floor, others, report)
     began = timed("signs", began)

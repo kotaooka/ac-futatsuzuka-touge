@@ -69,7 +69,7 @@ def test_no_lump_of_the_bank_sticks_out_of_a_wall():
 
 
 def test_ribs_follow_the_bank():
-    parts = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 3.4]), Bank(1.0), (0, 0))["gutter_plain"]
+    parts = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 3.4]), Bank(1.0), (0, 0))["rib_concrete"]
     p = np.concatenate([part[0] for part in parts])
     assert np.abs(p[:, 1] - Bank(1.0).sample(p[:, 0], 0)).max() < 0.6
     assert np.abs(p[:, 0]).min() > 4.4
@@ -99,7 +99,24 @@ def test_the_foot_of_a_frame_leaves_a_low_strip_beside_the_road():
 
 def test_a_frame_stops_where_the_bank_is_level():
     made = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 6.3]), Bank(0.1), (0, 0))
-    assert not made["gutter_plain"] and not made["steel"]
+    assert not made["rib_concrete"] and not made["steel"]
+
+
+def test_every_rib_is_bedded_in_the_face_and_stands_proud_of_it():
+    made = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 6.3]), Lumpy(1.0), (0, 0))
+    face = made["face_frame"][0][0].reshape(-1, 23, 3)[1:-1, 1:-1].reshape(-1, 3)
+    normal = made["face_frame"][0][2].reshape(-1, 23, 3)[1:-1, 1:-1].reshape(-1, 3)
+    for p, *_ in made["rib_concrete"]:
+        near = np.linalg.norm(p[:, None] - face[None], axis=2).argmin(1)
+        away = ((p - face[near]) * normal[near]).sum(1)
+        assert away.min() < 0.02 and away.max() > 0.05
+
+
+def test_the_fallen_leaves_lie_at_the_bottom_of_every_cell():
+    made = verge.frame(straight(), row("frame", 20, 40, "right", [0.8, 6.3]), Bank(1.0), (0, 0))
+    down = made["face_frame"][0][1].reshape(-1, 23, 2)[1:-1, 1:-1, 1]
+    assert np.allclose(down[:, :: verge.RIB_CELLS] * 2 % 1, 0)
+    assert (np.diff(down, axis=1) < 0).all()
 
 
 def test_flags_hang_clear_above_the_road():
@@ -351,14 +368,14 @@ def test_junction_paint_stays_on_the_pavement():
 
     shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
     roads = [land.outline(kind, knots, (0, 0)) for _, kind, knots in land.load(DATA / "paved.csv") if kind == "road"]
+    rim = np.concatenate([land.ringed(shape, 0.05) for shape in shapes])
+    open_rim = rim[~np.any([inside_polygon(rim, r) | (edge_gap(rim, r) < 0.1) for r in roads], axis=0)]
     for kind, points, width, _ in verge.load_marks(DATA / "marks.csv"):
         if kind not in ("line", "curve", "crosswalk"):
             continue
         p = points[:, :2]
         dense = verge.smooth(p, 0.05) if kind == "curve" else np.vstack([np.linspace(a, b, 60) for a, b in itertools.pairwise(p)])
         need = 0.05 if kind == "crosswalk" else width / 2 + 0.05
-        rim = np.concatenate([land.ringed(shape, 0.05) for shape in shapes])
-        open_rim = rim[~np.any([inside_polygon(rim, r) | (edge_gap(rim, r) < 0.1) for r in roads], axis=0)]
         gap = np.hypot(*(dense[:, None] - open_rim[None]).transpose(2, 0, 1)).min(1)
         on = np.any([inside_polygon(dense, shape) for shape in shapes], axis=0) | np.any([inside_polygon(dense, r) for r in roads], axis=0)
         near = gap < 2

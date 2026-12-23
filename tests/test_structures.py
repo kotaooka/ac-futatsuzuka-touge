@@ -287,11 +287,25 @@ def test_a_gatepost_is_a_tall_concrete_pillar_with_its_name_plate_on_the_road_fa
     made, hits = one("gatepost", [[0, 0]], high=2.9, style="home_plate", facing=180)
     pillar = np.concatenate([q[0] for q in made["wall_post"]])
     assert pillar[:, 1].max() == pytest.approx(2.9, abs=0.02)
+    assert len(np.unique(np.round(pillar[:, 0], 3))) >= 4
     assert 0.7 < np.ptp(pillar[:, 0]) < 1.0 and 0.4 < np.ptp(pillar[:, 2]) < 0.7
     plate = made["sign_home_plate"][0][0]
     assert np.ptp(plate[:, 1]) > 2 * np.ptp(plate[:, 0])
     assert plate[:, 2].min() > pillar[:, 2].max() - 0.01
     assert len(hits) == 1
+
+
+def test_the_stains_of_a_gatepost_run_down_from_its_top():
+    made, _ = one("gatepost", [[0, 0]], high=2.9, facing=180)
+    for p, uv, n, _ in made["wall_post"]:
+        side = np.abs(n[:, 1]) < 0.5
+        assert np.allclose(uv[side, 1], (2.9 - p[side, 1]) / structures.POST_SHEET, atol=0.02)
+
+
+def test_the_low_gatepost_carries_the_intercom():
+    made, _ = one("gatepost", [[0, 0]], high=1.9, style="intercom", facing=180)
+    box = made["trim_white"][0][0]
+    assert 1.0 < box[:, 1].min() and box[:, 1].max() < 1.6 and not any(name.startswith("sign_") for name in made)
 
 
 def test_a_slatted_gate_is_close_set_brown_slats_across_the_opening():

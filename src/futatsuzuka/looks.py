@@ -232,7 +232,6 @@ def houses(stock, concrete, rng):
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
-    out["wall_post"] = picture(aged(np.array([112, 112, 104]) * surface(stock, "worn_mossy_plasterwall", keep=0.7, gain=0.9) * (0.6 + 0.4 * grain), 0.55))
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
     out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
@@ -259,6 +258,55 @@ def houses(stock, concrete, rng):
     out |= {f"signal_{name}_{state}": lens(colour, state == "on") for name, colour in LENSES.items() for state in ("on", "off", "flash")}
     out |= {"walk_stop": walker(0), "walk_go": walker(1)}
     return out
+
+
+def crusted(stock, rng, size=1024):
+    grey = surface(stock, "mossy_rock", 2, 2, size=size).mean(-1)
+    return 0.55 * (grey.mean() - grey) / grey.std() + 0.45 * cloud(rng, (size, size), 1.5) + 0.5 * cloud(rng, (size, size), 5)
+
+
+def formwork(stock, rng, size=1024, tall=3.2):
+    y, x = np.mgrid[0:size, 0:size] / size * tall
+    shape = (size, size)
+    base = np.array([128, 125, 114]) * surface(stock, "concrete_wall_008", size=size, gain=0.8)
+    base = base * (1 + 0.1 * cloud(rng, shape, (110, 60)))[..., None]
+    streak = cloud(rng, shape, (170, 5)) + 0.6 * cloud(rng, shape, (60, 14))
+    soot, rough = np.array([30, 31, 27]), crusted(stock, rng)
+    base = blend(base, soot, 0.75 * ramp(0.55 * streak + 0.4 * rough + 1.9 * np.exp(-y / 0.45) - 0.5 * np.clip(y - 0.8, 0, 1), 0.1, 1.9))
+    base = blend(base, soot, 0.5 * ramp(0.8 * cloud(rng, shape, (46, 30)) + 0.7 * rough, 0.7, 2.0))
+    base = blend(base, np.array([134, 132, 122]), 0.3 * ramp(streak, -1.2, -2.6) * ramp(y, 0.3, 1.0))
+    base = blend(base, ALGAE * 0.7, 0.5 * ramp(0.7 * cloud(rng, shape, 45) + 0.7 * rough + 1.2 * np.clip(y - 2.2, 0, 1), 0.9, 2.2))
+    hole = np.hypot((x % 0.4) - 0.2, ((y - 0.25) % 0.6) - 0.3)
+    base = blend(base, np.array([26, 26, 24]), ramp(hole, 0.014, 0.009))
+    base = blend(base, base * 1.25, 0.8 * ramp(np.abs(hole - 0.017), 0.005, 0.001))
+    seam = np.minimum(np.abs(y - 1.5 - 0.004 * np.sin(x * 9)), 9)
+    return picture(blend(base, np.array([44, 44, 40]), 0.8 * ramp(seam, 0.007, 0.002)))
+
+
+def cribs(stock, rng, wide=2048, tall=1024):
+    shape = (tall, wide)
+    low = (np.arange(tall)[:, None] % (tall // 2)) / (tall // 2)
+    rock = np.tile(surface(stock, "mossy_rock", gain=1.25), (1, 2, 1))
+    fine = np.tile(surface(stock, "concrete_wall_008", gain=1.1), (1, 2, 1))
+    base = np.array([74, 77, 77]) * rock * (0.7 + 0.3 * fine)
+    base = blend(base, np.array([36, 38, 36]), 0.55 * ramp(cloud(rng, shape, (70, 9)) + 1.2 * np.exp(-low / 0.12), 0.3, 2.2))
+    base = blend(base, ALGAE * 0.8, 0.5 * ramp(0.8 * cloud(rng, shape, 40) + 0.6 * np.tile(crusted(stock, rng), (1, 2)), 1.0, 2.2))
+    leaves = np.tile(photo(stock, "forest_leaves_04"), (1, 2, 1))
+    leaves = blend(leaves, leaves.mean(-1, keepdims=True) * np.array([1.06, 0.98, 0.86]), 0.7) * 0.58
+    edge = 0.62 + 0.11 * cloud(rng, shape, (40, 90)) + 0.05 * cloud(rng, shape, 7)
+    base = base * (1 - 0.45 * ramp(low, edge - 0.12, edge) * (1 - ramp(low, edge, edge + 0.02)))
+    face = blend(base, leaves * (0.62 + 0.38 * ramp(low, edge, edge + 0.12)), ramp(low, edge - 0.012, edge + 0.012))
+    face = blend(face, leaves, 0.85 * ramp(cloud(rng, shape, 6) + 0.6 * cloud(rng, shape, 30), 2.2, 2.6))
+    size = (1024, 512)
+    u = np.arange(size[1])[None] / size[1]
+    rough = crusted(stock, rng)[:, ::2]
+    bar = np.array([86, 88, 82]) * surface(stock, "concrete_wall_008", gain=0.9)[:, ::2]
+    bar = blend(bar, np.array([42, 43, 38]), 0.75 * ramp(0.8 * cloud(rng, size, (70, 30)) + 0.4 * cloud(rng, size, (120, 7)) + 0.6 * rough, 0.0, 2.0))
+    bar = blend(bar, np.array([98, 78, 44]), 0.45 * ramp(rough + 0.8 * cloud(rng, size, 40), 1.7, 2.8))
+    bar = blend(bar, np.array([150, 150, 142]), 0.35 * ramp(cloud(rng, size, (150, 5)) - 0.4 * rough, 1.6, 2.8))
+    bar = blend(bar, ALGAE * 0.8, 0.5 * ramp(0.8 * cloud(rng, size, 40) + 0.6 * rough, 1.1, 2.3))
+    bar = blend(bar, bar * 1.22, 0.7 * np.maximum(ramp(np.abs(u - 0.26), 0.014, 0.004), ramp(np.abs(u - 0.74), 0.014, 0.004)))
+    return {"face_frame": picture(face), "rib_concrete": picture(bar)}
 
 
 def sashes(rng, size=256):
@@ -371,9 +419,7 @@ def pictures(cache):
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
     lumps = surface(stock, "mossy_rock", 2, 2, gain=1.1)
     out["face_black"] = picture(blend(np.array([62, 62, 58]) * lumps, np.array([40, 42, 32]), 0.5 * ramp(cloud(rng, (1024, 1024), (90, 20)), 0.2, 1.8)))
-    fallen = np.tile(photo(stock, "forest_leaves_04", 512), (2, 2, 1))
-    fallen = blend(fallen, fallen.mean(-1, keepdims=True) * np.array([1.08, 1.0, 0.86]), 0.72) * 0.6
-    out["face_frame"] = picture(blend(np.array([70, 73, 70]) * lumps, fallen, ramp(cloud(rng, (1024, 1024), 45) + 0.8 * cloud(rng, (1024, 1024), 9), -1.6, 1.2)))
+    out |= cribs(stock, np.random.default_rng(61)) | {"wall_post": formwork(stock, np.random.default_rng(62))}
     out["flag"] = Image.new("RGB", (16, 16), (214, 46, 30))
     link = model_photo(stock, "modular_chainlink_fence", "wire")
     seen = np.clip((link.max(-1) - 14) / 26, 0, 1) * 255
