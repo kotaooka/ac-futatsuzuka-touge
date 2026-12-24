@@ -6,8 +6,6 @@
 
 道の形、勾配、道幅、まわりの地形は、東京都の 0.25 m 標高データから起こしました。頂上側の T 字路から、ふもと側の Y 字路までを走れます。下りと上りがあり、どちらも左側車線を走ります。
 
-**制作中です。まだ配布していません。**
-
 実際の場所：[Google マップで見る](https://www.google.com/maps?q=35.7576,139.2535)
 
 ![石積みの擁壁の下のカーブ](docs/images/course-stone-wall.jpg)
@@ -20,7 +18,7 @@
 
 ## 入れ方
 
-1. リリースのページから `ko_futatsuzuka_pass-（版番号）.zip` をダウンロードする（まだ公開していません）
+1. [リリースのページ](https://github.com/kotaooka/ac-futatsuzuka-touge/releases)から `ko_futatsuzuka_pass-（版番号）.zip` をダウンロードする
 2. Content Manager に zip をドラッグし、「Install」を押す
    - 手で入れるときは、zip の中の `content` フォルダを Assetto Corsa のフォルダに上書きする
 3. コースの一覧で「Futatsuzuka Pass」を選ぶ

@@ -6,8 +6,6 @@ English | [日本語](README.ja.md)
 
 The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The track runs from the T-junction at the top to the Y-junction at the bottom, and is driven either way, downhill or uphill, in the left lane.
 
-**Work in progress. There is no release yet.**
-
 The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,139.2535)
 
 ![A bend below a stone retaining wall](docs/images/course-stone-wall.jpg)
@@ -20,7 +18,7 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 
 ## Install
 
-1. Download `ko_futatsuzuka_pass-<version>.zip` from the releases page (not published yet)
+1. Download `ko_futatsuzuka_pass-<version>.zip` from the [releases page](https://github.com/kotaooka/ac-futatsuzuka-touge/releases)
 2. Drag the zip onto Content Manager and press "Install"
    - To install by hand, copy the `content` folder in the zip over your Assetto Corsa folder
 3. Choose "Futatsuzuka Pass" in the track list
