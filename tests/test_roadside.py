@@ -3,7 +3,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from futatsuzuka import build, kit, paint, roadside, structures, verge
+from futatsuzuka import (
+    build,
+    closing,
+    hardware,
+    kit,
+    paint,
+    roadside,
+    structures,
+    verge,
+)
 from futatsuzuka.road import Road
 from futatsuzuka.roadside import Row
 
@@ -172,3 +181,9 @@ def test_no_tuft_hangs_in_the_air_beside_a_narrow_kerb():
     gap = feet[..., 1] - ground.sample(feet[..., 0], -feet[..., 2])
     assert len(cards) > 100
     assert gap.min(1).max() < 0.06
+
+
+def test_no_barrier_is_two_faces_in_the_same_place():
+    line = np.c_[np.arange(0.0, 9.0), np.zeros(9), np.zeros(9)]
+    for p, _, _, t in (roadside.barrier(line), *closing.curtain(line, 1.0, 4.0)):
+        assert not hardware.doubled(p, t).any()

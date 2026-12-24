@@ -379,7 +379,7 @@ def panel(low, right, wide, high):
 
 
 def barrier(path, low=-0.5, high=1.0):
-    return curtain(path + UP * low, path + UP * high, 1.0)
+    return hardware.slab(path + UP * low, path + UP * high)
 
 
 def chunked(road, row, dem, origin, seed, tall, ground=True, long=25.0, wild=0.045):

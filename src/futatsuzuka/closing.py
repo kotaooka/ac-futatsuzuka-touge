@@ -86,10 +86,7 @@ def closure(foot, face, picture, boards=("closed", "works")):
 
 
 def curtain(line, low, high):
-    p = np.stack([line - UP * low, line + UP * high], 1)
-    n = np.repeat(hardware.unit(np.cross(np.gradient(line, axis=0) * [1, 0, 1], UP))[:, None], 2, 1).reshape(-1, 3)
-    uv = np.zeros((len(p) * 2, 2))
-    return [hardware.wound(p.reshape(-1, 3), uv, side * n, hardware.lattice(len(line), 2)) for side in (1, -1)]
+    return [hardware.slab(line - UP * low, line + UP * high)]
 
 
 def outline(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTION):

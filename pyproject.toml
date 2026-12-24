@@ -1,6 +1,6 @@
 [project]
 name = "futatsuzuka"
-version = "0.1.1"
+version = "0.1.2"
 description = "Builds the Futatsuzuka Pass (Tokyo) Assetto Corsa track from open map data"
 readme = "README.md"
 requires-python = ">=3.11"

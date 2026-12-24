@@ -319,7 +319,7 @@ def gathered(road, rows, dem, origin):
             made.setdefault(name, []).extend(group)
         if row.kind in SOLID:
             foot, level, _ = line_of(road, row, dem, origin, 1.0)
-            hits.append(roadside.curtain(np.minimum(foot, level) - UP * 0.5, np.maximum(foot, level) + UP * 1.5, 1.0))
+            hits.append(hardware.slab(np.minimum(foot, level) - UP * 0.5, np.maximum(foot, level) + UP * 1.5))
         elif row.kind == "flags":
             hits += [hardware.block(np.r_[at[0, 0] - origin[0], z[0] + 1, origin[1] - at[0, 1]], ([1, 0, 0], UP, [0, 0, 1]), (0.12, 4.0, 0.12)) for at, _, z in (roadside.beside(road, side, np.array([row.start]), np.array([2.0])) for side in ("left", "right"))]
         elif row.kind in ("wall", "frame"):
