@@ -177,6 +177,10 @@ def by_tile(points, tris):
         yield tuple(int(v) for v in kinds[g]), used, t
 
 
+def lit(spot, tris, mine):
+    return Mesh("x", spot, spot[:, [0, 2]], tris[mine], "x").normals()
+
+
 def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=()):
     lanes = land.lanes(others, whole_dem or dem, origin, mouths=shapes) if len(others) else []
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
@@ -187,33 +191,36 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
     points = settled(points, road, whole_dem or dem, shapes)
     for line, wide in ditches:
         points = yard.dug(points, line, wide, dem, origin)
+    bed = points.copy()
     if lanes:
-        points = land.sunk(points, outlines, drawn.Floor(lanes, None, origin), shapes)
+        cover = drawn.Floor(lanes, None, origin)
+        points = land.sunk(points, outlines, cover, shapes)
         for line, wide in ditches:
             points = yard.dug(points, line, wide, dem, origin, brim=False)
+        bed = land.bedded(points, outlines, cover, shapes) if len(shapes) else points
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & at_mouth(road, middle)
     for wedge in soil:
         paved &= ~inside_polygon(middle, wedge)
     hidden = under_joint(points[:, :2][tris], outlines, shapes)
     near = (cKDTree(road.centre).query(middle)[0] < NEAR) & ~hidden
-    spot = to_track(points, origin)
-    whole = Mesh("x", spot, spot[:, [0, 2]], tris, "x").normals()
+    spot, soil_spot = to_track(points, origin), to_track(bed, origin)
+    top, soft = lit(spot, tris, paved), lit(soil_spot, tris, ~paved)
     jobs, meshes = {}, []
     for mesh in road_meshes(road, origin, length=100):
         world = np.c_[mesh.points[:, 0] + origin[0], origin[1] - mesh.points[:, 2], mesh.points[:, 1]]
         for key, used, tri in by_tile(world, mesh.triangles):
             jobs[key] = True
             meshes.append(Mesh(f"1ROAD_{len(meshes):03d}", mesh.points[used], paint.tile_uv(world[used], key), tri, f"road_{key[0]}_{key[1]}", normal=mesh.normals()[used]))
-    for name, look, mine in (("1ROAD_J", "road", paved), ("1GROUND", "ground", near & ~paved)):
+    for name, look, mine, high, normal in (("1ROAD_J", "road", paved, spot, top), ("1GROUND", "ground", near & ~paved, soil_spot, soft)):
         for key, used, tri in by_tile(points, tris[mine]):
             jobs[key] = jobs.get(key, False) or look == "road"
-            meshes.append(Mesh(f"{name}_{len(meshes):03d}", spot[used], paint.tile_uv(points[used], key), tri, f"{look}_{key[0]}_{key[1]}", normal=whole[used]))
+            meshes.append(Mesh(f"{name}_{len(meshes):03d}", high[used], paint.tile_uv(points[used], key), tri, f"{look}_{key[0]}_{key[1]}", normal=normal[used]))
     far = ~near & ~paved & ~hidden
     sheets = land.sheet_of(middle[far], origin)
     for number, used, tri in split_by_chunk(points, tris[far], sheets[:, 0] * 100 + sheets[:, 1]):
         key = divmod(number, 100)
-        meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", spot[used], land.sheet_uv(points[used], key, origin), tri, f"land_{key[0]}_{key[1]}", normal=whole[used]))
+        meshes.append(Mesh(f"1GROUND_{len(meshes):03d}", soil_spot[used], land.sheet_uv(points[used], key, origin), tri, f"land_{key[0]}_{key[1]}", normal=soft[used]))
     meshes += markings(road, lines, dividers, origin, drawn.Floor(meshes, None, origin))
     for number, (key, used, tri) in enumerate(by_tile(points, tris[paved])):
         hung, flap, source = skirt(spot[used], tri)

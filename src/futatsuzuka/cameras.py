@@ -7,8 +7,10 @@ from .mesh import to_track
 
 VOXEL = 0.4
 REACH = 60.0
-SKIP = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR", "LINE")
-THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "shrub", "creeper", "flag", "white", "yellow", "road_red", "road_green", "road_pale")
+LEAF_REACH = 35.0
+SKIP = ("FAR_meadow", "LINE")
+LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR")
+THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "creeper", "flag", "white", "yellow", "road_red", "road_green", "road_pale")
 FLOOR = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER")
 PAVED = ("1ROAD",)
 SHIFT = 1 << 20
@@ -79,15 +81,16 @@ class Scene:
                 continue
             p = np.asarray(m.points, float)
             t = np.asarray(m.triangles, np.int64)
+            leafy = m.name.startswith(LEAVES)
             if tree is not None:
                 corners = p[t]
                 middle = corners.mean(1)
                 spread = np.abs(corners - middle[:, None]).max((1, 2))
-                t = t[tree.query(middle[:, [0, 2]])[0] <= reach + spread]
+                t = t[tree.query(middle[:, [0, 2]])[0] <= (min(reach, LEAF_REACH) if leafy else reach) + spread]
                 if not len(t):
                     continue
             floor = m.name.startswith(FLOOR)
-            for q in scatter(p, t, size * 0.7):
+            for q in scatter(p, t, size * (1.0 if leafy else 0.7)):
                 cell = np.floor(q / size).astype(np.int64) + SHIFT
                 solid.append(np.unique((cell[:, 0] << 42) | (cell[:, 1] << 21) | cell[:, 2]))
                 if floor:

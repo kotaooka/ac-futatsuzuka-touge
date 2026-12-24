@@ -76,3 +76,11 @@ def test_a_painted_tile_is_kept_only_while_the_ground_under_it_is_the_same():
     edge = heights.copy()
     edge[row, int((100 + STRIDE + 3.6) * 4)] = 0.5
     assert build.relief(Raster(edge, -100.0, 300.0, 0.25), (0, 0)) != before[0, 0]
+
+
+def test_paving_that_ends_at_sunken_ground_is_lit_as_flat_up_to_its_rim():
+    points = np.array([[0, 0, 0], [0, 0, 2], [2, 0, 0], [2, 0, 2], [2.2, -0.4, 0], [2.2, -0.4, 2]], float)
+    tris = np.array([[0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]])
+    paved = np.array([True, True, False, False])
+    assert np.allclose(build.lit(points, tris, paved)[:4], [0, 1, 0])
+    assert build.lit(points, tris, ~paved)[2:, 1].max() < 0.6

@@ -92,6 +92,29 @@ def test_the_ground_runs_under_a_side_road_and_meets_its_edge():
     assert (after[gap > 7, 2] == before[gap > 7, 2]).all()
 
 
+def test_the_rim_of_the_junction_keeps_its_height_where_a_lot_runs_over_it():
+    junction = np.array([[0.0, 0], [21.3, -4.7], [26.1, 13.2], [3.7, 17.9]])
+    lot = junction + [3.0, 9.0]
+    lane = drawn.Floor(land.lanes([("yard", "lot", lot)], Slope(), (0, 0)), None, (0, 0))
+    rim = land.ringed(junction, 0.3)
+    before = np.c_[rim, Slope().sample(*rim.T)]
+    assert inside_polygon(rim, lot).sum() > 20
+    assert np.allclose(land.sunk(before, [lot], lane, [junction]), before)
+
+
+def test_the_soil_beside_the_rim_of_the_junction_stays_under_the_lot():
+    junction = np.array([[0.0, 0], [21.3, -4.7], [26.1, 13.2], [3.7, 17.9]])
+    lot = junction + [3.0, 9.0]
+    lane = drawn.Floor(land.lanes([("yard", "lot", lot)], Slope(), (0, 0)), None, (0, 0))
+    rim = land.ringed(junction, 0.3)
+    before = np.c_[rim, Slope().sample(*rim.T)]
+    bed = land.bedded(before, [lot], lane, [junction])
+    under = inside_polygon(rim, lot)
+    top = lane.sample(*rim[under].T)
+    assert (bed[under, 2] < top - 0.005)[np.isfinite(top)].all()
+    assert np.allclose(bed[~under & (cKDTree(land.ringed(lot, 0.05)).query(rim)[0] > 0.1)], before[~under & (cKDTree(land.ringed(lot, 0.05)).query(rim)[0] > 0.1)])
+
+
 def test_a_yard_covers_its_whole_outline():
     ring = np.array([[0, 0], [30, 0], [30, 20], [15, 8], [0, 20]], float)
     p, _, normal, tris = land.lot_parts(ring, Slope(), (0, 0))
