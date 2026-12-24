@@ -6,8 +6,14 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT = ROOT / "cache" / "fonts" / "ZenMaruGothic-Bold.ttf"
+SANS = Path("C:/Windows/Fonts")
 MIST = (38, 48, 48)
+NIGHT = (12, 14, 18)
+TITLE = (
+    (59, 415, 100, "Black", (255, 255, 255), "Futatsuzuka Pass"),
+    (68, 462, 36, "Bold", (232, 238, 234), "for Assetto Corsa  ·  二ツ塚峠（日の出町）"),
+    (68, 506, 27, "Medium", (190, 200, 196), "Built from Tokyo's public point cloud data"),
+)
 
 
 def framed(path, size):
@@ -43,22 +49,24 @@ def icon(photo, out):
 
 
 def card(photo, out):
-    ground = framed(photo, (1280, 640))
-    shade = Image.fromarray((np.linspace(215, 0, 1280) * np.ones((640, 1))).clip(0, 190).astype(np.uint8))
-    ground.paste(Image.new("RGB", (1280, 640), (12, 20, 14)), (0, 0), shade)
+    ground = ImageEnhance.Color(framed(photo, (1280, 640))).enhance(0.8)
+    down, across = np.linspace(0, 1, 640)[:, None], np.linspace(1, 0, 1280)[None]
+    shade = Image.fromarray((255 * (0.56 + 0.16 * down + 0.14 * across)).clip(0, 255).astype(np.uint8))
+    ground.paste(Image.new("RGB", (1280, 640), NIGHT), (0, 0), shade)
     draw = ImageDraw.Draw(ground)
-    for y, size, text in ((190, 84, "Futatsuzuka Pass"), (300, 44, "二ツ塚峠  Hinode, Tokyo"), (400, 32, "Assetto Corsa track from public point cloud data")):
-        draw.text((80, y), text, font=ImageFont.truetype(str(FONT), size), fill="white")
-    ground.save(out, quality=90)
+    for x, y, size, weight, colour, text in TITLE:
+        draw.text((x, y), text, font=ImageFont.truetype(str(SANS / f"NotoSansJP-{weight}.otf"), size), fill=colour, anchor="ls")
+    ground.save(out, quality=92)
 
 
 def main():
     parser = argparse.ArgumentParser(description="投稿サイトのアイコンと、GitHub のソーシャルプレビューを作る")
-    parser.add_argument("photo")
+    parser.add_argument("icon", help="アイコンの写真")
+    parser.add_argument("card", help="ソーシャルプレビューの写真")
     parser.add_argument("--out", default=str(ROOT / "docs" / "images"))
     args = parser.parse_args()
-    icon(args.photo, Path(args.out) / "icon.png")
-    card(args.photo, Path(args.out) / "social-preview.jpg")
+    icon(args.icon, Path(args.out) / "icon.png")
+    card(args.card, Path(args.out) / "social-preview.jpg")
 
 
 if __name__ == "__main__":
