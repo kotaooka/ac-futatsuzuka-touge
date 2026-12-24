@@ -185,10 +185,10 @@ uv run --with matplotlib python tools/figures.py
 README の「データと精度」の図を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。README のコース写真は `course-*.jpg`（1600×900）、投稿文の写真はそれ以外の名前のもの。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
 
 ```powershell
-uv run python tools/cards.py docs/images/esses.jpg
+uv run python tools/cards.py docs/images/esses.jpg docs/images/course-stone-wall.jpg
 ```
 
-投稿サイトのアイコン（512×512）と GitHub のソーシャルプレビュー（1280×640）を、渡した写真から作る。今のアイコンは `esses.jpg`、ソーシャルプレビューは `stone-wall.jpg` から作った。
+投稿サイトのアイコン（512×512）と GitHub のソーシャルプレビュー（1280×640）を、1 つめと 2 つめの写真から作る。ソーシャルプレビューの文字の位置・書体・暗さは和田峠に合わせてある。書体は Windows に入れた Noto Sans JP を使う。
 
 `docs/overtake.md` は投稿サイトに貼る文章。出典を変えたら `README.md`・`README.ja.md`・`docs/overtake.md`・`track.CREDITS` を一緒に直す（`tests/test_readme.py` と `tests/test_track.py` が確かめる）。
 
