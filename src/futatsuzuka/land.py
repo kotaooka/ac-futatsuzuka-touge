@@ -402,6 +402,8 @@ def ringed(shape, step=0.45):
 def sunk(points, shapes, surface, spare=(), inset=0.25, deep=SUNK, under=0.012, reach=6.0):
     out = points.copy()
     free = ~np.any([inside_polygon(out[:, :2], s) for s in spare], axis=0) if len(spare) else np.ones(len(out), bool)
+    if len(spare):
+        free &= ~on_rim(out, spare)
     covered = np.any([inside_polygon(out[:, :2], s) for s in shapes], axis=0) if len(shapes) else np.zeros(len(out), bool)
     fill, cut = np.full(len(out), -np.inf), np.full(len(out), np.inf)
     for shape in shapes:
@@ -427,6 +429,17 @@ def sunk(points, shapes, surface, spare=(), inset=0.25, deep=SUNK, under=0.012, 
         out[near[edge], 2] = level[edge]
     loose = free & ~covered
     out[loose, 2] = np.maximum(np.minimum(out[loose, 2], cut[loose]), fill[loose])
+    return out
+
+
+def on_rim(points, shapes, near=0.02):
+    return cKDTree(np.concatenate([ringed(s, near) for s in shapes])).query(points[:, :2])[0] <= near
+
+
+def bedded(points, outlines, surface, shapes):
+    out = points.copy()
+    hem = np.flatnonzero(on_rim(points, shapes) & np.any([inside_polygon(points[:, :2], s) for s in outlines], axis=0))
+    out[hem, 2] = np.minimum(out[hem, 2], sunk(points[hem], outlines, surface)[:, 2])
     return out
 
 
