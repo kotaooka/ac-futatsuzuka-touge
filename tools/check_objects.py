@@ -201,15 +201,15 @@ def rims(p, t):
 
 
 def gaping(name, meshes, floor):
-    found = []
-    for m in meshes:
-        ends = rims(m.points.astype(float), m.triangles.astype(int))
-        if len(ends):
-            f = np.linspace(0, 1, 5)[None, :, None]
-            spots = (ends[:, :1] * (1 - f) + ends[:, 1:] * f).reshape(-1, 3)
-            high = above(floor, spots)
-            found += [(high[k], name, spots[k]) for k in np.flatnonzero(high > 0.05)]
-    return found
+    base = np.cumsum([0] + [len(m.points) for m in meshes[:-1]])
+    points = np.concatenate([m.points for m in meshes]).astype(float)
+    ends = rims(points, np.concatenate([m.triangles.astype(int) + b for m, b in zip(meshes, base, strict=True)]))
+    if not len(ends):
+        return []
+    f = np.linspace(0, 1, 5)[None, :, None]
+    spots = (ends[:, :1] * (1 - f) + ends[:, 1:] * f).reshape(-1, 3)
+    high = above(floor, spots)
+    return [(high[k], name, spots[k]) for k in np.flatnonzero(high > 0.05)]
 
 
 def bases(spots, label, high, names, roofs, report, groups, floor):

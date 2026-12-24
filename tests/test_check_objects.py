@@ -50,3 +50,18 @@ def test_only_air_that_shows_under_the_rim_of_a_hollow_thing_is_told():
     assert not check_objects.gaping("OBJ_hedge", [shell(0.0)], floor)
     found = check_objects.gaping("OBJ_hedge", [shell(0.7)], floor)
     assert found and abs(max(f[0] for f in found) - 0.3) < 0.01
+
+
+def test_the_cut_between_two_pieces_of_one_hollow_thing_is_no_rim():
+    floor = check_objects.scene([sheet("1GROUND_0", 0.0, -20, 20)])
+
+    def halves(lift):
+        whole = shell(lift)
+        out = []
+        for k, part in enumerate((whole.triangles[:5], whole.triangles[5:])):
+            used, t = np.unique(part, return_inverse=True)
+            out.append(Mesh(f"OBJ_hedge_{k}", whole.points[used], whole.uv[used], t.reshape(-1, 3), "x"))
+        return out
+
+    assert not check_objects.gaping("OBJ_hedge", halves(0.0), floor)
+    assert len(check_objects.gaping("OBJ_hedge", halves(0.7), floor)) == len(check_objects.gaping("OBJ_hedge", [shell(0.7)], floor))

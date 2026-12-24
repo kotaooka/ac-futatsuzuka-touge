@@ -20,6 +20,7 @@ from futatsuzuka import (
     junction,
     kit,
     land,
+    parts,
     roadside,
     structures,
     survey,
@@ -67,7 +68,7 @@ def make_track(out):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
         meshes += extra[1]
     textures |= build.textures(CACHE) | build.aerial(CACHE)
-    folder = track.write_track(out, road, paint, materials, meshes, textures, fx.config(fx.mists(road, floor)))
+    folder = track.write_track(out, road, paint, materials, parts.tiled(meshes), textures, fx.config(fx.mists(road, floor)))
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
     return folder
 
