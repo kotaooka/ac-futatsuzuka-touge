@@ -23,6 +23,8 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
    - To install by hand, copy the `content` folder in the zip over your Assetto Corsa folder
 3. Choose "Futatsuzuka Pass" in the track list
 
+The track is also on [OVERTAKE](https://www.overtake.gg/downloads/futatsuzuka-pass-tokyo.90187/).
+
 If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 
 ## What you need

@@ -23,6 +23,8 @@
    - 手で入れるときは、zip の中の `content` フォルダを Assetto Corsa のフォルダに上書きする
 3. コースの一覧で「Futatsuzuka Pass」を選ぶ
 
+[OVERTAKE](https://www.overtake.gg/downloads/futatsuzuka-pass-tokyo.90187/) でも公開しています。
+
 `content/tracks/ko_futatsuzuka_pass` がすでにある場合は置き換わります。
 
 ## 必要なもの
