@@ -1,3 +1,5 @@
+import pytest
+
 from futatsuzuka import track
 
 
@@ -46,3 +48,60 @@ def test_a_task_list_in_another_character_set_does_not_stop_the_check(monkeypatc
     for listing, answer in ((b"acs.exe  123 Console", True), ("情報: 該当なし".encode("cp932"), False)):
         monkeypatch.setattr(track.subprocess, "run", lambda *a, listing=listing, **k: SimpleNamespace(stdout=None if k.get("text") else listing))
         assert track.game_running() is answer
+
+
+def game_with_a_track(tmp_path, monkeypatch):
+    monkeypatch.setattr(track, "game_running", lambda: False)
+    game, source = tmp_path / "game", tmp_path / "made"
+    old = game / "content" / "tracks" / track.TRACK_ID
+    old.mkdir(parents=True)
+    (old / "old.kn5").write_bytes(b"old")
+    source.mkdir()
+    (source / "new.kn5").write_bytes(b"new")
+    return game, source, old
+
+
+def test_a_copy_that_fails_leaves_the_old_track_as_it_was(tmp_path, monkeypatch):
+    game, source, old = game_with_a_track(tmp_path, monkeypatch)
+
+    def full(source, target):
+        target.mkdir()
+        (target / "new.kn5").write_bytes(b"n")
+        raise OSError("no space left")
+
+    monkeypatch.setattr(track.shutil, "copytree", full)
+    with pytest.raises(OSError, match="no space"):
+        track.install(source, game, replace=True)
+    assert [p.name for p in old.parent.iterdir()] == [track.TRACK_ID]
+    assert [p.name for p in old.iterdir()] == ["old.kn5"]
+
+
+def test_an_old_track_that_cannot_be_moved_stays_in_place(tmp_path, monkeypatch):
+    game, source, old = game_with_a_track(tmp_path, monkeypatch)
+    rename = track.Path.rename
+
+    def held(self, target):
+        if self.name.endswith(".new"):
+            raise PermissionError("in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(track.Path, "rename", held)
+    with pytest.raises(PermissionError):
+        track.install(source, game, replace=True)
+    assert [p.name for p in old.parent.iterdir()] == [track.TRACK_ID]
+    assert [p.name for p in old.iterdir()] == ["old.kn5"]
+
+
+def test_replacing_leaves_only_the_new_track(tmp_path, monkeypatch):
+    game, source, old = game_with_a_track(tmp_path, monkeypatch)
+    track.install(source, game, replace=True)
+    assert [p.name for p in old.parent.iterdir()] == [track.TRACK_ID]
+    assert [p.name for p in old.iterdir()] == ["new.kn5"]
+
+
+def test_an_install_cut_off_between_the_two_moves_is_put_right_by_the_next_one(tmp_path, monkeypatch):
+    game, source, old = game_with_a_track(tmp_path, monkeypatch)
+    old.rename(old.with_name(f"{track.TRACK_ID}.old"))
+    track.install(source, game, replace=True)
+    assert [p.name for p in old.parent.iterdir()] == [track.TRACK_ID]
+    assert [p.name for p in old.iterdir()] == ["new.kn5"]

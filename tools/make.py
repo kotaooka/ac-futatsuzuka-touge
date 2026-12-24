@@ -41,6 +41,7 @@ def shape_road():
 
 
 def make_track(out):
+    fetch.require(CACHE)
     saved = pickle.loads((CACHE / "road.pkl").read_bytes())
     d = np.load(CACHE / "dem.npz")
     shapes = list(junction.load(ROOT / "data" / "junctions.json").values())
@@ -79,20 +80,25 @@ def main():
     parser.add_argument("--agree", action="store_true", help="東京都の点群データの規約に同意して取得する")
     parser.add_argument("--install", action="store_true", help="環境変数 AC_GAME のフォルダに入れる（同じ名前のコースを置き換える）")
     args = parser.parse_args()
+    game = os.environ.get("AC_GAME")
     try:
+        if args.step == "track" and args.install:
+            if not game:
+                sys.exit("環境変数 AC_GAME に Assetto Corsa のフォルダを設定してから、もう一度実行する")
+            track.ready(game)
         if args.step == "road":
             shape_road()
         elif args.step == "track":
             folder = make_track(ROOT / "build")
             if args.install:
-                print("導入しました：", track.install(folder, os.environ["AC_GAME"], replace=True).name)
+                print("導入しました：", track.install(folder, game, replace=True).name)
                 road = pickle.loads((CACHE / "road.pkl").read_bytes())["road"]
-                print("距離の表示：", distance.install(ROOT / "tools" / distance.NAME, road, os.environ["AC_GAME"]).name)
+                print("距離の表示：", distance.install(ROOT / "tools" / distance.NAME, road, game).name)
         elif args.step == "assets":
             assets.fetch_all(CACHE)
         elif fetch.run(CACHE, args.agree):
             fetch.fetch_map(CACHE)
-    except (fetch.Incomplete, OSError) as error:
+    except (fetch.Incomplete, track.Busy, OSError) as error:
         sys.exit(str(error))
 
 

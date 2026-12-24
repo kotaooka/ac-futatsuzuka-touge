@@ -24,6 +24,7 @@ from . import (
     yard,
 )
 from .ailine import draped
+from .fetch import store
 from .grid import ORIGIN
 from .junction import settled
 from .kn5 import LIMIT, Material, Mesh
@@ -162,6 +163,14 @@ def _tile(job):
         part.replace(path)
 
 
+def relief(dem, key, around=1.5):
+    low = np.array(key) * paint.STRIDE - paint.MARGIN - around
+    high = low + paint.EXTENT + 2 * around
+    (top, bottom), (first, last) = dem.index([low[0], high[0]], [high[1], low[1]])
+    rows, cols = (slice(max(int(a), 0), max(int(b) + 2, 0)) for a, b in ((top, bottom), (first, last)))
+    return hashlib.sha256(np.ascontiguousarray(dem.array[rows, cols]).tobytes()).hexdigest()[:12]
+
+
 def by_tile(points, tris):
     kinds, group = np.unique(paint.tile_keys(points[tris].mean(1)), axis=0, return_inverse=True)
     for g, used, t in split_by_chunk(points, tris, group.ravel()):
@@ -225,7 +234,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
     stamp = hashlib.sha256((inspect.getsource(paint) + inspect.getsource(texture)).encode() + pickle.dumps((field[:1], field[2:]))).hexdigest()[:20]
     folder = Path(cache) / "tiles"
     folder.mkdir(parents=True, exist_ok=True)
-    work = [(key, on_road, folder / f"{stamp}_{key[0]}_{key[1]}_{int(on_road)}.pkl") for key, on_road in jobs.items()]
+    work = [(key, on_road, folder / f"{stamp}_{relief(dem, key)}_{key[0]}_{key[1]}_{int(on_road)}.pkl") for key, on_road in jobs.items()]
     missing = [job for job in work if not job[2].exists()]
     if missing:
         with ProcessPoolExecutor(min(10, len(missing), os.cpu_count() or 1), initializer=_start, initargs=field) as pool:
@@ -348,11 +357,10 @@ def aerial(cache):
     code = inspect.getsource(land)
     path = Path(cache) / "tiles" / f"land_{hashlib.sha256(code.encode()).hexdigest()[:20]}.pkl"
     if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
         images = land.pictures(survey.Photo(Path(cache) / "ortho"))
         with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
             made = dict(zip((f"{name}.dds" for name in images), pool.map(dds, images.values()), strict=True))
-        path.write_bytes(pickle.dumps(made))
+        store(path, lambda file: pickle.dump(made, file))
     return pickle.loads(path.read_bytes())
 
 

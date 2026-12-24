@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import urllib.error
 import urllib.request
@@ -57,6 +58,18 @@ def save(url, target, check, timeout=60):
         if not check(part):
             raise OSError("the file is broken")
         part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def store(path, write):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        with open(part, "wb") as file:
+            write(file)
+        part.replace(path)
     finally:
         part.unlink(missing_ok=True)
 

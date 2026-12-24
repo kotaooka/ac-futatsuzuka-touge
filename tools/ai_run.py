@@ -45,11 +45,11 @@ c["AUTOSPAWN"]["ACTIVE"] = "1"
 s = StringIO()
 c.write(s, space_around_delimiters=False)
 app = GAME / "apps" / "lua" / "futatsuzuka_ai"
-app.mkdir(exist_ok=True)
-for f in (HERE / "ai_app").iterdir():
-    shutil.copy(f, app / f.name)
-(app / "jobs.json").write_text(json.dumps({"seconds": seconds}))
 try:
+    app.mkdir(exist_ok=True)
+    for f in (HERE / "ai_app").iterdir():
+        shutil.copy(f, app / f.name)
+    (app / "jobs.json").write_text(json.dumps({"seconds": seconds}))
     race.write_text(s.getvalue(), encoding="utf-8")
     game = subprocess.Popen([str(GAME / "acs.exe")], cwd=GAME)
     end = time.time() + seconds + 120
@@ -59,12 +59,13 @@ try:
         game.kill()
         game.wait()
         print("timed out")
+    log = app / "log.csv"
+    if log.exists():
+        shutil.copy(log, out)
+        print("log", log.stat().st_size)
+    else:
+        print("no log")
 finally:
     race.write_bytes(keep)
-log = app / "log.csv"
-if log.exists():
-    shutil.copy(log, out)
-    print("log", log.stat().st_size)
-else:
-    print("no log")
-shutil.rmtree(app)
+    if app.exists():
+        shutil.rmtree(app)

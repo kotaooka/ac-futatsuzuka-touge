@@ -10,7 +10,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from futatsuzuka import survey
+from futatsuzuka import fetch, survey
 from futatsuzuka.grid import _TO_PLANE, mosaic
 
 CACHE = ROOT / "cache"
@@ -26,10 +26,10 @@ def national(east, north):
     for tx, ty in sorted(set(zip(x.astype(int).tolist(), y.astype(int).tolist()))):
         path = CACHE / "gsi" / f"{tx}_{ty}.png"
         if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
             request = urllib.request.Request(TILE.format(x=tx, y=ty), headers={"User-Agent": "futatsuzuka-build/0.1"})
             with urllib.request.urlopen(request, timeout=30) as reply:
-                path.write_bytes(reply.read())
+                data = reply.read()
+            fetch.store(path, lambda file, data=data: file.write(data))
         rgb = np.asarray(Image.open(path).convert("RGB")).astype(int)
         raw = rgb[..., 0] * 65536 + rgb[..., 1] * 256 + rgb[..., 2]
         k = (x.astype(int) == tx) & (y.astype(int) == ty)

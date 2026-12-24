@@ -11,6 +11,7 @@ from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 from scipy.spatial import Delaunay, cKDTree
 
 from .drawn import Floor
+from .fetch import store
 from .grid import ORIGIN, mosaic
 from .hardware import lattice, wound
 from .kn5 import Mesh
@@ -65,8 +66,7 @@ def fetched(cache, x, y):
         request = urllib.request.Request(TILES.format(x=x, y=y), headers={"User-Agent": "futatsuzuka-build/0.1"})
         with urllib.request.urlopen(request, timeout=60) as reply:
             data = reply.read()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        store(path, lambda file: file.write(data))
     return decoded(path.read_bytes())
 
 

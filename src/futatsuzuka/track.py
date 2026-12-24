@@ -228,16 +228,42 @@ def forget_lines(game):
             path.unlink()
 
 
-def install(source, game, replace=False):
+class Busy(RuntimeError):
+    pass
+
+
+def ready(game):
     if game_running():
-        raise RuntimeError("Assetto Corsa is running. Close it first. Nothing was changed")
-    target = Path(game) / "content" / "tracks" / TRACK_ID
+        raise Busy("Assetto Corsa is running. Close it first. Nothing was changed")
     if not (Path(game) / "content" / "tracks").is_dir():
         raise FileNotFoundError(f"{game} does not look like an Assetto Corsa folder")
-    if target.exists():
-        if not replace:
-            raise FileExistsError(f"{target} already exists. Add --replace to overwrite it")
-        shutil.rmtree(target)
-    shutil.copytree(source, target)
+
+
+def install(source, game, replace=False):
+    ready(game)
+    target = Path(game) / "content" / "tracks" / TRACK_ID
+    made, old = target.with_name(f"{TRACK_ID}.new"), target.with_name(f"{TRACK_ID}.old")
+    if old.exists() and not target.exists():
+        old.rename(target)
+    if target.exists() and not replace:
+        raise FileExistsError(f"{target} already exists. Add --replace to overwrite it")
+    for rest in (made, old):
+        if rest.exists():
+            shutil.rmtree(rest)
+    try:
+        shutil.copytree(source, made)
+        if target.exists():
+            target.rename(old)
+        try:
+            made.rename(target)
+        except OSError:
+            if old.exists():
+                old.rename(target)
+            raise
+    finally:
+        if made.exists():
+            shutil.rmtree(made)
     forget_lines(game)
+    if old.exists():
+        shutil.rmtree(old)
     return target

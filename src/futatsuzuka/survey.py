@@ -45,7 +45,8 @@ def ground_points(cache, line):
     for sheet in fetch.ON_ROAD:
         kept = Path(cache) / f"crop_{sheet}.npy"
         if not kept.exists():
-            np.save(kept, crop_sheet(fetch.place(cache, "lp", sheet), line[::4], NEAR))
+            cloud = crop_sheet(fetch.place(cache, "lp", sheet), line[::4], NEAR)
+            fetch.store(kept, lambda file, cloud=cloud: np.save(file, cloud))
         cloud = np.load(kept)
         parts.append(cloud[np.isin(cloud[:, 4], (2, 4))])
     return np.concatenate(parts)

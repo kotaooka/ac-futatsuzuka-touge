@@ -60,3 +60,19 @@ def test_a_skirt_hangs_under_every_open_edge_of_the_junction_paving_and_faces_bo
     centre = p[t].mean(1)
     outward = face[:, [0, 2]] @ np.array([1.0, 0.0]) * np.sign(centre[:, 0] - 1)
     assert (outward[np.abs(centre[:, 0] - 1) > 0.9] > 0).sum() == (outward[np.abs(centre[:, 0] - 1) > 0.9] < 0).sum()
+
+
+def test_a_painted_tile_is_kept_only_while_the_ground_under_it_is_the_same():
+    from futatsuzuka.grid import Raster
+    from futatsuzuka.paint import STRIDE
+
+    heights = np.zeros((1600, 1600), np.float32)
+    before = {key: build.relief(Raster(heights, -100.0, 300.0, 0.25), key) for key in ((0, 0), (1, 0))}
+    row, col = (300 - 50) * 4, (100 + 50) * 4
+    changed = heights.copy()
+    changed[row, col] = 0.5
+    after = {key: build.relief(Raster(changed, -100.0, 300.0, 0.25), key) for key in before}
+    assert after[0, 0] != before[0, 0] and after[1, 0] == before[1, 0]
+    edge = heights.copy()
+    edge[row, int((100 + STRIDE + 3.6) * 4)] = 0.5
+    assert build.relief(Raster(edge, -100.0, 300.0, 0.25), (0, 0)) != before[0, 0]

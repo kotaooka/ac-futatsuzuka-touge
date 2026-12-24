@@ -90,3 +90,15 @@ def test_without_agreement_nothing_is_downloaded(server, tmp_path, capsys):
     assert fetch.run(tmp_path, agree=False, base=server["base"], plan=PLAN) is False
     assert files(tmp_path) == [] and server["asked"] == []
     assert "09KC8679" in capsys.readouterr().out
+
+
+def test_a_write_that_stops_half_way_leaves_nothing_behind(tmp_path):
+    def stopped(file):
+        file.write(b"half")
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        fetch.store(tmp_path / "a" / "tile.png", stopped)
+    assert files(tmp_path) == []
+    fetch.store(tmp_path / "a" / "tile.png", lambda file: file.write(b"whole"))
+    assert files(tmp_path) == ["a/tile.png"] and (tmp_path / "a" / "tile.png").read_bytes() == b"whole"

@@ -51,15 +51,15 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
     assists = Path(docs) / "cfg" / "assists.ini"
     aids = assists.read_bytes() if ideal else None
     app = GAME / "apps" / "lua" / "futatsuzuka_dev"
-    app.mkdir(exist_ok=True)
-    for f in (HERE / "ac_app").iterdir():
-        shutil.copy(f, app / f.name)
-    for f in [*app.glob("*.jpg"), app / "result.txt"]:
-        f.unlink(missing_ok=True)
-    (app / "jobs.json").write_text(json.dumps({"delay": delay, "settle": settle, "quit": True, "shots": shots}))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     try:
+        app.mkdir(exist_ok=True)
+        for f in (HERE / "ac_app").iterdir():
+            shutil.copy(f, app / f.name)
+        for f in [*app.glob("*.jpg"), app / "result.txt"]:
+            f.unlink(missing_ok=True)
+        (app / "jobs.json").write_text(json.dumps({"delay": delay, "settle": settle, "quit": True, "shots": shots}))
         race.write_text(race_text(race, track, layout, car, skin, sun, weather), encoding="utf-8")
         if ideal:
             assists.write_bytes(aids.replace(b"IDEAL_LINE=0", b"IDEAL_LINE=1"))
@@ -71,16 +71,16 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
         if late:
             game.kill()
             game.wait()
+        result = app / "result.txt"
+        print(result.read_text() if result.exists() else "no result file", "| timed out" if late else "| closed by itself")
+        for f in app.glob("*.jpg"):
+            shutil.copy(f, out / f.name)
     finally:
         race.write_bytes(keep)
         if ideal:
             assists.write_bytes(aids)
-        (app / "jobs.json").unlink(missing_ok=True)
-    result = app / "result.txt"
-    print(result.read_text() if result.exists() else "no result file", "| timed out" if late else "| closed by itself")
-    for f in app.glob("*.jpg"):
-        shutil.copy(f, out / f.name)
-    shutil.rmtree(app)
+        if app.exists():
+            shutil.rmtree(app)
 
 
 if __name__ == "__main__":

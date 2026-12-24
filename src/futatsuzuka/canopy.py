@@ -38,7 +38,7 @@ def highest(path, kept, chunk=3_000_000):
         las.unlink(missing_ok=True)
     out = np.zeros(1, [("top", np.float32, shape), ("west", float), ("north", float)])
     out["top"][0], out["west"], out["north"] = top, west, north
-    np.save(kept, out)
+    fetch.store(kept, lambda file: np.save(file, out))
     return out
 
 
