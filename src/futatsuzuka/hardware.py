@@ -5,6 +5,7 @@ import numpy as np
 from .parts import join
 
 UP = np.array([0.0, 1.0, 0.0])
+SLAB = 0.12
 BEAM_TOP = 0.75
 BEAM_HIGH = 0.35
 BEAM_DEEP = 0.052
@@ -35,6 +36,39 @@ def lattice(rows, cols):
     i = np.arange(rows * cols).reshape(rows, cols)
     a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
     return np.concatenate([np.c_[a, b, c], np.c_[a, c, d]])
+
+
+def doubled(points, triangles, near=1e-3):
+    corners = np.round(np.asarray(points, float)[triangles] / near).astype(np.int64)
+    order = np.lexsort((corners[..., 2], corners[..., 1], corners[..., 0]), axis=1)
+    keys = np.take_along_axis(corners, order[..., None], 1).reshape(len(corners), 9)
+    _, where, count = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+    return count[where.ravel()] > 1
+
+
+def slab(low, high, thick=SLAB):
+    low, high = np.asarray(low, float), np.asarray(high, float)
+    count = len(low)
+    way = unit(np.diff(low, axis=0) * [1, 0, 1])
+    closed = count > 3 and np.allclose(low[0], low[-1])
+    before = np.r_[way[-1:] if closed else way[:1], way]
+    after = np.r_[way, way[:1] if closed else way[-1:]]
+    side = unit(np.cross(unit(before + after), UP))
+    turn = np.maximum((side * np.cross(after, UP)).sum(1, keepdims=True), 0.5)
+    out = side * thick / 2 / turn
+    points = np.concatenate([np.stack([low + out * k, high + out * k], 1).reshape(-1, 3) for k in (1, -1)])
+    normals = np.concatenate([np.repeat(side * k, 2, 0) for k in (1, -1)])
+    i, far = 2 * np.arange(count - 1), 2 * count
+    faces = [(np.c_[i, i + 1, i + 3, i + 2], side[:-1]), (np.c_[i, i + 1, i + 3, i + 2] + far, -side[:-1]), (np.c_[i + 1, i + 3, i + 3 + far, i + 1 + far], np.tile(UP, (count - 1, 1)))]
+    if not closed:
+        faces += [(np.array([[0, 1, far + 1, far]]), -way[:1]), (np.array([[0, 1, far + 1, far]]) + far - 2, way[-1:])]
+    quads, looks = np.concatenate([f for f, _ in faces]), np.concatenate([n for _, n in faces])
+    triangles = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
+    looks = np.r_[looks, looks]
+    face = np.cross(points[triangles[:, 1]] - points[triangles[:, 0]], points[triangles[:, 2]] - points[triangles[:, 0]])
+    wrong = (face * looks).sum(1) < 0
+    triangles[wrong] = triangles[wrong][:, ::-1]
+    return points, np.zeros((len(points), 2)), normals, triangles[np.linalg.norm(face, axis=1) > 1e-9]
 
 
 def unit(v):

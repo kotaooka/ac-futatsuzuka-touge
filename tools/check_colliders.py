@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from futatsuzuka import junction, structures
+from futatsuzuka import hardware, junction, structures
 from futatsuzuka.grid import ORIGIN
 from futatsuzuka.kn5 import read_kn5
 from futatsuzuka.mesh import inside_polygon, inside_road
@@ -53,6 +53,8 @@ def main():
         flat = np.minimum(cast(rim, origin, way, 1600.0), cast(floor, origin, way, 1600.0))
         gone += [(1600.0, "外周", p) for p in origin[~np.isfinite(flat) & (cast(tall, origin, way, 1600.0) < 40)]]
         open_ways += int((~np.isfinite(cast(tall, origin, way, 1600.0))).sum())
+    twins = [m.points[m.triangles[hardware.doubled(m.points, m.triangles)]].mean(1) for m in walls]
+    report.tell("同じ位置に重なった当たりの面", [(1.0, "1WALL", p) for p in np.concatenate(twins)])
     report.tell("外へ抜けられる向き", gone)
     report.tell("外周の壁の切れ目", [(1.0, "外周", origin[0])] * open_ways)
     p = np.concatenate([sampled(m.points.astype(float), m.triangles.astype(int), 0.2)[0] for m in walls])
