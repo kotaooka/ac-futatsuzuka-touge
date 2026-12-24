@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-03-31
+reason = "pillow の ImageMath の問題（CVE-2026-137940）。このリポジトリは ImageMath を使わず、配布する zip に pillow は入らない。2026-12-24 の時点で修正版が無い。修正版が出たら pillow を上げてこの項目を消す"

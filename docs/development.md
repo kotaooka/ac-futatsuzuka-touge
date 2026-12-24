@@ -201,3 +201,7 @@ uv run python tools/cards.py docs/images/esses.jpg
 ## リリース
 
 コースの書き出しには手元の元データが要るため、CI ではビルドしない。手元で zip を作り、リリース前の確認の後に `gh release create` で付ける。
+
+## 依存の脆弱性の検査
+
+GitHub の `security` の検査（OSV-Scanner）が `uv.lock` を調べる。修正版が無く、使っていない機能の脆弱性だけを、期限と理由を付けて `osv-scanner.toml` で除外する。期限が来ると再び不合格になる。修正版が出たら依存を上げ、除外を消す。
