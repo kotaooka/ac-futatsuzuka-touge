@@ -105,3 +105,9 @@ def test_an_install_cut_off_between_the_two_moves_is_put_right_by_the_next_one(t
     track.install(source, game, replace=True)
     assert [p.name for p in old.parent.iterdir()] == [track.TRACK_ID]
     assert [p.name for p in old.iterdir()] == ["new.kn5"]
+
+
+def test_walls_are_not_listed_as_a_surface_to_drive_on():
+    keys = [line.split("=")[1] for line in track.surfaces_text().splitlines() if line.startswith("KEY=")]
+    assert "ROAD" in keys and "GROUND" in keys
+    assert not [key for key in keys if "WALL" in key]
