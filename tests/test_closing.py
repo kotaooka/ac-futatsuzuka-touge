@@ -1,0 +1,86 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+from test_roadside import Flat, straight
+
+from futatsuzuka import closing, junction, roadside, structures, verge
+from futatsuzuka.mesh import inside_polygon
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+
+
+def closed(facing=90):
+    thing = structures.Thing("closure", np.array([[0.0, 0.0], [0.0, 10.0]]), facing=facing)
+    return structures.gathered([thing], Flat(), (0, 0))
+
+
+def test_a_closed_road_has_a_wall_wider_than_its_cones():
+    made, hits = closed()
+    cones, wall = np.concatenate([p[0] for p in made["cone"]]), np.concatenate([p[0] for p in hits])
+    assert wall[:, 2].min() < cones[:, 2].min() - 0.5 and wall[:, 2].max() > cones[:, 2].max() + 0.5
+    assert np.ptp(wall[:, 1]) > 2
+
+
+def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground():
+    made, _ = closed(90)
+    normal = made["sign_closed"][0][2]
+    assert (normal[:, 0] > 0.9).all()
+    steel = np.concatenate([p[0] for p in made["steel"]])
+    assert steel[:, 1].min() < Flat().sample(0, 0) + 0.01
+
+
+def test_every_way_out_is_closed_outside_the_turning_room():
+    shapes = junction.load(DATA / "junctions.json", (0, 0))
+    ways = [t for t in structures.load(DATA / "structures.csv") if t.kind == "closure"]
+    assert len(ways) == 4
+    spots = np.concatenate([structures.evened(t.points, 0.5) for t in ways])
+    assert not any(inside_polygon(spots, shape).any() for shape in shapes.values())
+
+
+def test_the_crossing_is_closed_beyond_the_far_arrows_so_no_arrow_lies_under_a_barrier():
+    from futatsuzuka import verge
+
+    ways = [t.points[:, 0].mean() for t in structures.load(DATA / "structures.csv") if t.kind == "closure" and t.points[:, 1].mean() > 500 and abs(t.points[:, 0].mean()) > 20]
+    arrows = [points[:, 0] for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
+    west, east = min(ways), max(ways)
+    assert all(a.min() > west + 1.5 for a in arrows if a.mean() < 0)
+    assert all(a.max() < east - 1.5 for a in arrows if a.mean() > 0)
+
+
+def test_the_outer_wall_goes_round_the_whole_road():
+    road = straight()
+    line = closing.outline(road, [np.array([[-6.0, -6], [6, -6], [6, 6], [-6, 6]])])
+    assert (line[0] == line[-1]).all()
+    assert inside_polygon(np.concatenate([road.left, road.right]), line).all()
+    gap = np.hypot(*(road.left[len(road.left) // 2] - line).T).min()
+    assert abs(gap - closing.BESIDE_ROAD) < 0.6
+
+
+def test_posts_hedges_and_nets_stop_a_car():
+    road = straight()
+    for kind, offsets, style in (("hedge", [0.5, 1.2], ""), ("sign", [1.0], "limit" if "limit" in roadside.PLATES else "pair"), ("fence", [0.5], "")):
+        row = roadside.Row(kind, 20.0, 20.0 if kind == "sign" else 30.0, "left", np.array(offsets), style)
+        assert roadside.gathered(road, [row], Flat(), (0, 0))[1], kind
+
+
+def test_the_gutter_can_be_driven_on():
+    row = roadside.Row("gutter", 10.0, 40.0, "left", np.array([0.0]), "plain")
+    p, _, _, t = verge.lying(straight(), [row], Flat(), (0, 0))["GUTTER"][0]
+    up = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    assert len(t) and (up[:, 1] > 0).all()
+
+
+def test_a_barricade_stands_on_its_legs_with_the_stripes_toward_the_road():
+    face = np.array([1.0, 0.0, 0.0])
+    made = closing.barricade(np.zeros(3), face)
+    n = np.concatenate([q[2] for q in made["barricade"]])
+    assert (n @ face > 0.9).any() and (n @ -face > 0.9).any()
+    for p, _, normal, t in made["barricade"]:
+        turn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        assert ((turn * normal[t[:, 0]]).sum(1) > 0).all()
+    p = np.concatenate([q[0] for q in made["barricade"]])
+    assert p[:, 1].max() == pytest.approx(closing.BARRICADE[1], abs=0.01)
+    legs = np.concatenate([q[0] for q in made["barricade_leg"]])
+    assert legs[:, 1].min() == pytest.approx(0.0, abs=0.01)
+    assert np.ptp(legs[:, 0]) > 0.4 and np.ptp(legs[:, 2]) > closing.BARRICADE[0] - 0.1

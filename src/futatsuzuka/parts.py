@@ -1,0 +1,52 @@
+from dataclasses import replace
+
+import numpy as np
+
+from .kn5 import LIMIT, Mesh
+
+CELL = 60.0
+FEW = 3000
+
+
+def merge(name, material, parts, limit=LIMIT, **options):
+    out, group, count = [], [], 0
+
+    def flush():
+        if not group:
+            return
+        base = np.cumsum([0] + [len(g[0]) for g in group[:-1]])
+        tris = np.concatenate([g[3] + b for g, b in zip(group, base)])
+        points, uv, normal = (np.concatenate([g[i] for g in group]) for i in range(3))
+        out.append(Mesh(f"{name}_{len(out):03d}", points, uv, tris, material, normal=normal, **options))
+        group.clear()
+
+    for part in parts:
+        if count + len(part[0]) > limit:
+            flush()
+            count = 0
+        group.append(part)
+        count += len(part[0])
+    flush()
+    return out
+
+
+def tiled(meshes, size=CELL, few=FEW):
+    out = []
+    for mesh in meshes:
+        flat = np.asarray(mesh.points, float)[:, [0, 2]]
+        long = len(flat) and np.ptp(flat, axis=0).max() > 2 * size
+        if not long or not mesh.renderable or not mesh.name.startswith(("OBJ_", "LINE_")) or (len(mesh.triangles) < few and not mesh.lod_out):
+            out.append(mesh)
+            continue
+        tris = np.asarray(mesh.triangles, int)
+        _, cell = np.unique(np.floor(flat[tris].mean(1) / size).astype(int), axis=0, return_inverse=True)
+        cell, normal = cell.ravel(), mesh.normals()
+        for k in range(cell.max() + 1):
+            used, t = np.unique(tris[cell == k], return_inverse=True)
+            out.append(replace(mesh, name=f"{mesh.name}_{k:02d}", points=mesh.points[used], uv=mesh.uv[used], normal=normal[used], triangles=t.reshape(-1, 3)))
+    return out
+
+
+def join(parts):
+    base = np.cumsum([0] + [len(p[0]) for p in parts[:-1]])
+    return (*(np.concatenate([p[i] for p in parts]) for i in range(3)), np.concatenate([p[3] + b for p, b in zip(parts, base)]))

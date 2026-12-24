@@ -1,0 +1,436 @@
+import csv
+import io
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from pyproj import Transformer
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
+from scipy.spatial import Delaunay, cKDTree
+
+from .drawn import Floor
+from .fetch import store
+from .grid import ORIGIN, mosaic
+from .hardware import lattice, wound
+from .kn5 import Mesh
+from .mesh import dense_edge, inside_polygon, to_track
+
+WEST, SOUTH, EAST, NORTH = -366, -862, 434, 938
+TILES = "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/{x}/{y}.png"
+ZOOM = 14
+REACH = 4000.0
+COARSE = 50.0
+CANOPY = 17.0
+SHEET = 400
+PIXELS = 2048
+LIFT = 0.035
+LOW = 0.012
+KERB = 0.15
+SUNK = 0.45
+SIDE_LINE = 0.4
+_LONLAT = Transformer.from_crs(6677, 4326, always_xy=True)
+
+
+class Layered:
+    def __init__(self, *rasters):
+        self.rasters = rasters
+
+    def sample(self, east, north, order=1):
+        out = self.rasters[0].sample(east, north, order)
+        for more in self.rasters[1:]:
+            out = np.where(np.isfinite(out), out, more.sample(east, north, order))
+        return out
+
+
+def wide(cache, origin=ORIGIN):
+    return mosaic(Path(cache) / "grd50", origin[0] + WEST, origin[1] + SOUTH, origin[0] + EAST, origin[1] + NORTH, 0.5)
+
+
+def tile_at(east, north):
+    lon, lat = _LONLAT.transform(east, north)
+    n = 2.0**ZOOM
+    return (np.asarray(lon) + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * n
+
+
+def decoded(data):
+    a = np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).astype(np.int64)
+    v = a[..., 0] * 65536 + a[..., 1] * 256 + a[..., 2]
+    return np.where(v == 1 << 23, np.nan, np.where(v < 1 << 23, v, v - (1 << 24)) * 0.01).astype(np.float32)
+
+
+def fetched(cache, x, y):
+    path = Path(cache) / "gsi10" / f"{x}_{y}.png"
+    if not path.exists():
+        request = urllib.request.Request(TILES.format(x=x, y=y), headers={"User-Agent": "futatsuzuka-build/0.1"})
+        with urllib.request.urlopen(request, timeout=60) as reply:
+            data = reply.read()
+        store(path, lambda file: file.write(data))
+    return decoded(path.read_bytes())
+
+
+def around(cache, origin=ORIGIN, reach=REACH):
+    corner = np.array([[-1, -1], [-1, 1], [1, 1], [1, -1]]) * (reach + 200) + origin
+    x, y = tile_at(*corner.T)
+    x0, y0, x1, y1 = int(x.min()), int(y.min()), int(x.max()), int(y.max())
+    keys = [(a, b) for b in range(y0, y1 + 1) for a in range(x0, x1 + 1)]
+    with ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(lambda key: fetched(cache, *key), keys))
+    wide_, tall = x1 - x0 + 1, y1 - y0 + 1
+    whole = np.block([[got[b * wide_ + a] for a in range(wide_)] for b in range(tall)])
+    whole = np.where(np.isfinite(whole), whole, np.nanmin(whole))
+
+    def sample(east, north):
+        u, v = tile_at(east, north)
+        return map_coordinates(whole, [(v - y0) * 256 - 0.5, (u - x0) * 256 - 0.5], order=1, mode="nearest")
+
+    return sample
+
+
+def outer(cache, origin=ORIGIN, inset=40.0):
+    sample = around(cache, origin)
+    g = np.arange(-REACH, REACH + 1, COARSE)
+    x, y = np.meshgrid(g, g)
+    z = sample((x + origin[0]).ravel(), (y + origin[1]).ravel()).reshape(x.shape)
+    slope = np.hypot(*np.gradient(gaussian_filter(z, 1.0), COARSE))
+    wooded = np.clip((slope - 0.1) / 0.12, 0, 1)
+    rng = np.random.default_rng(3)
+    inside = (x > WEST + inset) & (x < EAST - inset) & (y > SOUTH + inset) & (y < NORTH - inset)
+    beside = (x > WEST - COARSE) & (x < EAST + COARSE) & (y > SOUTH - COARSE) & (y < NORTH + COARSE)
+    high = z + wooded * (CANOPY + rng.normal(0, 2.5, z.shape)) * ~beside - 3.0 * beside
+    p = to_track(np.stack([x, y, high], -1).reshape(-1, 3), (0, 0))
+    i = np.arange(x.size).reshape(x.shape)
+    quad = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    quad = quad[~inside.ravel()[quad].all(1)]
+    tris = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
+    meshes = []
+    whole = Mesh("x", p, p[:, [0, 2]] / 160.0, tris, "x")
+    normal = whole.normals()
+    if normal[:, 1].mean() < 0:
+        tris, normal = tris[:, ::-1], -normal
+    open_ = wooded.ravel()[tris].mean(1) < 0.35
+    for name, mine in (("canopy", ~open_), ("meadow", open_)):
+        used, t = np.unique(tris[mine], return_inverse=True)
+        meshes.append(Mesh(f"FAR_{name}", p[used], whole.uv[used], t.reshape(-1, 3), name, normal=normal[used], shadows=False))
+    return meshes
+
+
+def summer(rgb, green=(0.86, 1.02, 0.7), rich=1.35, bright=0.58):
+    a = np.asarray(rgb, float)
+    grey = a.mean(-1, keepdims=True)
+    return np.clip((grey + (a - grey) * rich) * green * bright, 0, 255)
+
+
+def pictures(photo, origin=ORIGIN):
+    out = {}
+    for a in range(WEST, EAST, SHEET):
+        for b in range(SOUTH, NORTH, SHEET):
+            c = (np.arange(PIXELS) + 0.5) / PIXELS * SHEET
+            x, y = np.meshgrid(a + c + origin[0], b + SHEET - c + origin[1])
+            out[f"land_{(a - WEST) // SHEET}_{(b - SOUTH) // SHEET}"] = Image.fromarray(summer(photo.sample(x, y)).astype(np.uint8))
+    for name, spot in (("canopy", (150, 330)), ("meadow", (290, -470 + 390))):
+        c = (np.arange(1024) + 0.5) / 1024 * 160
+        x, y = np.meshgrid(spot[0] + c + origin[0], spot[1] + 160 - c + origin[1])
+        out[name] = Image.fromarray(tiled(summer(photo.sample(x, y))).astype(np.uint8))
+    return out
+
+
+def tiled(a, share=0.18):
+    a = np.asarray(a, float)
+    low = gaussian_filter(a, (90, 90, 0), mode="nearest")
+    a = a - low + a.mean((0, 1))
+    for axis in (0, 1):
+        a = np.moveaxis(a, axis, 0)
+        n = int(len(a) * share)
+        w = np.linspace(0, 1, n)[:, None, None]
+        head = a[:n] * w + a[-n:] * (1 - w)
+        a = np.concatenate([head, a[n:-n]])
+        a = np.moveaxis(a, 0, axis)
+    return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)).astype(float)
+
+
+def sheet_of(middle, origin=ORIGIN):
+    k = np.floor((middle - origin - [WEST, SOUTH]) / SHEET).astype(int)
+    return np.clip(k, 0, [(EAST - WEST) // SHEET - 1, (NORTH - SOUTH - 1) // SHEET])
+
+
+def sheet_uv(points, key, origin=ORIGIN):
+    q = (points[:, :2] - origin - [WEST, SOUTH]) / SHEET - key
+    return np.c_[q[:, 0], 1 - q[:, 1]]
+
+
+def load(path):
+    with open(path, encoding="utf-8", newline="") as file:
+        return [(r["name"], r["kind"], np.array([[float(v) for v in p.split(":")] for p in r["points"].split(";")])) for r in csv.DictReader(file)]
+
+
+def lined(knots, step=1.0):
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(knots[:, :2], axis=0).T))]
+    t = np.linspace(0, along[-1], max(round(along[-1] / step), 2) + 1)
+    out = np.stack([np.interp(t, along, knots[:, k]) for k in range(3)], 1)
+    pinned = out.copy()
+    out = gaussian_filter1d(out, 5.0, axis=0, mode="nearest")
+    share = np.clip(np.minimum(t, 12.0) / 12.0, 0, 1)[:, None]
+    return pinned * (1 - share) + out * share, t
+
+
+def outline(kind, knots, origin=ORIGIN):
+    if kind in ("lot", "walkway", "gravel"):
+        return knots[:, :2] + origin
+    line, _ = lined(knots)
+    side = sideways(line)
+    return np.concatenate([line[:, :2] - side * line[:, 2:] / 2, (line[:, :2] + side * line[:, 2:] / 2)[::-1]]) + origin
+
+
+def sideways(line):
+    way = np.gradient(line[:, :2], axis=0)
+    return np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None]
+
+
+def woven(p, uv):
+    rows, cols = p.shape[:2]
+    i = np.arange(rows * cols).reshape(rows, cols)
+    q = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.c_[q[0], q[1], q[2]], np.c_[q[0], q[2], q[3]]])
+    flat = p.reshape(-1, 3)
+    normal = np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0))
+    normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
+    normal = (normal * np.sign(normal[..., 1:2])).reshape(-1, 3)
+    return wound(flat, uv.reshape(-1, 2), normal, t)
+
+
+STEEPEST = 0.08
+
+
+def road_parts(knots, dem, origin=ORIGIN, count=9, red=None, centred=None):
+    line, t = lined(knots)
+    side, half = sideways(line), line[:, 2] / 2
+    f = np.linspace(-1, 1, count)
+    at = line[:, None, :2] + side[:, None] * (f[None] * half[:, None])[..., None] + origin
+    level = dem.sample(at[..., 0].ravel(), at[..., 1].ravel()).reshape(at.shape[:2])
+    rough = level
+    level = gaussian_filter1d(level, 4.0, axis=0, mode="nearest")
+    level = level * 0.4 + np.polynomial.polynomial.polyval(f, np.polynomial.polynomial.polyfit(f, level.T, 2)) * 0.6
+    middle, most = level[:, count // 2, None], STEEPEST * np.abs(f[None] * half[:, None])
+    level = middle + np.clip(level - middle, -most, most)
+    rough = rough[:, count // 2, None] + np.clip(rough - rough[:, count // 2, None], -2 * most, 2 * most)
+    share = np.clip(t / 5.0, 0, 1)[:, None]
+    level = rough * (1 - share) + (level + LIFT) * share
+
+    def strip(low, high, name, lift=0.015, keep=slice(None), across=3):
+        g = np.stack([low + (high - low) * k for k in np.linspace(0, 1, across)], 1)[keep]
+        z = np.stack([[np.interp(v, f * h, row) for v in vs] for vs, h, row in zip(g, half[keep], level[keep])]) + lift
+        spot = line[keep][:, None, :2] + side[keep][:, None] * g[..., None] + origin
+        uv = np.stack([np.tile(np.linspace(0, 1, across), (len(g), 1)), np.repeat(t[keep][:, None] / 1.6, across, 1)], -1) if name != "road_red" else np.stack([g / 4, np.repeat(t[keep][:, None] / 4, across, 1)], -1)
+        out.setdefault(name, []).append(woven(to_track(np.concatenate([spot, z[..., None]], -1), origin), uv))
+
+    out = {"lane": [woven(to_track(np.concatenate([at, level[..., None]], -1), origin), np.stack([f[None] * half[:, None] / 4, np.repeat(t[:, None] / 4, count, 1)], -1))]}
+    edge = np.maximum(half - SIDE_LINE, 0.5)
+    if red is not None:
+        centre = np.interp(t, *np.transpose(centred)) if centred is not None else np.zeros(len(t))
+        low = centre + GAP if red[2] is None else -edge + GAP if red[2] == "edge" else np.full(len(t), red[2])
+        high = centre - GAP if red[3] is None else edge - GAP if red[3] == "edge" else np.full(len(t), red[3])
+        strip(low, high, "road_red", 0.009, (t > red[0]) & (t < red[1]), 13)
+    for sign in (-1, 1):
+        strip(sign * edge - 0.075, sign * edge + 0.075, "white", keep=t > 1.0)
+    return out, strip, t
+
+
+def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
+    roads = [road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"]
+    if floor:
+        roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
+    under = Below(roads, dem, origin)
+    lots = [lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths) for _, kind, k in rows if kind in ("lot", "gravel")]
+    lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
+    return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
+
+
+class Below:
+    def __init__(self, roads, dem, origin):
+        self.floor = Floor([Mesh("lane", p, uv, t, "lane") for p, uv, _, t in roads], None, origin) if roads else None
+        self.dem = dem
+
+    def sample(self, east, north, order=1):
+        level = self.dem.sample(east, north, order)
+        if self.floor is None:
+            return level
+        top = self.floor.sample(east, north)
+        return np.where(np.isfinite(top), top - LIFT - 0.03, level)
+
+
+class Lifted:
+    def __init__(self, dem, by):
+        self.dem, self.by = dem, by
+
+    def sample(self, east, north, order=1):
+        return self.dem.sample(east, north) + self.by
+
+
+def walkway_parts(shape, dem, origin=ORIGIN):
+    top = lot_parts(shape, Lifted(dem, KERB), origin, step=0.75)
+    ring = np.vstack([shape, shape[:1]])
+    rim = dense_edge(np.c_[ring, np.zeros(len(ring))], 0.5)[:, :2]
+    ground = dem.sample(*rim.T)
+    way = np.gradient(rim, axis=0)
+    out = np.c_[way[:, 1], -way[:, 0]] / np.hypot(*way.T)[:, None]
+    if inside_polygon((rim[:1] + out[:1] * 0.05), shape)[0]:
+        out = -out
+    p = to_track(np.stack([np.c_[rim, ground + LIFT + KERB], np.c_[rim, ground - 0.2]], 1).reshape(-1, 3), origin)
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(rim, axis=0).T))]
+    uv = np.stack([np.repeat(along / 4, 2), np.tile([0.0, (KERB + 0.2) / 4], len(rim))], -1)
+    n = np.repeat(np.c_[out[:, 0], np.zeros(len(out)), -out[:, 1]], 2, 0)
+    tris = lattice(len(rim), 2)
+    face = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+    if (face * n[tris[:, 0]]).sum() < 0:
+        tris = tris[:, ::-1]
+    return [top, wound(p, uv, n, tris)]
+
+
+def lot_parts(shape, dem, origin=ORIGIN, step=1.5, mouths=(), blend=2.5):
+    rim = dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], 1.5)[:-1, :2]
+    lo, hi = shape.min(0), shape.max(0)
+    g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step)), -1).reshape(-1, 2)
+    g = g[inside_polygon(g, shape)]
+    gap = np.min(np.hypot(g[:, None, 0] - rim[None, :, 0], g[:, None, 1] - rim[None, :, 1]), 1)
+    xy = np.concatenate([rim, g[gap > step * 0.5]])
+    tris = Delaunay(xy - xy.mean(0)).simplices
+    tris = tris[inside_polygon(xy[tris].mean(1), shape)]
+    lift = np.full(len(xy), LIFT)
+    if len(mouths):
+        off = cKDTree(np.concatenate([ringed(s, 0.1) for s in mouths])).query(xy)[0]
+        lift = LOW + (LIFT - LOW) * np.clip(off / blend, 0, 1)
+    p = to_track(np.c_[xy, dem.sample(*xy.T) + lift], origin)
+    normal = Mesh("x", p, xy, tris, "x").normals()
+    normal = normal * np.sign(normal[:, 1:2])
+    return wound(p, (xy - origin) / 4.0, normal, tris)
+
+
+REDS = {"west": (0.0, 46.0, None, "edge"), "east": (0.0, 32.0, -4.3, None)}
+MIDDLES = {"west": ((0, 3.0), (11, 2.1), (22, 1.0), (33, -0.6), (40, -0.8), (55, 0.0)), "east": ((0, 1.7), (9, 1.27), (19, 1.3), (30, 0.6), (40, 0.6), (55, 0.0))}
+GAP = 0.125
+JOIN = 3.0
+CENTRED = {"west": "yellow", "east": "yellow", "south": "yellow", "hall": "white", "north": "white"}
+
+
+def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds=REDS):
+    made = {}
+    under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
+    for name, kind, knots in rows:
+        if kind in ("lot", "gravel"):
+            made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes))
+            continue
+        if kind == "walkway":
+            made.setdefault("walkway", []).extend(walkway_parts(knots[:, :2] + origin, under, origin))
+            continue
+        out, strip, t = road_parts(knots, dem, origin, red=reds.get(name), centred=middles.get(name))
+        centre = np.interp(t, *np.transpose(middles[name])) if name in middles else np.zeros(len(t))
+        strip(centre - 0.075, centre + 0.075, CENTRED[name], keep=t > (0.5 if name in middles else 3.0))
+        if floor:
+            for key, parts in out.items():
+                if key != "lane":
+                    out[key] = [(np.c_[p[:, 0], floor.sample(p[:, 0] + origin[0], origin[1] - p[:, 2]) + (0.014 if key == "road_red" else 0.022), p[:, 2]], uv, n, t) for p, uv, n, t in parts]
+            out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
+        for key, parts in out.items():
+            made.setdefault(key, []).extend(parts)
+    for key in ("lane", "gravel"):
+        if key in made:
+            made[key] = tucked(made[key], shapes, origin)
+    if "lane" in made:
+        made["skirt"] = edged(made["lane"])
+    return made
+
+
+def raised(parts, knots, shapes, floor, origin):
+    rise = joined(knots, parts[0][0], shapes, floor, origin)
+    return [(p + np.c_[np.zeros(len(p)), rise(p), np.zeros(len(p))], uv, n, t) for p, uv, n, t in parts]
+
+
+def joined(knots, lane, shapes, floor, origin, count=9, reach=JOIN, near=1.0):
+    line, t = lined(knots)
+    side, half = sideways(line), line[:, 2] / 2
+    rows = lane[:, 1].reshape(len(t), count)
+    f = np.linspace(-1, 1, count)
+    nothing = lambda p: np.zeros(len(p))
+    mouth = [s for s in shapes if cKDTree(ringed(s, 0.2)).query(line[0, :2] + origin)[0] < near]
+    if not mouth:
+        return nothing
+    ahead = line[0, :2] - line[1, :2]
+    ahead /= np.linalg.norm(ahead)
+    probe = line[0, :2] + side[0] * (f[:, None] * half[0] * 0.95) + ahead * 0.15
+    top = floor.sample(probe[:, 0] + origin[0], probe[:, 1] + origin[1])
+    step = np.clip(np.where(np.isfinite(top), top - rows[0] - 0.004, 0.0), 0.0, 0.3)
+    centres = cKDTree(line[:, :2])
+
+    def rise(points):
+        plan = np.c_[points[:, 0], -points[:, 2]]
+        i = centres.query(plan)[1]
+        across = np.clip(((plan - line[i, :2]) * side[i]).sum(1) / half[i], -1, 1)
+        return np.interp(across, f, step) * np.clip(1 - t[i] / reach, 0, 1)
+
+    return rise
+
+
+def tucked(parts, shapes, origin, deep=0.06, inset=0.3):
+    out = []
+    rim = cKDTree(np.concatenate([ringed(s, 0.1) for s in shapes])) if len(shapes) else None
+    for p, uv, n, t in parts:
+        plan = np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]]
+        inside = np.any([inside_polygon(plan, s) for s in shapes], axis=0) & (rim.query(plan)[0] > inset) if len(shapes) else np.zeros(len(p), bool)
+        out.append((p - inside[:, None] * [0.0, deep, 0.0], uv, n, t))
+    return out
+
+
+def edged(parts, deep=0.25):
+    out = []
+    for p, uv, _, t in parts:
+        sides = np.sort(np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]], 1)
+        kinds, count = np.unique(sides, axis=0, return_counts=True)
+        a, b = kinds[count == 1].T
+        k, n = np.arange(len(a)), len(a)
+        hung = np.r_[p[a], p[b], p[b] - [0, deep, 0], p[a] - [0, deep, 0]]
+        one = np.r_[np.c_[k, n + k, 2 * n + k], np.c_[k, 2 * n + k, 3 * n + k]]
+        out.append((hung, np.r_[uv[a], uv[b], uv[b], uv[a]], np.tile([0.0, 1.0, 0.0], (len(hung), 1)), np.r_[one, one[:, ::-1]]))
+    return out
+
+
+def ringed(shape, step=0.45):
+    return dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], step)[:-1, :2]
+
+
+def sunk(points, shapes, surface, spare=(), inset=0.25, deep=SUNK, under=0.012, reach=6.0):
+    out = points.copy()
+    free = ~np.any([inside_polygon(out[:, :2], s) for s in spare], axis=0) if len(spare) else np.ones(len(out), bool)
+    covered = np.any([inside_polygon(out[:, :2], s) for s in shapes], axis=0) if len(shapes) else np.zeros(len(out), bool)
+    fill, cut = np.full(len(out), -np.inf), np.full(len(out), np.inf)
+    for shape in shapes:
+        lo, hi = shape.min(0) - reach, shape.max(0) + reach
+        near = np.flatnonzero(((out[:, :2] > lo) & (out[:, :2] < hi)).all(1) & free)
+        if not len(near):
+            continue
+        rim = ringed(shape, 0.2)
+        gap, i = cKDTree(rim).query(out[near, :2])
+        inside = inside_polygon(out[near, :2], shape)
+        middle = shape_middle(rim, shape)
+        level = surface.sample(middle[:, 0], middle[:, 1])[i] - under
+        level = np.where(np.isfinite(level), level, out[near, 2])
+        at = near[~covered[near]]
+        side = ~covered[near]
+        beyond = np.maximum(gap[side] - 0.3, 0)
+        fill[at] = np.maximum(fill[at], np.where(gap[side] < reach, level[side] - beyond * 1.2, -np.inf))
+        cut[at] = np.minimum(cut[at], np.where(gap[side] < reach, level[side] + beyond * 1.6, np.inf))
+        deepest = inside & (gap > inset)
+        top = surface.sample(out[near, 0], out[near, 1])
+        out[near[deepest], 2] = np.where(np.isfinite(top[deepest]), top[deepest], out[near[deepest], 2]) - deep
+        edge = (inside & ~deepest) | (gap < 0.05)
+        out[near[edge], 2] = level[edge]
+    loose = free & ~covered
+    out[loose, 2] = np.maximum(np.minimum(out[loose, 2], cut[loose]), fill[loose])
+    return out
+
+
+def shape_middle(rim, shape, inward=0.02):
+    way = np.roll(rim, -1, 0) - np.roll(rim, 1, 0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.maximum(np.hypot(*way.T), 1e-9)[:, None] * inward
+    return np.where(inside_polygon(rim + side, shape)[:, None], rim + side, rim - side)

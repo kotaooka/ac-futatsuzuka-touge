@@ -1,0 +1,50 @@
+import json
+
+import numpy as np
+import pytest
+
+from futatsuzuka import kit, roadside
+
+
+def write(folder):
+    p = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], "<f4")
+    uv, n = np.zeros((3, 2), "<f4"), np.tile([0, 0, 1], (3, 1)).astype("<f4")
+    t = np.array([0, 1, 2], "<u2")
+    blobs, views, at = b"", [], 0
+    for a in (p, uv, n, t):
+        views.append({"buffer": 0, "byteOffset": at, "byteLength": a.nbytes})
+        blobs, at = blobs + a.tobytes(), at + a.nbytes
+    kinds = ((5126, "VEC3"), (5126, "VEC2"), (5126, "VEC3"), (5123, "SCALAR"))
+    head = {
+        "buffers": [{"uri": "a.bin"}], "bufferViews": views,
+        "accessors": [{"bufferView": k, "componentType": c, "type": kind, "count": 3} for k, (c, kind) in enumerate(kinds)],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1, "NORMAL": 2}, "indices": 3}]}],
+        "nodes": [{"name": "set_ring", "mesh": 0}],
+    }
+    (folder / "a.bin").write_bytes(blobs)
+    (folder / "set.gltf").write_text(json.dumps(head), encoding="utf-8")
+    return folder / "set.gltf"
+
+
+def test_a_piece_is_read_under_its_short_name(tmp_path):
+    p, uv, n, t = kit.read(write(tmp_path))["ring"]
+    np.testing.assert_allclose(p, [[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    assert t.tolist() == [[0, 1, 2]] and n[0].tolist() == [0, 0, 1] and uv.shape == (3, 2)
+
+
+def test_a_piece_is_turned_scaled_and_faces_its_normals(tmp_path):
+    piece = kit.read(write(tmp_path))["ring"]
+    p, _, n, t = kit.placed(piece, np.array([10, 0, 0]), ([0, 0, 1], [0, 1, 0], [-1, 0, 0]), 2)
+    np.testing.assert_allclose(p, [[10, 0, 0], [10, 0, 2], [10, 2, 0]])
+    face = np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])
+    assert face @ n[0] > 0 and n[0] == pytest.approx([-1, 0, 0])
+
+
+def test_without_the_download_there_is_no_kit(tmp_path):
+    assert kit.load(tmp_path) is None
+
+
+def test_the_crossarm_is_square_to_the_road():
+    made = roadside.mast(np.zeros(3), np.array([1.0, 0, 0]), 0.0, 11.0, "lamp")
+    size = np.ptp(made["arm"][0][0], axis=0)
+    assert size[0] == pytest.approx(2.0) and size[2] < 0.2

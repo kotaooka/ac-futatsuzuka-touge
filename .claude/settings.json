@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(.env)",
+      "Read(*.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.sample)",
+      "Read(!.env.template)",
+      "Read(*.jks)",
+      "Read(*.keystore)",
+      "Read(*.p12)",
+      "Read(*.pfx)",
+      "Read(*.pem)",
+      "Read(id_rsa)",
+      "Read(id_ed25519)",
+      "Read(credentials.json)",
+      "Read(*service-account*.json)",
+      "Read(keystore.properties)",
+      "Read(~/keys/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/AppData/Roaming/gcloud/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/AppData/Roaming/gnupg/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(~/.gradle/gradle.properties)",
+      "Read(//*/Users/*/keys/**)",
+      "Read(//*/Users/*/.ssh/**)",
+      "Read(//*/Users/*/.aws/**)",
+      "Read(//*/Users/*/.azure/**)",
+      "Read(//*/Users/*/.kube/**)",
+      "Read(//*/Users/*/.docker/config.json)",
+      "Read(//*/Users/*/AppData/Roaming/gcloud/**)",
+      "Read(//*/Users/*/AppData/Roaming/gnupg/**)",
+      "Read(//*/Users/*/AppData/Roaming/GitHub CLI/**)",
+      "Read(//*/Users/*/.git-credentials)",
+      "Read(//*/Users/*/.netrc)",
+      "Read(//*/Users/*/.npmrc)",
+      "Read(//*/Users/*/.pypirc)",
+      "Read(//*/Users/*/.gradle/gradle.properties)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous-git.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

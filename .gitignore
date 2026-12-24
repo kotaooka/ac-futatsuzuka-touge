@@ -1,0 +1,10 @@
+cache/
+build/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.env
+*.jks
+local.properties
+CLAUDE.local.md
