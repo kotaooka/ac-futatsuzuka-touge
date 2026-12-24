@@ -70,11 +70,32 @@ def test_grass_wires_and_unseen_walls_do_not_hide_the_car():
     points = np.array([[0.0, 0, -5], [0, 0, 5], [0, 4, 5], [0, 4, -5]])
     triangles = np.array([[0, 1, 2], [0, 2, 3]])
     made = [
-        Mesh("TREE_leafy_1", points, np.zeros((4, 2)), triangles, "leafy"),
+        Mesh("OBJ_tuft_1", points, np.zeros((4, 2)), triangles, "tuft"),
         Mesh("OBJ_wire_1", points, np.zeros((4, 2)), triangles, "wire"),
         Mesh("1WALL_UNSEEN", points, np.zeros((4, 2)), triangles, "x", renderable=False),
     ]
     assert not len(cameras.Scene(made).solid)
+
+
+@pytest.mark.parametrize(("name", "material"), [("TREE_leafy_1", "leafy"), ("TREE_conifer_1", "conifer"), ("BUSH_1", "shrub"), ("FAR_leafy_1_2", "far_leafy")])
+def test_leaves_hide_the_car_and_leave_no_room_for_a_camera(name, material):
+    points = np.array([[0.0, 0, -5], [0, 0, 5], [0, 4, 5], [0, 4, -5]])
+    leaves = cameras.Scene([Mesh(name, points, np.zeros((4, 2)), np.array([[0, 1, 2], [0, 2, 3]]), material)], [[0.0, 0.0, 0.0]])
+    assert not leaves.sees(np.array([[-6.0, 1.7, 0.0]]), np.array([[6.0, 0.9, 0.0]]))[0, 0]
+    assert not leaves.free(np.array([[0.1, 1.7, 0.0]]))[0]
+
+
+@pytest.mark.parametrize("look", [cameras.TV, cameras.CLOSE])
+@pytest.mark.parametrize("side", [-4.7, 4.7])
+def test_a_row_of_trees_beside_the_road_does_not_cover_the_car(world, lane, look, side):
+    def crowns(name):
+        return [Mesh(f"{name}_0", np.array([[side, 0, 60.0], [side, 0, 330], [side, 7, 330], [side, 7, 60]]), np.zeros((4, 2)), np.array([[0, 1, 2], [0, 2, 3]]), "leafy")]
+
+    woods = cameras.Scene([*world, *crowns("TREE_leafy")], lane.points["position"])
+    truth = cameras.Scene([*world, *crowns("SOLID")], lane.points["position"])
+    target = lane.points["position"] + [0, cameras.SUBJECT, 0]
+    for c in cameras.place(lane, woods, look=look):
+        assert truth.sees(c["position"][None], target[c["start"] : c["end"] + 1])[0].mean() >= cameras.SEEN - 0.05
 
 
 def test_text_has_every_key_and_the_count_in_the_header(lane, scene):
