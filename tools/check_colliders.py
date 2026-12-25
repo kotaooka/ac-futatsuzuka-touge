@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from futatsuzuka import hardware, junction, structures
+from futatsuzuka import akigawa, hardware, junction, structures
 from futatsuzuka.grid import ORIGIN
 from futatsuzuka.kn5 import read_kn5
 from futatsuzuka.mesh import inside_polygon, inside_road
@@ -24,20 +24,32 @@ def stretched(mesh, high=400.0):
     return SimpleNamespace(name=mesh.name, points=points, triangles=mesh.triangles)
 
 
+def land_across(thing, half=None):
+    a = np.radians(thing.facing)
+    wide = half or structures.NOTICES[thing.style][0] / 2
+    return thing.points[0, :2] + np.linspace(-wide, wide, 60)[:, None] * [np.cos(a), -np.sin(a)]
+
+
 def main():
-    model = read_kn5(next((ROOT / "build").glob("*/*_ground.kn5")))
+    parts = [(read_kn5(next((ROOT / "build").glob(f"*/*_{name}.kn5"))), pickle.loads((ROOT / "cache" / f"{kept}.pkl").read_bytes())["road"], junction.load(ROOT / folder / "junctions.json").values()) for name, kept, folder in (("ground", "road", "data"), ("akigawa", "akigawa", "data/akigawa"))]
+    akigawa_road = parts[1][1]
+    use = (akigawa_road.s > 40) & (akigawa_road.s < akigawa.END)
+    model = SimpleNamespace(meshes=[m for part, _, _ in parts for m in part.meshes])
     solid = [m for m in model.meshes if m.name.startswith("1")]
     walls = [m for m in solid if m.name.startswith("1WALL")]
-    road = pickle.loads((ROOT / "cache" / "road.pkl").read_bytes())["road"]
-    shapes = list(junction.load(ROOT / "data" / "junctions.json").values())
-    report = Report(road, 8)
+    road = parts[0][1]
+    shapes = [shape for _, _, some in parts for shape in some]
+    whole = SimpleNamespace(**{name: np.concatenate([getattr(road, name), getattr(akigawa_road, name)[use]]) for name in ("centre", "left", "right")}, s=np.r_[road.s, akigawa_road.s[use] + 10000])
+    more = SimpleNamespace(**{name: getattr(akigawa_road, name)[use] for name in ("centre", "left", "right", "heights")})
+    report = Report(whole, 8)
+    print("（10000 を足した距離は、秋川街道の a）")
     floor, rim = scene([m for m in solid if not m.name.startswith("1WALL")]), scene([m for m in walls if m.name.startswith("1WALL_RIM")])
 
     def level(p):
         return 900.0 - cast(floor, np.c_[p[:, 0], np.full(len(p), 900.0), p[:, 1]], (0, -1, 0))
 
-    rows = np.arange(0, len(road.s), 4)
-    spots = np.concatenate([road.right[rows] + (road.left - road.right)[rows] * f for f in (0.1, 0.5, 0.9)])
+    rows = np.arange(0, len(whole.s), 4)
+    spots = np.concatenate([whole.right[rows] + (whole.left - whole.right)[rows] * f for f in (0.1, 0.5, 0.9)])
     for shape in shapes:
         g = np.stack(np.meshgrid(*[np.arange(a, b, 1.5) for a, b in zip(shape.min(0), shape.max(0), strict=True)]), -1).reshape(-1, 2)
         spots = np.concatenate([spots, g[inside_polygon(g, shape)]])
@@ -59,15 +71,20 @@ def main():
     report.tell("外周の壁の切れ目", [(1.0, "外周", origin[0])] * open_ways)
     p = np.concatenate([sampled(m.points.astype(float), m.triangles.astype(int), 0.2)[0] for m in walls])
     plan = np.c_[p[:, 0] + ORIGIN[0], ORIGIN[1] - p[:, 2]]
-    close = np.flatnonzero(cKDTree(np.concatenate([road.centre, *shapes])).query(plan)[0] < 25)
+    close = np.flatnonzero(cKDTree(np.concatenate([whole.centre, *shapes])).query(plan)[0] < 25)
     p, plan = p[close], plan[close]
-    over = inside_road(road, plan) | np.any([inside_polygon(plan, s) for s in shapes], axis=0)
+    over = inside_road(road, plan) | inside_road(more, plan) | np.any([inside_polygon(plan, s) for s in shapes], axis=0)
     high = p[:, 1] - level(p[:, [0, 2]])
     gates = [structures.evened(t.points, 0.05) + ORIGIN for t in structures.load(ROOT / "data" / "structures.csv") if t.kind == "gate"]
+    gates += [structures.evened(t.points, 0.05) + ORIGIN if len(t.points) > 1 else t.points[:, :2] + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind in ("pipes", "pickets", "garden", "mound", "tower", "signal", "walk", "pole", "guide", "discs", "streetlight", "gantry", "stand", "screen")]
+    gates += [land_across(t) + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "notice"]
+    gates += [land_across(t, 1.15) + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "guard"]
+    inner = [t.points[:, :2] + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "store"]
+    over &= ~np.any([inside_polygon((plan - ring.mean(0)) * 0.7 + ring.mean(0), ring) for ring in inner], axis=0)
     hung = cKDTree(np.concatenate(gates)).query(plan)[0] < 0.35
     print("      門の扉と札の所：", int((over & hung).sum()))
     report.tell("舗装の上に出た見えない壁", [(high[k], "1WALL", p[k]) for k in np.flatnonzero(over & ~hung & (high > 0.05) & (high < 2.0))])
-    edges = cKDTree(np.concatenate([road.left, road.right, *shapes]))
+    edges = cKDTree(np.concatenate([whole.left, whole.right, *shapes]))
     held, ghosts = cKDTree(p), []
     for m in model.meshes:
         if not m.renderable or not m.name.startswith(("OBJ_", "TREE_bark")) or m.name.startswith(SOFT):
@@ -85,7 +102,7 @@ def main():
         kinds[name] = kinds.get(name, 0) + 1
     print("     ", kinds)
     report.tell("道から 3 m 以内で当たり判定の無い物", ghosts)
-    step = np.abs(np.diff(y[: len(rows)]))
+    step = np.abs(np.diff(y[: len(rows)])) * (np.diff(whole.s[rows]) < 50)
     report.tell("路面の急な段", [(step[k], "1ROAD", origin[k]) for k in np.flatnonzero(step > 0.6)])
     print("合計", report.bad)
     raise SystemExit(1 if report.bad else 0)

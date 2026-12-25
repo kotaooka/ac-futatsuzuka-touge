@@ -183,3 +183,9 @@ def test_shoots_grow_out_of_the_slope_and_no_further_than_a_metre():
     way = np.tile([1.0, 0.0, 0.0], (50, 1))
     p = trees.shoots(np.zeros((50, 3)), way, np.random.default_rng(1))[0].reshape(50, 6, 3)
     assert p[:, :, 0].max(1).min() > 0.05 and np.linalg.norm(p, axis=2).max() < 1.2
+
+
+def test_a_listed_tree_is_not_planted_through_a_pole():
+    more = np.array([[10.0, 20.0, 12.0], [30.0, 20.0, 12.0]]), np.array(["leafy", "leafy"]), np.array([True, True])
+    spots, _, near = forest.joined(np.array([[100.0, 100.0, 8.0]]), np.array(["leafy"]), more, poles=[[10.3, -20.2]], origin=(0.0, 0.0))
+    assert spots[near][:, 0].tolist() == [30.0]

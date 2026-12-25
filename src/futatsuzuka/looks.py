@@ -4,7 +4,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import boulders, fx, metalpaint, signboards
+from . import boulders, footpath, forecourt, fx, metalpaint, pavement, shop, signboards
+from . import houses as dwellings
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
 
 DETAILS = {
@@ -64,6 +65,7 @@ def asphalt(folder, size=2048, level=0.5, keep=0.3):
 
 
 AZALEA = (1.02, 0.86, 0.72)
+FRESH = (1.18, 1.1, 0.8)
 
 
 def foliage(branches):
@@ -98,7 +100,7 @@ def weathered(image, seed, fade=0.12):
 
 
 def signs(font):
-    return {f"sign_{name}": weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
+    return {f"sign_{name}": image if name.startswith(("shop_", "ad_", "guide_", "kayakubo", "timed")) else weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
 
 
 def stones(grain, rng, size=1024, count=7, stock=None):
@@ -134,6 +136,24 @@ def rocks(stock, rng, size=1024):
     body = blend(body, np.array([104, 62, 36]), 0.7 * ramp(cloud(rng, (size, size), 45), 0.7, 2.6))
     body = blend(body, np.array([52, 54, 44]), 0.4 * ramp(cloud(rng, (size, size), 110), 0.5, 2.0))
     return picture(blend(body, np.array([22, 21, 19]), 0.95 * (1 - ramp(height, 0.05, 0.35))))
+
+
+def river(stock, size=2048, seed=31):
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:size, 0:size] / size
+    height, cell = boulders.cobbles(x, y)
+    rock = np.tile(photo(stock, "mossy_rock", size // 2), (2, 2, 1))
+    grain = 0.55 + 0.45 * rock.mean(-1, keepdims=True) / rock.mean()
+    count = boulders.ROUND**2
+    tone = rng.uniform(0.72, 1.18, count)[cell][..., None]
+    warm = rng.normal(0, 0.05, count)[cell][..., None]
+    body = np.array([104, 95, 80]) * tone * grain * (1 + warm * np.array([1.0, 0.1, -1.0]))
+    soft = gaussian_filter(height, 3, mode="wrap")
+    light = np.clip(np.gradient(soft, axis=0) * size * 0.022 - np.gradient(soft, axis=1) * size * 0.009, -0.4, 0.28)
+    body = body * (0.86 + light)[..., None]
+    body = blend(body, np.array([64, 66, 44]), 0.5 * ramp(cloud(rng, (size, size), 120), 0.3, 1.9))
+    body = blend(body, np.array([46, 44, 38]), 0.35 * ramp(cloud(rng, (size, size), (160, 40)), 0.4, 2.0))
+    return picture(blend(body, np.array([24, 23, 19]), 0.96 * (1 - ramp(height, 0.18, 0.55))))
 
 
 def gravel(rng, size=512):
@@ -217,6 +237,24 @@ def surface(stock, name, across=1, down=1, size=1024, keep=0.0, gain=1.0):
     return a[(picked[1] * size).astype(int)][:, (picked[0] * size).astype(int)]
 
 
+def walks(stock, size=1024):
+    stone = surface(stock, "brushed_concrete_04", gain=1.0)
+    y = np.arange(size)[:, None, None] / size
+    joint = np.abs((y * 6 + 0.5) % 1 - 0.5) < 0.012
+    paint = surface(stock, "green_metal_rust", size=512, gain=1.4)
+    return {
+        "brick_walk": footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(81)),
+        "kerb_walk": footpath.kerbstones(np.asarray(Image.open(Path(stock) / "brushed_concrete_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(82)),
+        "kerb_plain": picture(np.array([92, 87, 78]) * stone),
+        "planting": picture(surface(stock, "forest_leaves_04", keep=0.8) * [58, 48, 36]),
+        "kerb_stone": picture(np.where(joint, 52.0, np.array([128, 126, 118]) * stone)),
+        "pipe_green": picture(np.array([78, 146, 66]) * paint),
+        "pipe_sage": picture(np.array([172, 184, 138]) * paint),
+        "pipe_forest": picture(np.array([30, 78, 54]) * paint),
+        "pipe_white": picture(np.array([204, 206, 202]) * paint),
+    }
+
+
 def houses(stock, concrete, rng):
     out, shape = {}, (1024, 1024)
     stain = cloud(rng, shape, (220, 12))
@@ -232,6 +270,7 @@ def houses(stock, concrete, rng):
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
+    out |= shop.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
     out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
@@ -255,8 +294,11 @@ def houses(stock, concrete, rng):
     panel = np.where((x % 64 < 2) | (y % 128 < 3), 118, 26)[..., None] * np.array([0.9, 1.0, 1.35])
     out["panel"] = picture(panel)
     out["signal"] = picture(np.array([112, 116, 112]) * grain)
+    out["signal_white"], out["signal_black"] = picture(aged(np.array([206, 208, 206]) * grain, 0.12)), Image.new("RGB", (16, 16), (20, 21, 22))
+    out["bracket"], out["sash_brown"] = picture(aged(np.array([146, 150, 146]) * grain, 0.2)), picture(aged(np.array([92, 54, 40]) * grain, 0.2))
     out |= {f"signal_{name}_{state}": lens(colour, state == "on") for name, colour in LENSES.items() for state in ("on", "off", "flash")}
-    out |= {"walk_stop": walker(0), "walk_go": walker(1)}
+    out |= {f"signal_{name}_lit": out[f"signal_{name}_on"] for name in LENSES}
+    out |= {"walk_stop": walker(0), "walk_go": walker(1), "walk_stop_lit": walker(0), "walk_go_lit": walker(1)}
     return out
 
 
@@ -399,11 +441,19 @@ def pictures(cache):
     speck = photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean()
     own = np.random.default_rng(71)
     out["beam_white"] = picture(blend(np.array([206, 208, 204]) * (0.94 + 0.06 * speck), np.array([128, 122, 104]), 0.3 * ramp(cloud(own, speck.shape[:2], (60, 14)), 0.9, 2.6)))
+    for name, tone, stain in (("case_white", (214, 217, 220), (150, 150, 144)), ("pole_cream", (196, 190, 172), (132, 124, 106))):
+        out[name] = picture(blend(np.array(tone) * (0.96 + 0.04 * speck), np.array(stain), 0.22 * ramp(cloud(own, speck.shape[:2], (90, 10)), 1.0, 2.8)))
     out["band_orange"] = picture(np.array([226, 116, 34]) * (0.9 + 0.1 * speck))
     out["sill_rust"] = picture(blend(np.array([112, 54, 42]) * (0.8 + 0.2 * speck), np.array([66, 40, 34]), 0.55 * ramp(cloud(own, speck.shape[:2], 45), 0.2, 1.8)))
     out["road_green"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [58, 70, 59])
     out["road_pale"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * 0.6 * [67, 64, 56] + 0.4 * np.array([67, 64, 56]))
-    out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [112, 58, 48])
+    lemon = 0.32 * ramp(cloud(own, speck.shape[:2], 5) + 0.8 * cloud(own, speck.shape[:2], 40), 0.4, 1.9)
+    out["road_lemon"] = picture(blend(np.array([182, 173, 126]) * (0.72 + 0.28 * speck), np.array([92, 88, 78]), lemon))
+    out["bolt"] = picture(blend(np.array([88, 84, 78]) * speck, np.array([74, 44, 30]), 0.6 * ramp(cloud(own, speck.shape[:2], 60), 0.0, 1.5)))
+    ribbed = np.abs(((np.arange(speck.shape[1]) + 0.5) / speck.shape[1] * 20) % 1 - 0.5)[None, :, None]
+    streak = 0.35 * ramp(cloud(own, speck.shape[:2], (130, 5)), 0.5, 2.6)
+    out["panel_white"] = picture(blend(np.array([168, 170, 168]) * (0.97 + 0.03 * speck) * np.where(ribbed < 0.06, 0.72, np.where(ribbed < 0.12, 1.08, 1.0)), np.array([112, 106, 92]), streak))
+    out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [74, 31, 26])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))
     out["far"] = detail(stock, "leafy_grass", 1.0, 0.2, (0.7, 0.92, 0.6))
@@ -414,10 +464,12 @@ def pictures(cache):
     tone = photo(stock, "box_profile_metal_sheet").mean(-1, keepdims=True)
     out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
     grain = 0.35 + 0.65 * grey / grey.mean()
-    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "manhole": cover(rng)}
+    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "face_cobble": river(stock), "manhole": cover(rng)}
     out["face_concrete"] = picture(blend(np.array([150, 148, 140]) * grain, np.array([96, 92, 70]), 0.35 * ramp(cloud(rng, (1024, 1024), 60), 0.4, 1.8)))
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
     lumps = surface(stock, "mossy_rock", 2, 2, gain=1.1)
+    crag = surface(stock, "mossy_rock", gain=1.3)
+    out["crag"] = picture(blend(np.array([112, 108, 98]) * crag, np.array([58, 66, 40]), 0.5 * ramp(cloud(np.random.default_rng(83), (1024, 1024), 90), 0.5, 1.9)))
     out["face_black"] = picture(blend(np.array([62, 62, 58]) * lumps, np.array([40, 42, 32]), 0.5 * ramp(cloud(rng, (1024, 1024), (90, 20)), 0.2, 1.8)))
     out |= cribs(stock, np.random.default_rng(61)) | {"wall_post": formwork(stock, np.random.default_rng(62))}
     out["flag"] = Image.new("RGB", (16, 16), (214, 46, 30))
@@ -437,6 +489,8 @@ def pictures(cache):
     out["lamp_glow"] = Image.new("RGB", (16, 16), (236, 240, 246))
     out |= fx.pictures()
     out["hedge"], out["spray"] = foliage(branches), sprays(branches)
+    out["spray_fresh"] = toned(out["spray"], FRESH)
+    out["spray_gold"], out["spray_dark"] = toned(out["spray"], (1.5, 1.28, 0.6)), toned(out["spray"], (0.72, 0.74, 0.66))
     out["azalea"], out["spray_azalea"] = (toned(out[name], AZALEA) for name in ("hedge", "spray"))
     out |= prefab(stock, rng)
     out |= foliage_sheets(cache)
@@ -445,4 +499,5 @@ def pictures(cache):
         out[name] = Image.open(branches / f"{name}.png").convert("RGBA")
     out["tuft"] = toned(Image.open(branches / "grass.png").convert("RGBA"), (0.7, 0.87, 0.58), 1.1)
     out["white"], out["yellow"] = paint_line((214, 214, 206), 3), paint_line((206, 124, 44), 4)
+    out["yellow_deep"] = paint_line((206, 92, 30), 4)
     return out

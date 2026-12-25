@@ -1,4 +1,5 @@
 import pickle
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -78,8 +79,8 @@ def test_the_ai_has_room_on_both_sides_so_it_keeps_to_the_line():
     assert lane.ROOM >= 2.0
 
 
-def test_there_are_only_the_two_runs():
-    assert set(track.LAYOUTS) == {"downhill", "uphill"}
+def test_the_runs_are_downhill_uphill_and_downhill_from_the_shop():
+    assert set(track.LAYOUTS) == {"downhill", "uphill", "convenience_store"}
 
 
 @pytest.mark.parametrize(("name", "side"), [("downhill", 1), ("uphill", -1)])
@@ -98,3 +99,105 @@ def test_the_line_on_the_surveyed_road_never_crosses_the_painted_centre_line(nam
     wide = np.hypot(*out.T)
     away = ((spot - middle[i]) * out).sum(1) / wide
     assert away.min() > CAR / 2 + DRIFT and (wide - away).min() > CAR / 2 + DRIFT
+
+
+def shop_tour():
+    import sys
+
+    from futatsuzuka import junction
+    from futatsuzuka.grid import Raster
+
+    if not all((CACHE / name).exists() for name in ("road.pkl", "dem.npz", "akigawa.pkl", "akigawa_dem.npz")):
+        pytest.skip("needs the surveyed roads")
+    sys.path.insert(0, str(CACHE.parent / "tools"))
+    import make
+
+    saved, d = pickle.loads((CACHE / "road.pkl").read_bytes()), np.load(CACHE / "dem.npz")
+    shapes = list(junction.load(CACHE.parent / "data" / "junctions.json").values())
+    dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
+    road, more = junction.joined(saved["road"], dem), make.Extension(dem, shapes)
+    linked = more.road, more.lines["centre"]
+    return {name: lane.tour((road, saved["paint"]), linked, layout, more.ground) for name, layout in track.LAYOUTS.items()}, road, more.road
+
+
+@pytest.fixture(scope="module")
+def tours():
+    return shop_tour()
+
+
+@pytest.fixture(params=list(track.LAYOUTS))
+def tour(request, tours):
+    return tours[0][request.param], tours[1], tours[2]
+
+
+def heading(made, spot):
+    p, way = made.points["position"].astype(float), made.extra["forward"].astype(float)
+    i = np.hypot(p[:, 0] - spot[0], p[:, 2] + spot[1]).argmin()
+    return np.array([way[i, 0], -way[i, 2]])
+
+
+def test_nobody_who_keeps_left_is_going_the_wrong_way_between_the_shop_and_the_pass(tours):
+    from futatsuzuka.grid import ORIGIN
+
+    made, home, far = tours
+    both = ((far, 60, 2940, -1), (far, 60, 2940, 1))
+    runs = {"downhill": (*both, (home, 30, 1340, 1)), "uphill": (*both, (home, 30, 1340, -1)), "convenience_store": (*both, (home, 30, 1340, 1), (home, 30, 1340, -1))}
+    for name, parts in runs.items():
+        for road, first, last, sign in parts:
+            edge = road.left if sign > 0 else road.right
+            way = np.gradient(road.centre, axis=0) * sign
+            way /= np.hypot(*way.T)[:, None]
+            for i in np.flatnonzero((road.s > first) & (road.s < last))[::40]:
+                spot = (road.centre[i] + edge[i]) / 2 - ORIGIN
+                assert heading(made[name], spot) @ way[i] > 0.8, (name, road.s[i], sign)
+
+
+@pytest.mark.parametrize(("name", "sign"), [("downhill", 1), ("uphill", -1)])
+def test_a_timed_run_may_use_the_whole_width_of_the_pass(tours, name, sign):
+    from futatsuzuka.grid import ORIGIN
+
+    made, home = tours[0][name], tours[1]
+    way = np.gradient(home.centre, axis=0) * sign
+    way /= np.hypot(*way.T)[:, None]
+    for i in np.flatnonzero((home.s > 40) & (home.s < 1300))[::20]:
+        for edge in (home.left, home.right):
+            assert heading(made, edge[i] - ORIGIN) @ way[i] > 0.5, home.s[i]
+
+
+def test_leaving_the_bays_of_the_shop_is_not_the_wrong_way(tours):
+    made = tours[0]["convenience_store"]
+    for x, y, facing in track.LAYOUTS["convenience_store"]["spots"]:
+        ahead = np.array([np.sin(np.radians(facing)), np.cos(np.radians(facing))])
+        assert heading(made, np.array([x, y]) + ahead * 2) @ ahead > -0.2
+
+
+def test_the_line_from_the_shop_has_no_gap_or_step(tour):
+    made, _, _ = tour
+    p = made.points["position"].astype(float)
+    gap = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    assert np.isfinite(p).all() and gap.max() < 1.7 and gap.min() > 0.9
+    assert np.abs(np.diff(p[:, 1]) / gap).max() < 0.12
+    assert 7000 < made.points["length"][-1] < 9500
+
+
+def test_the_replay_cameras_cover_the_whole_way_from_the_shop_and_back(tour):
+    from futatsuzuka import cameras
+
+    made, _, _ = tour
+    placed = cameras.place(made)
+    assert placed[0]["enter"] == 0.0 and placed[-1]["leave"] == 1.0
+    assert all(a["leave"] == b["enter"] for a, b in pairwise(placed))
+    spots = np.array([c["position"] for c in placed])
+    assert (np.hypot(spots[:, 0] + 1450, -spots[:, 2] + 1400) < 60).any()
+
+
+def test_the_ai_stops_after_the_timed_climb_instead_of_driving_on_to_the_shop(tours):
+    from futatsuzuka.grid import ORIGIN
+
+    made, home, s = tours[0]["uphill"], tours[1], 20.0
+    still = np.flatnonzero(made.extra["speed"] < 0.01)
+    still = still[still > 10]
+    assert len(still) == 5 and (np.diff(still) == 1).all()
+    spot = made.points["position"][still[-1]].astype(float)
+    i = np.searchsorted(home.s, s)
+    assert np.hypot(*(np.array([spot[0], -spot[2]]) + ORIGIN - home.centre[i])) < 5

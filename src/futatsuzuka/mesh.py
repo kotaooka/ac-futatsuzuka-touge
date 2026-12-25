@@ -149,10 +149,16 @@ def parted(points, tris, polygon, near):
 def inside_polygon(points, polygon):
     p, q = np.asarray(points, float), np.asarray(polygon, float)
     hit = np.zeros(len(p), bool)
-    for a, b in zip(q, np.roll(q, -1, 0)):
-        cross = (a[1] > p[:, 1]) != (b[1] > p[:, 1])
-        run = np.divide(b[0] - a[0], b[1] - a[1]) if a[1] != b[1] else 0.0
-        hit ^= cross & (p[:, 0] < run * (p[:, 1] - a[1]) + a[0])
+    boxed = np.flatnonzero(((p >= q.min(0)) & (p <= q.max(0))).all(1))
+    boxed = boxed[np.argsort(p[boxed, 1], kind="stable")]
+    x, y = p[boxed].T
+    odd = np.zeros(len(boxed), bool)
+    ends = np.searchsorted(y, q[:, 1])
+    for a, b, i, j in zip(q, np.roll(q, -1, 0), ends, np.roll(ends, -1)):
+        if i != j:
+            span = slice(min(i, j), max(i, j))
+            odd[span] ^= x[span] < (b[0] - a[0]) / (b[1] - a[1]) * (y[span] - a[1]) + a[0]
+    hit[boxed] = odd
     return hit
 
 
@@ -185,13 +191,24 @@ def apart(road, fine, spots, reach=np.inf, close=14.0):
     return gap if fine is None else np.minimum(gap, cKDTree(fine).query(spots, distance_upper_bound=reach)[0] + close)
 
 
+def gridded(lo, hi, cell, road, fine, reach, block=60.0):
+    tree = cKDTree(road.centre if fine is None else np.vstack([road.centre, fine]))
+    e, n = np.arange(lo[0], hi[0], cell), np.arange(lo[1], hi[1], cell)
+    count = max(round(block / cell), 1)
+    for i in range(0, len(n), count):
+        for j in range(0, len(e), count):
+            x, y = e[j : j + count], n[i : i + count]
+            middle = np.array([x[0] + x[-1], y[0] + y[-1]]) / 2
+            if tree.query(middle)[0] <= reach + np.hypot(x[-1] - x[0], y[-1] - y[0]) / 2 + 1e-6:
+                yield np.stack(np.meshgrid(x, y), -1).reshape(-1, 2)
+
+
 def terrain(dem, road, rings=RINGS, pads=(), shelves=(), fine=None):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     clouds = []
     inner = 0.0
     for reach, cell in rings:
-        e, n = np.arange(lo[0], hi[0], cell), np.arange(lo[1], hi[1], cell)
-        g = np.stack(np.meshgrid(e, n), -1).reshape(-1, 2)
+        g = np.concatenate(list(gridded(lo, hi, cell, road, fine, reach)))
         d = apart(road, fine, g, reach)
         g = g[(d < reach) & (d >= inner)]
         clouds.append(g)

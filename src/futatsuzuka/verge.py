@@ -26,6 +26,8 @@ FACED = 0.14
 FOOT = 1.0
 LEAN = 0.45
 BULGE = 0.2
+COBBLED = 0.09
+LUMPS = {"boulder": (0.25, 0.2), "cobble": (0.14, 0.12)}
 RIB = 0.22
 RIB_GAP = 2.0
 RIB_ROWS = 1.1
@@ -86,12 +88,14 @@ def kerb(road, row, dem, origin):
 
 
 def slope(road, row, dem, origin, step=1.0, across=0.5):
-    toe, top = row.offsets
+    toe, top = np.reshape(row.offsets, (-1, 2)).T
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / step), 1) + 1)
-    away = np.linspace(toe, top, max(round((top - toe) / across), 1) + 1)
+    even = np.linspace(row.start, row.end, len(toe))
+    toe, top = np.interp(s, even, toe), np.interp(s, even, top)
+    away = np.linspace(toe, top, max(round((top - toe).max() / across), 1) + 1)
     grid = []
     for k in away:
-        at, _, z = roadside.beside(road, row.side, s, np.full(len(s), k))
+        at, _, z = roadside.beside(road, row.side, s, k)
         level = gaussian_filter1d(roadside.level(dem, at, z), 1.0 / step, mode="nearest")
         grid.append(to_track(np.c_[at, level], origin))
     p = np.stack(grid, 1)
@@ -100,7 +104,7 @@ def slope(road, row, dem, origin, step=1.0, across=0.5):
 
 
 def fronted(road, row, dem, origin):
-    p, n = slope(road, row, dem, origin, *((0.25, 0.2) if row.style == "boulder" else (1.0, 0.5)))
+    p, n = slope(road, row, dem, origin, *LUMPS.get(row.style, (1.0, 0.5)))
     rough = dem.sample(p[..., 0] + origin[0], origin[1] - p[..., 2])
     proud = np.maximum(rough - p[..., 1], 0) * n[..., 1]
     return p, n, p + n * (FACED + gaussian_filter(maximum_filter(proud, 3), 0.7))[..., None]
@@ -122,7 +126,6 @@ def crest(p, dem, origin, deep=0.6):
 
 
 def wall(road, row, dem, origin):
-    lumpy = row.style == "boulder"
     p, n, face = fronted(road, row, dem, origin)
     rim = crest(p, dem, origin)
     face = np.concatenate([footing(face, row.offsets[0]), face, rim], 1)
@@ -130,10 +133,10 @@ def wall(road, row, dem, origin):
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(face[:, 1], axis=0), axis=1))]
     up = np.c_[np.zeros(len(face)), np.cumsum(np.linalg.norm(np.diff(face, axis=1), axis=2), 1)]
     up += FOOT - up[:, 1:2]
-    uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / 3.0
-    if lumpy:
-        height, _ = boulders.field(uv[..., 0], uv[..., 1])
-        face = face + normal * (BULGE * height)[..., None]
+    uv = np.stack([np.broadcast_to(along[:, None], up.shape), -up], -1) / (2.4 if row.style == "cobble" else 3.0)
+    if row.style in LUMPS:
+        height, _ = (boulders.cobbles if row.style == "cobble" else boulders.field)(uv[..., 0], uv[..., 1])
+        face = face + normal * ((COBBLED if row.style == "cobble" else BULGE) * height)[..., None]
     back = np.concatenate([p[:, :1] - UP * FOOT, p, rim], 1) - normal * 0.3
     caps = [cap(face[i], back[i], hardware.unit(face[i, 1] - face[j, 1])) for i, j in ((0, 1), (-1, -2))]
     made = hardware.wound(face.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*face.shape[:2]))
@@ -537,8 +540,57 @@ FONT = Path(__file__).resolve().parents[2] / "cache" / "fonts" / "ZenMaruGothic-
 LETTER = 48
 
 
+def figures(word, size=(96, 160), thick=9, gap=12, fine=4):
+    each = (size[0] - gap * (len(word) - 1)) / len(word)
+    image = Image.new("L", (size[0] * fine, size[1] * fine), 0)
+    draw = ImageDraw.Draw(image)
+
+    def spot(k, x, y):
+        return (each + gap) * k * fine + x * each * fine, y * size[1] * fine
+
+    for k, letter in enumerate(word):
+        if letter == "0":
+            box = [*spot(k, 0, 0), *spot(k, 1, 1)]
+            draw.rounded_rectangle([box[0], box[1], box[2] - 1, box[3] - 1], radius=each / 2 * fine, fill=255)
+            inner = [box[0] + thick * fine, box[1] + thick * 1.6 * fine, box[2] - thick * fine - 1, box[3] - thick * 1.6 * fine - 1]
+            draw.rounded_rectangle(inner, radius=(each / 2 - thick) * fine, fill=0)
+        elif letter == "4":
+            slim = thick / each
+            draw.rectangle([*spot(k, 0.86 - slim, 0), *spot(k, 0.86, 1)], fill=255)
+            draw.polygon([spot(k, 0.86 - slim, 0), spot(k, 0.86, 0), spot(k, slim, 0.65), spot(k, 0, 0.65)], fill=255)
+            draw.rectangle([*spot(k, 0, 0.65), *spot(k, 1, 0.75)], fill=255)
+        else:
+            raise ValueError(f"no road figure for {letter}")
+    return np.asarray(image.resize(size, Image.BOX)) > 127
+
+
+def bicycle(size=(240, 150), thick=11, fine=4):
+    image = Image.new("L", (size[0] * fine, size[1] * fine), 0)
+    draw = ImageDraw.Draw(image)
+    radius, low = 48, size[1] - 48
+    rear, front = (48, low), (size[0] - 48, low)
+    crank, seat = (108, low), (84, 38)
+
+    def stroke(*spots, wide=thick):
+        draw.line([(x * fine, y * fine) for x, y in spots], fill=255, width=wide * fine, joint="curve")
+        for x, y in spots:
+            draw.ellipse([(x - wide / 2) * fine, (y - wide / 2) * fine, (x + wide / 2) * fine, (y + wide / 2) * fine], fill=255)
+
+    for x, y in (rear, front):
+        draw.ellipse([(x - radius) * fine, (y - radius) * fine, (x + radius) * fine, (y + radius) * fine], outline=255, width=thick * fine)
+    stroke(rear, crank, (168, 50), (89, 52), rear, wide=9)
+    stroke(crank, seat, wide=9)
+    stroke(front, (158, 14), (182, 10), wide=9)
+    stroke((68, 34), (100, 34))
+    return np.asarray(image.resize(size, Image.BOX)) > 127
+
+
 @lru_cache
 def letters(word, across=False):
+    if across == "speed":
+        return figures(word)
+    if across == "picture":
+        return {"bicycle": bicycle}[word]()
     face = ImageFont.truetype(str(FONT), LETTER)
     image = Image.new("L", (LETTER * len(word), LETTER) if across else (LETTER, LETTER * len(word)), 0)
     draw = ImageDraw.Draw(image)
@@ -548,7 +600,7 @@ def letters(word, across=False):
 
 
 def text(word, points, width, height, origin, across=False):
-    if not FONT.exists():
+    if across not in ("speed", "picture") and not FONT.exists():
         return []
     tail, tip = points
     long = np.hypot(*(tip - tail))
@@ -569,6 +621,34 @@ def text(word, points, width, height, origin, across=False):
     tris = np.concatenate([base + [0, 1, 2], base + [0, 2, 3]])
     spots = to_track(np.c_[flat, height(flat) + PAINTED], origin)
     return [hardware.wound(spots, c / [cols, rows], np.tile(UP, (len(flat), 1)), tris)]
+
+
+def sticker(points, width, height, origin, step=0.4):
+    tail, tip = points
+    long = np.hypot(*(tip - tail))
+    way = (tip - tail) / long
+    right = np.array([way[1], -way[0]])
+    v, u = np.meshgrid(np.linspace(0, 1, max(round(long / step), 1) + 1), np.linspace(0, 1, max(round(width / step), 1) + 1), indexing="ij")
+    flat = tail + way * long * v.reshape(-1, 1) + right * width * (u.reshape(-1, 1) - 0.5)
+    spots = to_track(np.c_[flat, height(flat) + PAINTED], origin)
+    return hardware.wound(spots, np.c_[u.ravel(), 1 - v.ravel()], np.tile(UP, (len(flat), 1)), hardware.lattice(*v.shape))
+
+
+def cyclist(size=(256, 1024)):
+    wide, tall = size
+    ink = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(ink)
+    x, y = (lambda f: f * wide), (lambda f: f * tall)
+    for low in (0.02, 0.17):
+        draw.polygon([(x(a), y(low + b)) for a, b in ((0.5, 0.0), (0.98, 0.13), (0.98, 0.215), (0.5, 0.085), (0.02, 0.215), (0.02, 0.13))], fill=255)
+    top = 0.47
+    draw.ellipse([x(0.36), y(top), x(0.66), y(top + 0.075)], fill=255)
+    bars = [((0.5, 0.56), (0.62, 0.7), 34), ((0.5, 0.57), (0.2, 0.66), 22), ((0.62, 0.7), (0.44, 0.79), 28), ((0.44, 0.79), (0.52, 0.88), 24), ((0.2, 0.66), (0.24, 0.86), 16), ((0.24, 0.72), (0.62, 0.74), 14), ((0.62, 0.74), (0.77, 0.87), 14), ((0.5, 0.86), (0.77, 0.87), 14), ((0.24, 0.72), (0.5, 0.86), 14)]
+    for a, b, thick in bars:
+        draw.line([(x(a[0]), y(a[1])), (x(b[0]), y(b[1]))], fill=255, width=thick)
+    for middle in (0.24, 0.77):
+        draw.ellipse([x(middle - 0.22), y(0.875 - 0.1), x(middle + 0.22), y(0.875 + 0.1)], outline=255, width=16)
+    return ink
 
 
 def arrow(points, height, origin, turn=""):
@@ -644,9 +724,11 @@ def painted(road, marks, dem, origin):
             for s, middle, *rest in points:
                 half, deep = rest if rest else (0.75, 1.0)
                 made.setdefault(colour, []).extend(arm(road, s, middle, k * half, deep, width, height, origin) for k in (-1, 1))
-        elif kind.startswith(("text_", "across_")):
-            word = kind.split("_", 1)[1]
-            made.setdefault(colour, []).extend(text(word, points + origin, width, height, origin, kind.startswith("across_")))
+        elif kind.startswith(("text_", "across_", "speed_", "picture_")):
+            style, word = kind.split("_", 1)
+            made.setdefault(colour, []).extend(text(word, points + origin, width, height, origin, {"text": False, "across": True, "speed": "speed", "picture": "picture"}[style]))
+        elif kind == "navi":
+            made.setdefault("navi", []).append(sticker(points + origin, width, height, origin))
         elif kind == "area":
             made.setdefault(colour, []).append(area(points + origin, height, origin))
         else:

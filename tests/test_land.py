@@ -266,3 +266,28 @@ def test_no_paved_lot_runs_over_the_white_line_at_the_edge_of_the_road():
             line = lines[side][s > NO_LINES, :2]
             assert not inside_polygon(line, shape).any(), (name, side)
             assert cKDTree(land.ringed(shape, 0.05)).query(line)[0].min() > 0.08, (name, side)
+
+
+def hill():
+    side = np.arange(0.0, 501, 50)
+    x, y = np.meshgrid(side, side)
+    corners = np.c_[x.ravel(), 0.3 * x.ravel(), -y.ravel()]
+    i = np.arange(x.size).reshape(x.shape)
+    return corners, np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+
+
+def test_a_wooded_hill_far_off_gets_a_bumpy_top_of_tree_crowns():
+    corners, quads = hill()
+    points, tris = land.crowned(corners, quads)
+    rise = points[:, 1] - 0.3 * points[:, 0]
+    inner = (points[:, 0] > 60) & (points[:, 0] < 440) & (points[:, 2] < -60) & (points[:, 2] > -440)
+    assert 1.5 < rise[inner].std() < 5
+    assert abs(rise[inner].mean()) < 1.5
+    assert (np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])[:, 1] > 0).all()
+
+
+def test_the_crowns_meet_the_coarse_hill_beside_them_without_a_crack():
+    corners, quads = hill()
+    points, _ = land.crowned(corners, quads)
+    rim = (points[:, 0] < 0.01) | (points[:, 0] > 499.9) | (points[:, 2] > -0.01) | (points[:, 2] < -499.9)
+    assert points[rim, 1] == pytest.approx(0.3 * points[rim, 0], abs=1e-6)

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -9,11 +10,15 @@ TEXTURES = (
     "asphalt_02", "leafy_grass", "forest_ground_04", "forest_leaves_04", "concrete_moss", "mossy_rock",
     "concrete_wall_006", "box_profile_metal_sheet", "japanese_cedar_bark", "jolcham_oak_bark_01",
     "beige_wall_001", "red_brick_03", "concrete_wall_008", "corrugated_iron_02", "worn_mossy_plasterwall",
+    "brick_pavement_04", "brushed_concrete_04", "green_metal_rust",
 )
 MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fence": ("wire_diff", "posts_diff")}
 MAPS = ("Diffuse", "nor_dx")
-FONT = "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/"
-FONTS = (("ZenMaruGothic-Bold.ttf", "ZenMaruGothic-Bold.ttf"), ("OFL.txt", "OFL-zenmarugothic.txt"))
+FONT = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+FONTS = {
+    "zenmarugothic": ("ZenMaruGothic-Bold.ttf",), "zenkakugothicnew": ("ZenKakuGothicNew-Medium.ttf", "ZenKakuGothicNew-Bold.ttf"), "mplus1p": ("MPLUS1p-Black.ttf",),
+    "mochiypopone": ("MochiyPopOne-Regular.ttf",), "yujiboku": ("YujiBoku-Regular.ttf",), "archivonarrow": ("ArchivoNarrow[wght].ttf",),
+}
 
 
 def download(url):
@@ -57,5 +62,7 @@ def fetch_all(cache, get=download):
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda name: texture(name, cache / "cc0", get), TEXTURES))
         list(pool.map(lambda name: model(name, cache / "cc0", get), MODELS))
-    for name, kept in FONTS:
-        fetch(FONT + name, cache / "fonts" / kept, get=get)
+    for family, files in FONTS.items():
+        for name in files:
+            fetch(FONT + f"{family}/{urllib.parse.quote(name)}", cache / "fonts" / name, get=get)
+        fetch(FONT + f"{family}/OFL.txt", cache / "fonts" / f"OFL-{family}.txt", get=get)

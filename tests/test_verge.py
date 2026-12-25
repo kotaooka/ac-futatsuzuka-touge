@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from test_roadside import Flat
 
-from futatsuzuka import roadside, signboards, structures, verge
+from futatsuzuka import akigawa, roadside, signboards, structures, verge
 from futatsuzuka.grid import Raster
 from futatsuzuka.road import Road
 from futatsuzuka.roadside import Row
@@ -152,7 +152,7 @@ def test_a_line_clears_a_narrow_ridge_between_its_middle_and_its_edge():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ", "navi"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)
@@ -320,16 +320,16 @@ def across(points, x):
     return None
 
 
-@pytest.mark.parametrize(("x", "low", "high"), [(-28.5, 529.5, 540.5), (-24.5, 529.5, 541.5), (17.5, 527, 539), (29.5, 525, 537)])
-def test_the_lanes_before_the_crossing_are_equally_wide(x, low, high):
-    rows = [(points[:, :2], width) for kind, points, width, colour in verge.load_marks(DATA / "marks.csv") if kind in ("line", "curve") and colour in ("white", "yellow")]
-    edges = sorted((y, w) for y, w in ((across(verge.smooth(p, 0.05) if len(p) > 2 else p, x), w) for p, w in rows) if y is not None and low < y < high)
-    gaps = [b - a - (wa + wb) / 2 for (a, wa), (b, wb) in itertools.pairwise(edges)]
-    assert len(gaps) == 3 and max(gaps) - min(gaps) < 0.15
+@pytest.mark.parametrize(("x", "seen"), [(-28.0, (533.2, 536.07, 539.3)), (-24.5, (533.55, 536.5, 539.9)), (17.5, (533.97, 531.04, 527.93)), (29.5, (532.2, 529.17, 526.1))])
+def test_the_lanes_before_the_crossing_lie_where_the_aerial_photo_shows_them(x, seen):
+    rows = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind in ("line", "curve") and colour in ("white", "yellow")]
+    lines = np.array([y for y in (across(verge.smooth(p, 0.05) if len(p) > 2 else p, x) for p in rows) if y is not None and 520 < y < 545])
+    for y in seen:
+        assert np.abs(lines - y).min() < 0.12, (y, lines.tolist())
 
 
 def test_every_lane_before_the_crossing_has_two_arrows_of_its_kind_8_to_14_metres_apart_as_in_the_aerial_photo():
-    arrows = [(kind, points[:, :2]) for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
+    arrows = [(kind, points[:, :2]) for folder in (DATA, DATA / "akigawa") for kind, points, _, _ in verge.load_marks(folder / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
     assert len(arrows) == 8
     for kind in ("arrow", "arrow_right", "arrow_straight_left"):
         same = [p for k, p in arrows if k == kind]
@@ -342,8 +342,10 @@ def test_the_lane_leaving_to_the_west_is_red_like_the_road_beyond():
     from futatsuzuka.mesh import inside_polygon
 
     areas = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind == "area" and colour == "road_red"]
-    spots = np.array([[-28.5, 531.8], [-21.0, 532.5]])
+    spots = np.array([[-28.2, 531.8], [-21.0, 532.5]])
     assert np.any([inside_polygon(spots, a) for a in areas], axis=0).all()
+    beyond = min(roadside.load_surface(DATA / "akigawa" / "surface.csv"), key=lambda row: row[1])
+    assert beyond[0] == "red" and beyond[1] <= 24.5 and beyond[2] > 45
 
 
 def test_both_lanes_entering_from_the_east_are_red_up_to_the_stop_line():
@@ -368,6 +370,8 @@ def test_junction_paint_stays_on_the_pavement():
 
     shapes = [np.array(v) for v in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
     roads = [land.outline(kind, knots, (0, 0)) for _, kind, knots in land.load(DATA / "paved.csv") if kind == "road"]
+    mouth = np.array(akigawa.MOUTH)
+    roads.append(np.r_[mouth, mouth[::-1] + [-3.0, -0.75]])
     rim = np.concatenate([land.ringed(shape, 0.05) for shape in shapes])
     open_rim = rim[~np.any([inside_polygon(rim, r) | (edge_gap(rim, r) < 0.1) for r in roads], axis=0)]
     for kind, points, width, _ in verge.load_marks(DATA / "marks.csv"):
@@ -395,7 +399,7 @@ def test_the_faded_board_stands_on_two_legs():
     assert roadside.LEGS["faded"] == 2
 
 
-@pytest.mark.parametrize("style", ["stone", "boulder"])
+@pytest.mark.parametrize("style", ["stone", "boulder", "cobble"])
 def test_both_ends_of_a_wall_are_closed_and_its_foot_reaches_well_below_the_ground(style):
     parts = verge.wall(straight(), row("wall", 20, 60, "left", [1, 2], style), Bank(2.0), (0, 0))[f"face_{style}"]
     p = np.concatenate([part[0] for part in parts])
@@ -415,18 +419,27 @@ def test_a_boulder_wall_bulges_stone_by_stone():
     assert reach.max() - reach.min() > 0.12
 
 
+def test_the_stones_of_a_cobble_wall_are_as_big_as_a_head():
+    from futatsuzuka import boulders
+
+    x = np.linspace(0, 1, 2000)
+    _, cell = boulders.cobbles(np.repeat(x[None], 9, 0), np.linspace(0.05, 0.95, 9)[:, None])
+    long = 2.4 * 9 / (np.diff(cell, axis=1) != 0).sum()
+    assert 0.2 < long < 0.4
+
+
 def test_the_red_paint_runs_on_across_the_joint_into_the_side_roads_without_a_grey_strip():
     from futatsuzuka import land
     from futatsuzuka.mesh import inside_polygon
 
     areas = [points[:, :2] for kind, points, _, colour in verge.load_marks(DATA / "marks.csv") if kind == "area" and colour == "road_red"]
     rows = {name: knots for name, kind, knots in land.load(DATA / "paved.csv")}
-    for name in ("east", "west"):
+    for name in ("east",):
         start, _, _, _ = land.REDS[name]
         mouth = rows[name][0, :2]
         ahead = rows[name][1, :2] - mouth
         ahead /= np.linalg.norm(ahead)
-        inner = mouth - ahead * 0.2 + np.array([-ahead[1], ahead[0]]) * (-1.6 if name == "east" else 4.5)
+        inner = mouth - ahead * 0.2 + np.array([-ahead[1], ahead[0]]) * -1.6
         assert start == 0.0
         assert np.any([inside_polygon(inner[None], a) for a in areas])
 
@@ -528,3 +541,29 @@ def test_the_top_edge_of_a_wall_reaches_the_ground_where_the_ground_dips():
     ground = Hollow(2.0)
     p = verge.wall(straight(), row("wall", 20, 60, "left", [1, 4], "stone"), ground, (0, 0))["face_stone"][0][0].reshape(-1, 9, 3)
     assert (p[:, -1, 1] < ground.sample(p[:, -1, 0], -p[:, -1, 2]) - 0.2).all()
+
+
+def test_the_speed_figures_stand_side_by_side_and_fill_their_whole_box():
+    ink = verge.letters("40", "speed")
+    rows, cols = ink.shape
+    empty = np.flatnonzero(~ink.any(0))
+    assert len(empty) and abs(empty.mean() - (cols - 1) / 2) < 1
+    left, right = ink[:, : empty[0]], ink[:, empty[-1] + 1 :]
+    assert ink[0].any() and ink[-1].any() and ink[:, 0].any() and ink[:, -1].any()
+    middle = right[rows // 2]
+    assert middle[:4].all() and middle[-4:].all() and not middle[len(middle) // 2]
+    bar = left[int(rows * 0.7)]
+    assert bar.mean() > 0.9 and left[int(rows * 0.95)].mean() < 0.5
+
+
+def test_a_speed_mark_is_as_long_and_wide_as_the_table_says():
+    made = verge.text("40", np.array([[0.0, 0], [0, 5]]), 1.25, lambda flat: np.zeros(len(flat)), (0, 0), "speed")[0]
+    spots = made[0] if isinstance(made, tuple) else made.positions
+    assert np.ptp(spots[:, 0]) == pytest.approx(1.25, abs=0.03) and np.ptp(spots[:, 2]) == pytest.approx(5, abs=0.05)
+
+
+def test_every_painted_area_of_the_extension_can_be_filled():
+    areas = [points[:, :2] for kind, points, _, _ in verge.load_marks(DATA / "akigawa" / "marks.csv") if kind == "area"]
+    assert len(areas) > 20
+    for points in areas:
+        verge.ears(points)

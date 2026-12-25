@@ -18,11 +18,16 @@ from .kn5 import Mesh
 from .mesh import dense_edge, inside_polygon, to_track
 
 WEST, SOUTH, EAST, NORTH = -366, -862, 434, 938
+HOME = WEST, SOUTH, EAST, NORTH
 TILES = "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/{x}/{y}.png"
 ZOOM = 14
 REACH = 4000.0
 COARSE = 50.0
 CANOPY = 17.0
+FINE = 9
+CROWN = 2.3
+NEARBY = 1800.0
+BLOCK = 700.0
 SHEET = 400
 PIXELS = 2048
 LIFT = 0.035
@@ -44,8 +49,9 @@ class Layered:
         return out
 
 
-def wide(cache, origin=ORIGIN):
-    return mosaic(Path(cache) / "grd50", origin[0] + WEST, origin[1] + SOUTH, origin[0] + EAST, origin[1] + NORTH, 0.5)
+def wide(cache, origin=ORIGIN, area=HOME):
+    west, south, east, north = area
+    return mosaic(Path(cache) / "grd50", origin[0] + west, origin[1] + south, origin[0] + east, origin[1] + north, 0.5)
 
 
 def tile_at(east, north):
@@ -88,7 +94,38 @@ def around(cache, origin=ORIGIN, reach=REACH):
     return sample
 
 
-def outer(cache, origin=ORIGIN, inset=40.0):
+def known(x, y, ground, origin, reach):
+    spots = [(x + reach * a, y + reach * b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+    return np.array([np.isfinite(ground.sample(east + origin[0], north + origin[1])) for east, north in spots])
+
+
+def crowned(corners, quads, fine=FINE, crown=CROWN, seed=4):
+    share = np.bincount(quads.ravel(), minlength=len(corners))
+    free = (share == 4).astype(float)
+    f = np.linspace(0, 1, fine + 1)
+    a, b = (q.ravel() for q in np.meshgrid(f, f))
+    weight = np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b])
+    points = np.einsum("qkc,kn->qnc", corners[quads], weight).reshape(-1, 3)
+    held = np.einsum("qk,kn->qn", free[quads], weight).ravel()
+    i = np.arange((fine + 1) ** 2).reshape(fine + 1, fine + 1)
+    cell = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    cell = np.concatenate([cell[:, [0, 1, 2]], cell[:, [0, 2, 3]]])
+    tris = (cell[None] + np.arange(len(quads))[:, None, None] * len(a)).reshape(-1, 3)
+    step = np.linalg.norm(np.diff(corners[quads[0]][:2], axis=0)[0][[0, 2]]) / fine
+    at = np.round(points[:, [0, 2]] / step).astype(int)
+    at -= at.min(0)
+    spots, same = np.unique(at, axis=0, return_inverse=True)
+    noise = gaussian_filter(np.random.default_rng(seed).normal(size=spots.max(0) + 1), 0.55)
+    noise = (noise - noise.mean()) / noise.std() * crown
+    merged = np.empty((len(spots), 3))
+    merged[same.ravel()] = points
+    lift = np.zeros(len(spots))
+    lift[same.ravel()] = np.clip(held * 2, 0, 1)
+    merged[:, 1] += noise[spots[:, 0], spots[:, 1]] * lift
+    return merged, same.ravel()[tris]
+
+
+def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None):
     sample = around(cache, origin)
     g = np.arange(-REACH, REACH + 1, COARSE)
     x, y = np.meshgrid(g, g)
@@ -98,13 +135,28 @@ def outer(cache, origin=ORIGIN, inset=40.0):
     rng = np.random.default_rng(3)
     inside = (x > WEST + inset) & (x < EAST - inset) & (y > SOUTH + inset) & (y < NORTH - inset)
     beside = (x > WEST - COARSE) & (x < EAST + COARSE) & (y > SOUTH - COARSE) & (y < NORTH + COARSE)
+    if ground is not None:
+        inside, beside = known(x, y, ground, origin, inset).all(0), known(x, y, ground, origin, COARSE).any(0)
     high = z + wooded * (CANOPY + rng.normal(0, 2.5, z.shape)) * ~beside - 3.0 * beside
     p = to_track(np.stack([x, y, high], -1).reshape(-1, 3), (0, 0))
     i = np.arange(x.size).reshape(x.shape)
     quad = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
     quad = quad[~inside.ravel()[quad].all(1)]
-    tris = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
+    near = np.zeros(len(quad), bool)
+    if close is not None:
+        near = (cKDTree(close).query(p[quad].mean(1)[:, [0, 2]])[0] < NEARBY) & (wooded.ravel()[quad].mean(1) > 0.5)
     meshes = []
+    if near.any():
+        block = np.floor(p[quad[near]].mean(1)[:, [0, 2]] / BLOCK).astype(int)
+        points, fine = crowned(p, quad[near])
+        _, block = np.unique(block, axis=0, return_inverse=True)
+        block = np.repeat(block.ravel(), len(fine) // near.sum())
+        smooth = Mesh("x", points, points[:, [0, 2]] / 160.0, fine, "x").normals()
+        for k in range(block.max() + 1):
+            used, tri = np.unique(fine[block == k], return_inverse=True)
+            meshes.append(Mesh(f"FAR_canopy_near_{k:02d}", points[used], points[used][:, [0, 2]] / 160.0, tri.reshape(-1, 3), "canopy", normal=smooth[used], shadows=False))
+        quad = quad[~near]
+    tris = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
     whole = Mesh("x", p, p[:, [0, 2]] / 160.0, tris, "x")
     normal = whole.normals()
     if normal[:, 1].mean() < 0:
@@ -122,13 +174,16 @@ def summer(rgb, green=(0.86, 1.02, 0.7), rich=1.35, bright=0.58):
     return np.clip((grey + (a - grey) * rich) * green * bright, 0, 255)
 
 
-def pictures(photo, origin=ORIGIN):
+def pictures(photo, origin=ORIGIN, area=HOME):
     out = {}
-    for a in range(WEST, EAST, SHEET):
-        for b in range(SOUTH, NORTH, SHEET):
+    west, south, east, north = area
+    for a in range(west, east, SHEET):
+        for b in range(south, north, SHEET):
             c = (np.arange(PIXELS) + 0.5) / PIXELS * SHEET
             x, y = np.meshgrid(a + c + origin[0], b + SHEET - c + origin[1])
-            out[f"land_{(a - WEST) // SHEET}_{(b - SOUTH) // SHEET}"] = Image.fromarray(summer(photo.sample(x, y)).astype(np.uint8))
+            seen = photo.sample(x, y)
+            if seen.any():
+                out[f"land_{(a - west) // SHEET}_{(b - south) // SHEET}"] = Image.fromarray(summer(seen).astype(np.uint8))
     for name, spot in (("canopy", (150, 330)), ("meadow", (290, -470 + 390))):
         c = (np.arange(1024) + 0.5) / 1024 * 160
         x, y = np.meshgrid(spot[0] + c + origin[0], spot[1] + 160 - c + origin[1])
@@ -150,13 +205,14 @@ def tiled(a, share=0.18):
     return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)).astype(float)
 
 
-def sheet_of(middle, origin=ORIGIN):
-    k = np.floor((middle - origin - [WEST, SOUTH]) / SHEET).astype(int)
-    return np.clip(k, 0, [(EAST - WEST) // SHEET - 1, (NORTH - SOUTH - 1) // SHEET])
+def sheet_of(middle, origin=ORIGIN, area=HOME):
+    west, south, east, north = area
+    k = np.floor((middle - origin - [west, south]) / SHEET).astype(int)
+    return np.clip(k, 0, [(east - west) // SHEET - 1, (north - south - 1) // SHEET])
 
 
-def sheet_uv(points, key, origin=ORIGIN):
-    q = (points[:, :2] - origin - [WEST, SOUTH]) / SHEET - key
+def sheet_uv(points, key, origin=ORIGIN, area=HOME):
+    q = (points[:, :2] - origin - [area[0], area[1]]) / SHEET - key
     return np.c_[q[:, 0], 1 - q[:, 1]]
 
 
@@ -176,7 +232,7 @@ def lined(knots, step=1.0):
 
 
 def outline(kind, knots, origin=ORIGIN):
-    if kind in ("lot", "walkway", "gravel"):
+    if kind in ("lot", "walkway", "brickwalk", "gravel") or kind.startswith("kerbwalk"):
         return knots[:, :2] + origin
     line, _ = lined(knots)
     side = sideways(line)
@@ -317,9 +373,24 @@ CENTRED = {"west": "yellow", "east": "yellow", "south": "yellow", "hall": "white
 def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds=REDS):
     made = {}
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
+    plain = {name: knots[:, :2] for name, kind, knots in rows if kind == "plain"}
     for name, kind, knots in rows:
+        if kind == "plain":
+            continue
         if kind in ("lot", "gravel"):
             made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes))
+            continue
+        if kind.startswith("kerbwalk"):
+            from . import pavement
+
+            for key, parts in pavement.parts(kind, knots, floor or under, origin).items():
+                made.setdefault(key, []).extend(parts)
+            continue
+        if kind == "brickwalk":
+            from . import footpath
+
+            for key, parts in footpath.parts(knots, floor or under, origin, plain.get(name)).items():
+                made.setdefault(key, []).extend(parts)
             continue
         if kind == "walkway":
             made.setdefault("walkway", []).extend(walkway_parts(knots[:, :2] + origin, under, origin))

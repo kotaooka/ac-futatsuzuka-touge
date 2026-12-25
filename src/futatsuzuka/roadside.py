@@ -132,6 +132,7 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / 0.5), 2) + 1)
     inner, outer = row.offsets
     wide = outer - inner
+    tall = float(row.style) / 0.75 if row.style else tall
     shape = np.array([[0, -0.4], [0, 0.1], [-0.02, 0.4], [0.0, 0.62], [0.1, 0.73], [0.3, 0.75], [0.7, 0.75], [0.9, 0.73], [1.0, 0.62], [1.02, 0.4], [1.0, 0.1], [1.0, -0.6]])
     rng = np.random.default_rng(seed + int(row.start))
     rough = gaussian_filter1d(rng.normal(size=(len(s), len(shape), 2)), 0.8, axis=0) * wild
@@ -443,7 +444,7 @@ def gathered(road, rows, dem, origin, kit=None):
                     at, _, z = beside(road, row.side, s, np.full(len(s), offset))
                     if row.kind == "thicket":
                         z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
-                    hits.append(barrier(to_track(np.c_[at, z], origin), high=0.75 if row.kind == "hedge" else 1.5))
+                    hits.append(barrier(to_track(np.c_[at, z], origin), high=float(row.style or 0.75) if row.kind == "hedge" else 1.5))
             elif row.kind != "ivy":
                 hits.append(hardware.block(stand(road, row, dem, origin)[0] + UP, ([1, 0, 0], UP, [0, 0, 1]), (0.12, 3.0, 0.12)))
         for name, group in got.items():

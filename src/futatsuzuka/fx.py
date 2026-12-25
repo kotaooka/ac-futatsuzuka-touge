@@ -6,11 +6,11 @@ from .grid import ORIGIN
 from .mesh import to_track
 
 ROADS = ("road_?", "lane")
-LINES = ("white", "yellow", "road_red", "road_green", "road_pale", "manhole")
+LINES = ("navi", "white", "yellow", "road_red", "road_green", "road_pale", "road_lemon", "manhole")
 GRASS = ("ground_?", "land_?")
-STONE = ("gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_post", "wall_brick", "wall_brown", "wall_tile", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole")
-SMOOTH = ("rail", "window_pane", "sash_dark", "grille", "steel", "beam_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "pole_parts")
-ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "spray_azalea", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net")
+STONE = ("gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole")
+SMOOTH = ("rail", "shop_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
+ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net", "net_white")
 SOAKED = (*ROADS, *STONE)
 COVERED = (*ROADS, *LINES, *STONE, "hedge", "azalea", "wall_?", "window_pane", "sash_dark", "grille", "prefab")
 MIST = 8
@@ -86,6 +86,24 @@ VALUE_0=255,170,100,0.008
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 
+[MATERIAL_ADJUSTMENT_6]
+ACTIVE=1
+DESCRIPTION=the lit signs of the shop
+MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small
+KEY_0=ksEmissive
+VALUE_0=255,248,232,0.008
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_7]
+ACTIVE=1
+DESCRIPTION=the inside of the shop by day
+MATERIALS=shop_light, shop_shelf, shop_room, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till
+KEY_0=ksEmissive
+VALUE_0=255,250,240,0.006
+VALUE_0_OFF=0,0,0
+CONDITION=FUTATSUZUKA_DAY
+
 [CONDITION_3]
 NAME=FUTATSUZUKA_DAY
 INPUT=SUN
@@ -105,7 +123,7 @@ FLASHING_SYNCED=1
 [MATERIAL_ADJUSTMENT_3]
 ACTIVE=1
 DESCRIPTION=signals lit by day
-MATERIALS=signal_green_on, signal_red_on, walk_go, walk_stop
+MATERIALS=signal_green_on, signal_red_on, signal_green_lit, signal_red_lit, walk_go, walk_stop, walk_go_lit, walk_stop_lit
 KEY_0=ksAmbient
 VALUE_0=1.1
 VALUE_0_OFF=0.3
@@ -128,6 +146,63 @@ KEY_0=ksEmissive
 VALUE_0=255,30,20,0.006
 VALUE_0_OFF=0,0,0
 CONDITION=FUTATSUZUKA_SIGNALS
+
+[MATERIAL_ADJUSTMENT_8]
+ACTIVE=1
+DESCRIPTION=the inside of the lit shop
+MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, trim_white, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step
+KEY_0=ksEmissive
+VALUE_0=255,244,224,0.004
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_9]
+ACTIVE=1
+DESCRIPTION=green signals lit all night
+MATERIALS=signal_green_lit, walk_go_lit
+KEY_0=ksEmissive
+VALUE_0=60,255,190,0.02
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_10]
+ACTIVE=1
+DESCRIPTION=red signals lit all night
+MATERIALS=signal_red_lit, walk_stop_lit
+KEY_0=ksEmissive
+VALUE_0=255,40,24,0.02
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[LIGHT_SERIES_2]
+ACTIVE=1
+DESCRIPTION=glow of the green signals
+MATERIALS=signal_green_lit
+DIRECTION=0,-1,0
+SPOT=360
+RANGE=9
+RANGE_GRADIENT_OFFSET=0.2
+FADE_AT=150
+FADE_SMOOTH=30
+CLUSTER_THRESHOLD=0.5
+COLOR=60,255,190,0.004
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
+
+[LIGHT_SERIES_3]
+ACTIVE=1
+DESCRIPTION=glow of the red signals
+MATERIALS=signal_red_lit
+DIRECTION=0,-1,0
+SPOT=360
+RANGE=9
+RANGE_GRADIENT_OFFSET=0.2
+FADE_AT=150
+FADE_SMOOTH=30
+CLUSTER_THRESHOLD=0.5
+COLOR=255,40,24,0.004
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
 """
 
 WEATHER = """[CONDITION_1]
@@ -190,8 +265,26 @@ TARGET_Y_VELOCITY = 0.02
 """ for i, p in enumerate(spots))
 
 
-def config(spots=()):
-    return "\n".join(("[ABOUT]\nAUTHOR=kotaooka\n", LIGHTS, rain(), grass(), WEATHER, smoke(spots)))
+def lamps(places):
+    return "\n".join(f"""[LIGHT_{i}]
+ACTIVE=1
+DESCRIPTION=light from the shop
+POSITION={numbers(p)}
+DIRECTION={numbers(way)}
+SPOT={spot}
+SPOT_SHARPNESS=0.2
+RANGE={reach}
+RANGE_GRADIENT_OFFSET=0.3
+FADE_AT=220
+FADE_SMOOTH=40
+COLOR=255,244,224,{power}
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
+""" for i, (p, way, spot, reach, power) in enumerate(places))
+
+
+def config(spots=(), places=()):
+    return "\n".join(("[ABOUT]\nAUTHOR=kotaooka\n", LIGHTS, lamps(places), rain(), grass(), WEATHER, smoke(spots)))
 
 
 def pictures():

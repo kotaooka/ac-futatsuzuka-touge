@@ -1,12 +1,41 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from . import fittings
+from .crossing import SHAPES, TIP
+
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
 BROWN, ZINC = (46, 34, 30), (176, 178, 176)
 STONE, SKY, CRIMSON = (118, 118, 116), (24, 92, 160), (190, 24, 36)
 HALL, CEMETERY, GARDEN, HOME, CORPORATION, LANDFILL = "ひのき斎場", "ひのき霊園", "メモリーガーデンパーク", "山の音の家", "山の音会", "谷津沢処分場"
+STORE = "エイト‐イレブン"
 TURNED = "ー〜"
+PLACES = (("kayakubo", "かやくぼ", "Kayakubo"), ("tamanouchi", "玉の内", "Tamanouchi"), ("sakamoto", "坂本", "Sakamoto"))
 RAISED = "、。"
+
+
+KIN = {"plain": "ZenKakuGothicNew-Medium.ttf", "bold": "ZenKakuGothicNew-Bold.ttf", "black": "MPLUS1p-Black.ttf", "pop": "MochiyPopOne-Regular.ttf", "brush": "YujiBoku-Regular.ttf", "narrow": "ArchivoNarrow[wght].ttf"}
+
+
+def kin(font, style):
+    return font.parent / KIN[style]
+
+
+def fitted(image, font, text, x, y, high, ink, width=None, rims=(), slant=0.0):
+    face = ImageFont.truetype(str(font), high)
+    if font.name.endswith("[wght].ttf"):
+        face.set_variation_by_axes([700])
+    left, top, right, low = face.getbbox(text)
+    pad = max([wide for wide, _ in rims], default=0) + 4
+    size = (right - left + 2 * pad, low - top + 2 * pad)
+    long = size[0] if width is None else min(size[0], int(width))
+    for wide, colour in (*rims, (0, ink)):
+        mask = Image.new("L", size)
+        ImageDraw.Draw(mask).text((pad - left, pad - top), text, font=face, fill=255, stroke_width=wide, stroke_fill=255)
+        if slant:
+            mask = mask.transform(size, Image.AFFINE, (1, slant, -slant * size[1] / 2, 0, 1, 0), Image.BICUBIC)
+        mask = mask.resize((long, size[1]), Image.LANCZOS)
+        image.paste(Image.new("RGB", mask.size, colour), (int(x - long / 2), int(y - size[1] / 2)), mask)
 
 
 def write(image, face_file, text, x, y, high, ink, upright=True, width=None):
@@ -193,6 +222,411 @@ def faded(font):
     return image
 
 
+def adverts(font):
+    out, flat = {}, {"upright": False}
+    plain, bold, black, brush = (kin(font, style) for style in ("plain", "bold", "black", "brush"))
+    sun, sea, leaf, red = (240, 214, 30), (30, 42, 96), (66, 184, 78), (214, 34, 44)
+    teeth = Image.new("RGB", (1024, 512), sun)
+    draw = ImageDraw.Draw(teeth)
+    draw.ellipse([60, 110, 210, 300], fill=WHITE)
+    draw.ellipse([170, 110, 320, 300], fill=WHITE)
+    draw.polygon([(62, 220), (318, 220), (286, 420), (240, 430), (190, 320), (140, 430), (94, 420)], fill=WHITE)
+    fitted(teeth, black, "おまかせを!!", 690, 92, 118, red, 600, [(16, WHITE)], 0.12)
+    fitted(teeth, black, "あおぞら歯科", 680, 250, 128, INK, 620)
+    fitted(teeth, black, "歯の健診", 680, 416, 142, INK, 620)
+    out["ad_teeth"] = teeth
+    paint = Image.new("RGB", (1024, 512), WHITE)
+    draw = ImageDraw.Draw(paint)
+    draw.rectangle([0, 0, 1024, 282], fill=(216, 40, 36))
+    draw.rectangle([0, 0, 96, 282], fill=INK)
+    write(paint, black, "地元の店", 48, 20, 58, WHITE)
+    draw.rounded_rectangle([116, 14, 420, 76], 28, fill=WHITE)
+    fitted(paint, black, "職人のいる", 268, 45, 44, INK, 270)
+    fitted(paint, black, "外壁・屋根塗装", 512, 178, 158, (250, 224, 40), 800, [(16, INK)])
+    write(paint, black, "専門店", 966, 62, 66, WHITE)
+    fitted(paint, bold, "ハウスアシスト", 420, 364, 124, INK, 780)
+    fitted(paint, black, "お見積り無料", 330, 466, 60, red, 560)
+    draw.ellipse([850, 350, 960, 460], fill=(236, 150, 40))
+    draw.polygon([(836, 380), (905, 318), (974, 380)], fill=red)
+    out["ad_paint"] = paint
+    grey = (84, 92, 92)
+    clinic = Image.new("RGB", (512, 1024), (238, 242, 240))
+    draw = ImageDraw.Draw(clinic)
+    for k, colour in enumerate(((60, 178, 92), (36, 150, 126), (112, 200, 96), (30, 132, 112), (72, 186, 110))):
+        draw.pieslice([126, 40, 386, 300], 180 + k * 36, 214 + k * 36, fill=colour)
+    draw.pieslice([206, 120, 306, 220], 180, 360, fill=(238, 242, 240))
+    fitted(clinic, kin(font, "narrow"), "YAMA CLINIC", 256, 208, 44, leaf)
+    fitted(clinic, plain, "やまの内科", 256, 360, 84, grey, 400)
+    fitted(clinic, plain, "クリニック", 256, 460, 84, grey, 400)
+    for k, words in enumerate(("【診療科目】", "内科／外科", "小児科／皮膚科", "在宅診療")):
+        fitted(clinic, plain, words, 256, 574 + k * 58, 38, grey, 380)
+    draw.rectangle([0, 838, 512, 1024], fill=leaf)
+    draw.polygon([(40, 930), (124, 872), (124, 910), (196, 910), (196, 950), (124, 950), (124, 988)], fill=WHITE)
+    fitted(clinic, bold, "この信号", 350, 890, 66, WHITE)
+    fitted(clinic, bold, "左　へ", 350, 972, 66, WHITE)
+    for x in (0, 494):
+        draw.rectangle([x, 0, x + 18, 1024], fill=(50, 160, 78))
+    out["ad_clinic"] = clinic
+    stone = Image.new("RGB", (1024, 1024), WHITE)
+    draw = ImageDraw.Draw(stone)
+    fitted(stone, black, "墓石・記念碑・灯籠・外柵工事", 512, 128, 120, sea, 980)
+    draw.rectangle([0, 262, 1024, 662], fill=sea)
+    draw.ellipse([30, 360, 236, 566], outline=WHITE, width=14)
+    fitted(stone, brush, "山", 133, 462, 130, WHITE)
+    fitted(stone, brush, "山の石材店", 630, 462, 250, WHITE, 740, [(5, WHITE)])
+    fitted(stone, bold, "展示場：この先右側", 512, 752, 88, INK, 940)
+    fitted(stone, black, "ご相談ください", 380, 900, 130, red, 700)
+    draw.rectangle([760, 820, 1000, 990], fill=(240, 214, 120))
+    draw.line([(780, 960), (860, 890), (980, 850)], fill=red, width=12)
+    out["ad_stone"] = stone.resize((512, 512), Image.LANCZOS)
+    care = plate(bold, (512, 1024), WHITE, [("みどり病院", 150, 250, 118, sea), ("みどり荘", 380, 250, 118, sea)])
+    draw = ImageDraw.Draw(care)
+    draw.rectangle([0, 0, 512, 130], fill=(40, 130, 196))
+    draw.rectangle([0, 0, 24, 1024], fill=(40, 130, 196))
+    draw.rectangle([488, 0, 512, 1024], fill=(40, 130, 196))
+    draw.polygon([(150, 150), (100, 205), (200, 205)], fill=(206, 40, 40))
+    draw.polygon([(430, 180), (375, 145), (375, 215)], fill=(206, 40, 40))
+    out["ad_hospital"] = care
+    food = Image.new("RGB", (870, 1024), WHITE)
+    ImageDraw.Draw(food).rectangle([0, 540, 870, 1024], fill=(224, 104, 52))
+    for words, y, high, ink in (("お食事処", 130, 190, INK), ("車検・整備", 330, 140, (206, 40, 40)), ("この先すぐ", 460, 84, INK), ("山の宿", 720, 230, WHITE), ("日帰り・宴会", 920, 110, WHITE)):
+        fitted(food, black, words, 435, y, high, ink, 780)
+    food = food.resize((512, 1024), Image.LANCZOS)
+    out["ad_food"] = food
+    hill = plate(bold, (512, 1024), WHITE, [("ひだまりの丘病院", 256, 260, 88, (190, 50, 50)), ("内科・外科", 120, 420, 40, INK), ("リハビリ", 400, 420, 40, INK)])
+    draw = ImageDraw.Draw(hill)
+    draw.rectangle([0, 0, 512, 215], fill=(66, 160, 88))
+    draw.polygon([(120, 180), (120, 100), (300, 100), (300, 50), (420, 125), (300, 200), (300, 150), (170, 150), (170, 180)], fill=WHITE)
+    out["ad_hill"] = hill
+    garage = plate(bold, (512, 1024), WHITE, [("くるま整備", 256, 60, 118, (30, 60, 140)), ("この先", 256, 760, 80, INK, flat), ("500 m", 256, 880, 110, (206, 40, 40), flat)], (30, 60, 140))
+    out["ad_garage"] = garage
+    snack = plate(bold, (512, 1024), (28, 48, 140), [("峠のまんじゅう", 330, 330, 92, WHITE), ("名物", 130, 360, 120, sun)])
+    ImageDraw.Draw(snack).rectangle([0, 0, 512, 290], fill=(236, 120, 40))
+    ImageDraw.Draw(snack).polygon([(130, 150), (130, 100), (290, 100), (290, 50), (400, 125), (290, 200), (290, 150)], fill=(206, 34, 34))
+    write(snack, bold, "この信号", 256, 250, 60, WHITE, upright=False)
+    out["ad_snack"] = snack
+    out |= wayside(font) | stops(font)
+    out["flag_safe"] = plate(black, (256, 1024), (214, 226, 150), [("見守りの町", 128, 90, 130, (30, 110, 60)), ("交通安全", 128, 920, 56, (30, 110, 60), flat)])
+    return out
+
+
+def wayside(font):
+    flat, out = {"upright": False}, {}
+    bold, black, pop, brush = (kin(font, style) for style in ("bold", "black", "pop", "brush"))
+    pink, leaf, navy = (196, 44, 104), (34, 112, 62), (28, 50, 128)
+    grave = plate(black, (512, 2048), WHITE, [("たま里山霊園", 256, 90, 270, pink), ("入口", 256, 1840, 130, WHITE, flat)])
+    ImageDraw.Draw(grave).rectangle([0, 1740, 511, 1940], fill=leaf)
+    write(grave, black, "入口", 256, 1840, 130, WHITE, upright=False)
+    out["ad_grave"] = grave
+    grill = plate(bold, (1024, 1536), navy, [("お食事処", 512, 900, 180, WHITE, flat), ("みやま亭", 512, 1110, 210, (240, 214, 70), flat), ("手打ちうどん・そば", 512, 1320, 100, WHITE, flat), ("駐車場あります", 512, 1450, 74, WHITE, flat)])
+    draw = ImageDraw.Draw(grill)
+    draw.rectangle([0, 0, 1024, 470], fill=(236, 196, 40))
+    draw.polygon([(190, 235), (330, 110), (330, 185), (800, 185), (800, 285), (330, 285), (330, 360)], fill=RED)
+    fitted(grill, black, "この信号を曲がる", 512, 410, 88, RED, 940)
+    draw.rectangle([0, 470, 1024, 780], fill=(150, 34, 30))
+    for k in range(5):
+        draw.ellipse([90 + k * 175, 520, 235 + k * 175, 735], fill=(214, 150, 92), outline=(92, 40, 24), width=8)
+        draw.arc([110 + k * 175, 545, 215 + k * 175, 700], 200, 330, fill=(240, 204, 156), width=12)
+    out["ad_grill"] = grill
+    out["flag_veg"] = plate(black, (256, 1024), navy, [("産直野菜", 128, 70, 190, WHITE), ("この先", 128, 940, 66, (240, 214, 70), flat)])
+    out["flag_lunch"] = plate(pop, (256, 1024), (226, 126, 28), [("おべんとう", 128, 60, 170, WHITE)])
+    guard = plate(black, (1024, 1536), WHITE, [("守ろうよ", 790, 110, 240, RED), ("みんなの山と川", 480, 90, 185, leaf), ("ごみは持ち帰りましょう", 200, 100, 108, navy)])
+    ImageDraw.Draw(guard).rectangle([0, 1420, 1024, 1536], fill=leaf)
+    write(guard, bold, "地域の防犯・美化の会", 512, 1478, 78, WHITE, upright=False)
+    out["ad_guard"] = guard
+    wood = plate(brush, (1024, 768), (74, 46, 32), [("森の広場", 512, 250, 210, (232, 216, 178), flat), ("ハイキングコース", 512, 470, 104, (232, 216, 178), flat), ("入口 →", 512, 630, 104, (232, 216, 178), flat)], (52, 32, 22))
+    out["ad_forest"] = wood
+    for side, k in (("left", -1), ("right", 1)):
+        bend = Image.new("RGB", (384, 512), (216, 108, 34))
+        ImageDraw.Draw(bend).polygon([(192 + k * x, y) for x, y in ((-120, 50), (0, 50), (120, 256), (0, 462), (-120, 462), (0, 256))], fill=(236, 226, 206))
+        out[f"bend_{side}"] = bend
+    rocks = plate(black, (256, 1024), (236, 226, 190), [("落石注意", 128, 330, 158, RED)], (60, 66, 70))
+    draw = ImageDraw.Draw(rocks)
+    draw.polygon([(128, 60), (226, 158), (128, 256), (30, 158)], fill=(240, 190, 40), outline=INK, width=8)
+    draw.polygon([(84, 118), (84, 206), (180, 206)], fill=INK)
+    for x, y in ((130, 128), (158, 156)):
+        draw.ellipse([x - 13, y - 13, x + 13, y + 13], fill=INK)
+    out["rockfall"] = rocks
+    cream = (232, 230, 220)
+    lumber = plate(bold, (2048, 512), cream, [("無垢の床板・丸太・製材", 1024, 78, 104, (70, 66, 62), flat), ("やさしい多摩の木", 1330, 400, 190, INK, {**flat, "width": 1330})])
+    for text, x, colour in (("暮らし", 330, (204, 70, 62)), ("からだ", 800, (92, 164, 200)), ("森に", 1240, leaf)):
+        write(lumber, brush, text, x, 226, 150, colour, upright=False)
+    out["ad_lumber"] = lumber
+    woods = plate(bold, (2048, 512), cream, [("多摩の森を育てる会", 1024, 385, 170, INK, flat)])
+    write(woods, brush, "森を守り、木を活かす", 1024, 150, 190, leaf, upright=False)
+    out["ad_woods"] = woods
+    craft = plate(black, (512, 2048), (206, 40, 48), [("木の家具", 256, 200, 300, INK), ("工房", 256, 1560, 170, WHITE, flat), ("見学できます", 256, 1800, 72, WHITE, flat)], INK)
+    out["ad_craft"] = craft
+    shop = plate(bold, (512, 1536), WHITE, [("板金・塗装", 256, 90, 190, navy), ("車検", 256, 1250, 150, WHITE, flat)], navy)
+    ImageDraw.Draw(shop).rectangle([32, 1150, 480, 1350], fill=RED)
+    write(shop, bold, "車検", 256, 1250, 150, WHITE, upright=False)
+    out["ad_panel"] = shop
+    out["ad_pump"] = plate(bold, (512, 2048), (24, 86, 168), [("みどり水道設備", 256, 160, 236, WHITE)], WHITE)
+    tower = plate(bold, (512, 2048), (240, 242, 240), [("やまの内科医院", 256, 350, 196, (62, 68, 72))])
+    draw = ImageDraw.Draw(tower)
+    draw.pieslice([136, 70, 376, 310], 180, 360, fill=(46, 140, 84))
+    draw.ellipse([200, 130, 312, 242], fill=(240, 242, 240))
+    draw.rectangle([0, 1840, 512, 2048], fill=(30, 142, 84))
+    draw.polygon([(60, 1944), (150, 1880), (150, 1920), (236, 1920), (236, 1968), (150, 1968), (150, 2008)], fill=WHITE)
+    draw.rectangle([300, 1874, 440, 2014], fill=(28, 92, 176))
+    write(tower, bold, "P", 370, 1944, 120, WHITE, upright=False)
+    out["ad_tower"] = tower
+    drug = plate(bold, (2048, 1024), WHITE, [("やまびこ薬局", 1024, 170, 200, (46, 140, 84), flat), ("どちらの処方せんも", 1024, 440, 170, (196, 52, 48), flat), ("受け付けます", 1024, 650, 170, (196, 52, 48), flat), ("駐車場あり", 860, 870, 150, (62, 68, 72), flat)])
+    draw = ImageDraw.Draw(drug)
+    draw.rectangle([8, 8, 2040, 1016], outline=(150, 154, 152), width=16)
+    draw.rectangle([1480, 780, 1720, 960], fill=(28, 92, 176))
+    write(drug, bold, "P", 1600, 872, 150, WHITE, upright=False)
+    out["ad_drug"] = drug
+    kei = plate(black, (512, 2048), (24, 74, 160), [("軽自動車", 256, 470, 190, WHITE), ("新車・中古車", 256, 1390, 76, (240, 214, 70), flat), ("車検・整備", 256, 1510, 84, WHITE, flat), ("くるま工房", 256, 1760, 88, INK, flat), ("みのり", 256, 1880, 112, RED, flat)])
+    draw = ImageDraw.Draw(kei)
+    draw.rectangle([0, 0, 512, 380], fill=WHITE)
+    draw.rounded_rectangle([90, 190, 422, 290], 30, fill=RED)
+    draw.polygon([(150, 200), (200, 110), (330, 110), (380, 200)], fill=RED)
+    draw.polygon([(180, 195), (216, 132), (256, 132), (256, 195)], fill=WHITE)
+    draw.polygon([(272, 195), (272, 132), (316, 132), (350, 195)], fill=WHITE)
+    for x in (165, 347):
+        draw.ellipse([x - 42, 252, x + 42, 336], fill=INK)
+        draw.ellipse([x - 18, 276, x + 18, 312], fill=WHITE)
+    draw.rectangle([0, 1680, 512, 2048], fill=WHITE)
+    write(kei, black, "くるま工房", 256, 1770, 88, INK, upright=False)
+    write(kei, black, "みのり", 256, 1910, 140, RED, upright=False)
+    out["ad_kei"] = kei
+    clinic = plate(bold, (512, 1024), (24, 92, 170), [("さくら歯科", 256, 70, 140, WHITE), ("この先 300 m", 256, 900, 66, (240, 214, 70), flat)])
+    out["ad_dental"] = clinic
+    care = plate(bold, (1024, 1024), WHITE, [("デイサービス", 512, 250, 140, leaf, flat), ("ひだまりの丘", 512, 480, 156, (214, 110, 30), flat), ("左折 200 m", 512, 800, 120, WHITE, flat)], leaf)
+    ImageDraw.Draw(care).rectangle([60, 690, 964, 910], fill=leaf)
+    write(care, bold, "左折 200 m", 512, 800, 120, WHITE, upright=False)
+    out["ad_care"] = care
+    return {key: image.resize([2 ** round(np.log2(side) + 0.1) for side in image.size], Image.LANCZOS) for key, image in out.items()}
+
+
+def stops(font):
+    flat, out = {"upright": False}, {}
+    bold, black = kin(font, "bold"), kin(font, "black")
+    leaf, navy, grey = (30, 136, 78), (30, 60, 140), (150, 154, 158)
+
+    def table(draw, box, columns, rows, seed):
+        rng = np.random.default_rng(seed)
+        x0, y0, x1, y1 = box
+        draw.rectangle(box, outline=grey, width=3)
+        for k in range(1, columns):
+            draw.line([(x0 + (x1 - x0) * k / columns, y0), (x0 + (x1 - x0) * k / columns, y1)], fill=grey, width=2)
+        small = ImageFont.truetype(bold, 20)
+        for j in range(rows):
+            y = y0 + (y1 - y0) * (j + 0.5) / rows
+            if j:
+                draw.line([(x0, y0 + (y1 - y0) * j / rows), (x1, y0 + (y1 - y0) * j / rows)], fill=grey, width=2)
+            for k in range(columns):
+                if k == 0 or rng.random() < 0.75:
+                    draw.text((x0 + (x1 - x0) * (k + 0.5) / columns, y), str(j + 7) if k == 0 else f"{rng.integers(0, 60):02d}", font=small, fill=INK, anchor="mm")
+
+    town = plate(bold, (512, 1280), WHITE, [("コミュニティバス", 256, 60, 54, navy, flat), ("のりば", 256, 124, 40, navy, flat)])
+    draw = ImageDraw.Draw(town)
+    draw.rounded_rectangle([14, 170, 498, 400], 14, fill=leaf)
+    draw.rounded_rectangle([32, 190, 480, 380], 8, fill=WHITE)
+    write(town, black, "萱窪会館前", 256, 262, 84, INK, upright=False, width=430)
+    write(town, bold, "Kayakubo-Kaikan-Mae", 256, 340, 34, INK, upright=False)
+    write(town, bold, "時刻表", 256, 446, 38, INK, upright=False)
+    draw.rectangle([40, 480, 472, 512], fill=(248, 214, 110))
+    table(draw, [40, 512, 472, 840], 5, 10, 4)
+    write(town, bold, "路線図", 256, 894, 34, INK, upright=False)
+    path = [(90, 1200), (130, 1060), (240, 1010), (300, 1090), (400, 1040), (430, 960)]
+    draw.rectangle([40, 926, 472, 1240], outline=grey, width=3)
+    draw.line(path, fill=leaf, width=10, joint="curve")
+    for x, y in path:
+        draw.ellipse([x - 11, y - 11, x + 11, y + 11], fill=WHITE, outline=(200, 50, 60), width=5)
+    out["bus_community"] = town
+    line = plate(bold, (512, 1024), WHITE, [])
+    draw = ImageDraw.Draw(line)
+    draw.rectangle([0, 0, 512, 230], fill=(30, 84, 150))
+    write(line, black, "萱窪", 256, 92, 120, WHITE, upright=False)
+    write(line, bold, "Kayakubo", 256, 186, 46, WHITE, upright=False)
+    draw.rectangle([0, 230, 512, 250], fill=(240, 200, 50))
+    write(line, bold, "平日", 140, 296, 40, INK, upright=False)
+    write(line, bold, "土曜・休日", 372, 296, 40, INK, upright=False)
+    table(draw, [24, 330, 246, 900], 4, 16, 5)
+    table(draw, [266, 330, 488, 900], 4, 16, 6)
+    write(line, bold, "路線バスのりば", 256, 964, 44, (30, 84, 150), upright=False)
+    out["bus_plain"] = line
+    head = Image.new("RGB", (512, 512), WHITE)
+    draw = ImageDraw.Draw(head)
+    draw.ellipse([6, 6, 505, 505], fill=leaf)
+    draw.ellipse([40, 40, 471, 471], fill=WHITE)
+    draw.rounded_rectangle([140, 130, 372, 330], 26, fill=leaf)
+    draw.rectangle([162, 160, 350, 238], fill=WHITE)
+    for x in (178, 304):
+        draw.ellipse([x, 268, x + 32, 300], fill=WHITE)
+        draw.rectangle([x, 330, x + 30, 356], fill=leaf)
+    write(head, black, "バス", 256, 412, 84, leaf, upright=False)
+    out["bus_head"] = head
+    return {key: image.resize([2 ** round(np.log2(side) + 0.1) for side in image.size], Image.LANCZOS) for key, image in out.items()}
+
+
+def streets(font):
+    flat, blue, out = {"upright": False}, (22, 92, 190), {}
+    bold, narrow, black = (kin(font, style) for style in ("bold", "narrow", "black"))
+    for key, words, roman in PLACES:
+        name = Image.new("RGB", (1024, 512), WHITE)
+        ImageDraw.Draw(name).rounded_rectangle([26, 26, 997, 485], 26, outline=blue, width=9)
+        step = 215 if len(words) > 3 else 290
+        for k, letter in enumerate(words):
+            fitted(name, bold, letter, 512 + (k - (len(words) - 1) / 2) * step, 188, 210, blue)
+        fitted(name, narrow, roman, 512, 395, 142, blue, 580)
+        out[key] = out[f"{key}_tall"] = name
+    timed = Image.new("RGB", (256, 256), WHITE)
+    ImageDraw.Draw(timed).rectangle([128, 0, 256, 90], fill=blue)
+    ImageDraw.Draw(timed).rectangle([0, 90, 128, 180], fill=blue)
+    fitted(timed, bold, "時差式", 128, 219, 70, blue, 236)
+    out["timed"] = timed
+    cycle = Image.new("RGB", (512, 128), WHITE)
+    ImageDraw.Draw(cycle).rectangle([5, 5, 506, 122], outline=blue, width=5)
+    fitted(cycle, bold, "自転車専用", 256, 64, 92, blue, 460)
+    out["cycle"] = cycle
+    for key, number, words, roman in (("akigawa", "31", "秋川街道", "Akigawa-kaido Ave."), ("nagatabashi", "184", "永田橋通り", "Nagatabashi-dori Ave."), ("nagatabashi_back", "184", "永田橋通り", "Nagatabashi-dori Ave.")):
+        image = Image.new("RGB", (1024, 256), WHITE)
+        draw = ImageDraw.Draw(image)
+        long, high, *_ = SHAPES[key.removesuffix("_back")]
+        a, both = 1024 * TIP * high / long, key == "akigawa"
+        left, right = both or key == "nagatabashi", both or key == "nagatabashi_back"
+        draw.polygon([(12 + a * left, 9), (1012 - a * right, 9), (1010, 128), (1012 - a * right, 247), (12 + a * left, 247), (14, 128)], fill=blue)
+        x0, x1 = (a * 1.22 if left else 64), 1024 - (a * 1.22 if right else 64)
+        draw.polygon([(x0, 30), (x1, 30), (x1 + 30 * right, 128), (x1, 226), (x0, 226), (x0 - 30 * left, 128)], fill=WHITE)
+        turn = np.radians(np.arange(6) * 60)
+        x, middle, wide = {"akigawa": (240, 636, 520), "nagatabashi": (220, 640, 590), "nagatabashi_back": (170, 560, 560)}[key]
+        draw.polygon([(x + 90 * np.cos(v), 128 + 92 * np.sin(v)) for v in turn], fill=blue)
+        fitted(image, narrow, number, x, 128, 104 if len(number) < 3 else 82, WHITE)
+        for k, letter in enumerate(words):
+            fitted(image, bold, letter, middle - wide / 2 + (k + 0.5) * wide / len(words), 92, 112, blue)
+        fitted(image, narrow, roman, middle, 190, 76, blue, wide)
+        out[f"guide_{key}"] = image
+    hazard = Image.new("RGB", (64, 512), (232, 182, 26))
+    for y in range(-128, 640, 128):
+        ImageDraw.Draw(hazard).polygon([(0, y + 64), (64, y), (64, y + 64), (0, y + 128)], fill=INK)
+    out["hazard"] = hazard
+    planks = Image.new("RGB", (1024, 64), WHITE)
+    for x in range(0, 1024, 128):
+        ImageDraw.Draw(planks).polygon([(x, 64), (x + 40, 0), (x + 84, 0), (x + 44, 64)], fill=(178, 196, 40))
+    out["guard_planks"] = planks
+    out["limit40"], draw = disc()
+    draw.text((256, 250), "40", font=ImageFont.truetype(str(font), 270), fill=BLUE, anchor="mm")
+    out["noentry"] = Image.new("RGB", (512, 512), WHITE)
+    draw = ImageDraw.Draw(out["noentry"])
+    draw.ellipse([10, 10, 502, 502], fill=(196, 28, 34))
+    draw.rectangle([84, 212, 428, 300], fill=WHITE)
+    lights = plate(bold, (128, 512), WHITE, [("前照灯点灯運動", 64, 90, 56, (206, 40, 40)), ("早めの", 64, 50, 30, BLUE, flat)], None)
+    out["poster_lights"] = lights
+    info = plate(bold, (512, 1024), (28, 62, 58), [("日の出町", 300, 330, 80, WHITE, {**flat, "width": 330}), ("観光案内", 300, 430, 80, WHITE, {**flat, "width": 330}), ("温泉センター方面", 256, 860, 52, WHITE, {**flat, "width": 440})])
+    draw = ImageDraw.Draw(info)
+    draw.rounded_rectangle([16, 16, 496, 250], 20, fill=WHITE)
+    write(info, black, "観光案内図", 256, 130, 86, blue, upright=False, width=440)
+    draw.ellipse([30, 320, 130, 420], fill=WHITE)
+    draw.rectangle([72, 360, 88, 408], fill=(28, 62, 58))
+    draw.ellipse([71, 332, 89, 350], fill=(28, 62, 58))
+    draw.rectangle([40, 520, 472, 780], fill=(196, 206, 176))
+    draw.line([(60, 740), (200, 640), (300, 660), (450, 550)], fill=(214, 120, 50), width=12)
+    draw.line([(230, 770), (250, 660), (300, 540)], fill=(80, 130, 190), width=8)
+    out["info_board"] = info
+    return out
+
+
+def lettered(draw, x, y, long, high, ink, gap=0.09):
+    wide = {"E": 0.62, "L": 0.58, "V": 0.84, "n": 0.76}
+    word = "ELEVEn"
+    unit = long / (sum(wide[k] for k in word) + gap * (len(word) - 1))
+    bar, stem = high * 0.24, unit * 0.27
+    for letter in word:
+        end = x + wide[letter] * unit
+        if letter in "EL":
+            draw.rectangle([x, y, x + stem, y + high], fill=ink)
+            draw.rectangle([x, y + high - bar, end, y + high], fill=ink)
+        if letter == "E":
+            draw.rectangle([x, y, end, y + bar], fill=ink)
+            draw.rectangle([x, y + (high - bar) / 2, end - unit * 0.04, y + (high + bar) / 2], fill=ink)
+        if letter == "V":
+            mid = (x + end) / 2
+            draw.polygon([(x, y), (x + stem * 1.08, y), (mid, y + high * 0.66), (end - stem * 1.08, y), (end, y), (mid + stem * 0.62, y + high), (mid - stem * 0.62, y + high)], fill=ink)
+        if letter == "n":
+            turn = (end - x) / 2
+            draw.rectangle([x, y, x + stem, y + high], fill=ink)
+            draw.pieslice([x, y, end, y + 2 * turn], 180, 360, fill=ink)
+            draw.rectangle([x + stem, y + turn, end, y + high], fill=ink)
+            draw.pieslice([x + stem, y + bar, end - stem, y + 2 * turn - bar], 180, 360, fill=WHITE)
+            draw.rectangle([x + stem, y + turn, end - stem, y + high], fill=WHITE)
+        x = end + gap * unit
+
+
+def charging(bold, narrow):
+    from .forecourt import vehicle
+
+    sky, deep, out = (74, 164, 214), (36, 104, 170), {}
+    sign = Image.new("RGB", (512, 768), sky)
+    pen = ImageDraw.Draw(sign)
+    pen.rounded_rectangle([14, 14, 497, 753], 34, outline=WHITE, width=9)
+    fitted(sign, narrow, "EV QUICK", 256, 110, 96, WHITE, 420)
+    vehicle(pen, 256, 430, 2.1, WHITE)
+    pen.rounded_rectangle([50, 580, 462, 690], 18, outline=WHITE, width=6)
+    fitted(sign, narrow, "CHARGING POINT", 256, 635, 60, WHITE, 370)
+    out["shop_ev"] = sign.resize((512, 1024), Image.LANCZOS)
+    face = Image.new("RGB", (512, 1024), (224, 226, 226))
+    pen = ImageDraw.Draw(face)
+    pen.rectangle([110, 90, 420, 300], fill=(22, 24, 28))
+    fitted(face, narrow, "急速充電器", 265, 160, 50, WHITE, 250)
+    fitted(face, narrow, "EV / PHV", 265, 235, 40, WHITE, 180)
+    pen.rectangle([110, 306, 420, 500], fill=(44, 132, 200))
+    pen.rounded_rectangle([170, 336, 360, 470], 10, fill=(190, 204, 206), outline=(40, 44, 48), width=8)
+    pen.rectangle([186, 352, 344, 420], fill=(96, 122, 118))
+    pen.rectangle([110, 506, 420, 640], fill=(196, 222, 236))
+    for k, word in enumerate(("1 プラグをつなぐ", "2 カードをかざす", "3 スタートを押す")):
+        fitted(face, bold, word, 265, 532 + k * 40, 28, (30, 60, 100), 270)
+    pen.ellipse([36, 150, 74, 188], fill=(200, 40, 36))
+    pen.rectangle([20, 700, 491, 704], fill=(170, 174, 176))
+    pen.rectangle([440, 740, 456, 830], fill=(60, 62, 66))
+    for y in range(880, 980, 18):
+        pen.rectangle([90, y, 420, y + 7], fill=(120, 124, 126))
+    out["shop_charger"] = face
+    slim = Image.new("RGB", (256, 512), (228, 232, 234))
+    pen = ImageDraw.Draw(slim)
+    pen.rounded_rectangle([16, 16, 239, 495], 30, outline=(120, 160, 190), width=8)
+    pen.rounded_rectangle([44, 60, 211, 300], 16, fill=(50, 128, 190))
+    pen.rectangle([70, 90, 185, 170], fill=(200, 214, 214))
+    fitted(slim, bold, "受付", 128, 235, 56, WHITE, 120)
+    fitted(slim, bold, "ここにタッチ", 128, 400, 36, deep, 180)
+    out["shop_slim"] = slim
+    floor = Image.new("RGB", (1024, 512), WHITE)
+    pen = ImageDraw.Draw(floor)
+    pen.rectangle([14, 14, 1009, 497], fill=(104, 160, 196))
+    vehicle(pen, 330, 330, 2.6, WHITE)
+    fitted(floor, bold, "EV", 760, 170, 190, WHITE, 300)
+    fitted(floor, bold, "充電スペース", 760, 370, 96, WHITE, 420)
+    rng = np.random.default_rng(4)
+    worn = np.asarray(Image.fromarray((rng.random((64, 128)) * 255).astype(np.uint8)).resize((1024, 512), Image.BICUBIC), float) / 255
+    fine = rng.random((512, 1024))
+    share = np.clip((worn * 0.7 + fine * 0.5 - 0.62) * 4, 0, 0.8)[..., None]
+    out["shop_evfloor"] = Image.fromarray((np.asarray(floor, float) * (1 - share) + np.array([92, 92, 90]) * share).astype(np.uint8))
+    return out
+
+
+def store_mark(size=512, framed=True):
+    green, warm, hot = (0, 118, 80), (236, 122, 40), (206, 42, 40)
+    big = 2 * size
+    image = Image.new("RGB", (big, big), WHITE)
+    draw = ImageDraw.Draw(image)
+    if framed:
+        draw.rounded_rectangle([12, 12, big - 13, big - 13], 90, fill=WHITE, outline=green, width=34)
+    figure = Image.new("L", (big, big))
+    pen = ImageDraw.Draw(figure)
+    pen.ellipse([256, 76, 768, 520], fill=255)
+    pen.ellipse([204, 410, 820, 950], fill=255)
+    pen.ellipse([412, 196, 612, 390], fill=0)
+    pen.ellipse([384, 560, 640, 800], fill=0)
+    ink = Image.new("RGB", (big, big), hot)
+    ImageDraw.Draw(ink).rectangle([0, 0, big, 440], fill=warm)
+    image.paste(ink, (0, 0), figure)
+    draw.rectangle([64, 398, big - 64, 622], fill=WHITE)
+    lettered(draw, 92, 420, 840, 180, green)
+    return image.resize((size, size), Image.LANCZOS)
+
+
 def boards(font):
     out = {**discs(font), **facilities(font), **closed(font)}
     flat = {"upright": False}
@@ -212,6 +646,70 @@ def boards(font):
     out["keep_out"] = plate(font, (512, 1024), YELLOW, [("関係者以外", 256, 260, 96, INK, {**flat, "width": 460}), ("立入禁止", 256, 520, 120, RED, {**flat, "width": 470}), ("場内は徐行", 256, 820, 80, INK, {**flat, "width": 440})], INK)
     out["slow_in"] = plate(font, (512, 1024), WHITE, [("徐行", 256, 320, 180, RED, flat), ("SLOW", 256, 620, 110, INK, flat), ("出入口", 256, 860, 96, INK, flat)], (40, 120, 70))
     out["road_closed"] = plate(font, (256, 1024), YELLOW, [("この先", 128, 50, 110, INK), ("通行止", 128, 460, 150, RED)], INK)
+    lime = (22, 112, 74)
+    mark = store_mark()
+    face = Image.new("RGB", (1536, 1024), WHITE)
+    face.paste(store_mark(512, framed=False).resize((960, 960), Image.LANCZOS), (288, 10))
+    out["shop_plate"] = face.resize((512, 512), Image.LANCZOS)
+    pop, black, bold = (kin(font, style) for style in ("pop", "black", "bold"))
+    pill = Image.new("RGB", (512, 256), WHITE)
+    draw = ImageDraw.Draw(pill)
+    draw.rectangle([0, 0, 280, 256], fill=(214, 40, 48))
+    draw.rectangle([280, 0, 512, 256], fill=(30, 150, 90))
+    draw.rounded_rectangle([16, 16, 496, 240], 108, fill=WHITE)
+    fitted(pill, pop, "たばこ", 175, 108, 104, (206, 36, 46), 250)
+    fitted(pill, black, "酒", 396, 108, 124, lime)
+    fitted(pill, kin(font, "narrow"), "cigarette", 175, 198, 40, (206, 36, 46))
+    fitted(pill, kin(font, "narrow"), "liquor", 396, 198, 40, lime)
+    out["shop_pill"] = pill
+    out |= fittings.pictures(write, font, black)
+    pale, plain = (226, 228, 228), store_mark(framed=False)
+    tall = Image.new("RGB", (604, 1000), pale)
+    draw = ImageDraw.Draw(tall)
+    draw.rectangle([8, 0, 595, 716], fill=WHITE)
+    tall.paste(plain.resize((560, 640), Image.LANCZOS), (22, 24))
+    for box in ((8, 0, 24, 716), (579, 0, 595, 716), (8, 700, 595, 716)):
+        draw.rectangle(box, fill=lime)
+    for x0, x1, ground, word in ((8, 196, (196, 24, 44), "ATM"), (207, 388, lime, "酒"), (399, 595, (196, 24, 44), "たばこ")):
+        draw.rectangle([x0, 760, x1, 975], fill=ground)
+        fitted(tall, pop, word, (x0 + x1) / 2, 868, 118, WHITE, x1 - x0 - 26)
+    out["shop_tall"] = tall.resize((512, 1024), Image.LANCZOS)
+    small = Image.new("RGB", (512, 512), WHITE)
+    small.paste(plain.resize((470, 470), Image.LANCZOS), (21, 14))
+    for box in ((0, 0, 13, 511), (498, 0, 511, 511), (0, 498, 511, 511)):
+        ImageDraw.Draw(small).rectangle(box, fill=lime)
+    out["shop_small"] = small
+    feast = Image.new("RGB", (2048, 256))
+    glow = np.linspace(0, 1, 2048)[None, :, None]
+    feast = Image.fromarray(np.broadcast_to((1 - glow) * (206, 84, 26) + glow * (240, 170, 60), (256, 2048, 3)).astype(np.uint8))
+    fitted(feast, black, "旨み広がる！", 250, 78, 74, WHITE, 400, [(8, (70, 30, 16))])
+    fitted(feast, black, "スパイスの祭典", 250, 178, 74, WHITE, 420, [(8, (70, 30, 16))])
+    fitted(feast, pop, "峠のカレーフェア", 1010, 126, 170, WHITE, 1020, [(20, (250, 214, 70)), (13, (176, 26, 28))], 0.08)
+    pen = ImageDraw.Draw(feast)
+    pen.ellipse([1640, 40, 1980, 230], fill=(244, 240, 230))
+    pen.ellipse([1670, 56, 1950, 176], fill=(140, 74, 26))
+    out["shop_name"] = feast.resize((1024, 128), Image.LANCZOS)
+    quiet = plate(font, (512, 256), WHITE, [])
+    ImageDraw.Draw(quiet).rectangle([0, 0, 512, 66], fill=lime)
+    for word in (("お客様へのお願い", 256, 34, 44, WHITE), ("P", 84, 158, 150, BLUE), ("お静かに願います", 330, 156, 54, BLUE)):
+        write(quiet, bold, *word, upright=False, width=320)
+    out["shop_quiet"] = quiet
+    rear = plate(font, (512, 256), WHITE, [])
+    ImageDraw.Draw(rear).rectangle([0, 234, 512, 256], fill=lime)
+    for word in (("お客様へのお願い", 256, 36, 46, lime), ("アイドリングはご遠慮願います", 256, 98, 27, (30, 32, 34)), ("長時間の駐車・飲食等お断り", 256, 147, 29, (30, 32, 34)), ("ごみは店内のごみ箱へ", 256, 198, 27, (196, 24, 44))):
+        write(rear, bold, *word, upright=False, width=470)
+    out["shop_rear"] = rear
+    stand = Image.new("RGB", (512, 1024), WHITE)
+    pen = ImageDraw.Draw(stand)
+    pen.rectangle([0, 0, 511, 500], fill=lime)
+    pen.polygon([(60, 210), (230, 70), (230, 150), (450, 150), (450, 270), (230, 270), (230, 350)], fill=WHITE)
+    fitted(stand, pop, STORE, 256, 430, 84, WHITE, 440, slant=0.18)
+    stand.paste(mark.resize((400, 400), Image.LANCZOS), (56, 560))
+    out["shop_stand"] = stand
+    out |= charging(bold, kin(font, "narrow"))
+    out["shop_in"] = plate(bold, (256, 512), WHITE, [("駐車場", 128, 70, 70, lime, {**flat, "width": 220}), ("出入口", 128, 160, 70, lime, {**flat, "width": 220}), ("歩行者に", 128, 300, 48, INK, flat), ("ご注意ください", 128, 370, 48, INK, {**flat, "width": 220})], lime)
+    out["shop_flag"] = plate(pop, (256, 1024), (196, 34, 40), [("お弁当フェア", 128, 70, 130, (250, 226, 120))], (250, 226, 120))
+    out |= adverts(font) | streets(font)
     out["blank"] = plate(font, (256, 256), ZINC, [])
     out["notice_blue"] = plate(font, (256, 512), WHITE, [("不法投棄禁止", 128, 120, 52, RED, {"upright": False, "width": 200}), ("ゴミを", 128, 250, 46, BLUE, {"upright": False}), ("捨てないで", 128, 320, 46, BLUE, {"upright": False, "width": 200}), ("ください", 128, 390, 46, BLUE, {"upright": False})], (40, 90, 160))
     out["faded"] = faded(font)

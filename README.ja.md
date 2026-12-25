@@ -112,7 +112,7 @@ T 字路から Y 字路までの高さと勾配です。下の段は、別の測
 | 遠くの山 | 国土地理院 [地理院タイル（標高タイル）](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成 | [国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
 | 路面・地面・樹皮・コンクリート・壁の質感、電柱と金網の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
 | 葉 | [ambientCG](https://ambientcg.com/) の LeafSet014、LeafSet022、LeafSet024 | CC0 |
-| 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors） | SIL Open Font License 1.1 |
+| 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors）、Zen Kaku Gothic New（Copyright 2022 The Zen Kaku Gothic Project Authors）、M PLUS 1p（Copyright 2016 The M+ Project Authors）、Mochiy Pop One（Copyright 2020 The Mochiypop Project Authors）、Yuji Boku（Copyright 2021 The Yuji Project Authors）、Archivo Narrow（Copyright 2019 The Archivo Narrow Project Authors） | SIL Open Font License 1.1 |
 
 - コースを再配布・改変するときは、東京都、OpenStreetMap、国土地理院の表示を残してください
 - 出典の各団体が、このコースの内容を確認・保証したものではありません

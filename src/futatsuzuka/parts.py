@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 
 import numpy as np
@@ -28,6 +29,18 @@ def merge(name, material, parts, limit=LIMIT, **options):
         count += len(part[0])
     flush()
     return out
+
+
+PLACED = re.compile(r"(road|road_mask|ground|ground_mask|land)_-?\d+_-?\d+\.dds")
+
+
+def own_names(materials, textures, tag):
+    def named(name):
+        return f"{tag}_{name}" if PLACED.fullmatch(name) else name
+
+    for one in materials:
+        one.textures = {slot: named(name) for slot, name in one.textures.items()}
+    return {named(name): data for name, data in textures.items()}
 
 
 def tiled(meshes, size=CELL, few=FEW):

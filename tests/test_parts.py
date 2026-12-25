@@ -1,6 +1,7 @@
 import numpy as np
 
-from futatsuzuka.kn5 import Mesh
+from futatsuzuka import parts
+from futatsuzuka.kn5 import Material, Mesh
 from futatsuzuka.parts import tiled
 
 
@@ -29,3 +30,10 @@ def test_short_meshes_and_the_ground_and_walls_are_left_as_they_are():
     others = [ribbon("OBJ_rail_000", 90.0), ribbon("1WALL_SIDE_000", 600.0, renderable=False), ribbon("1ROAD_000", 600.0)]
     made = tiled(others)
     assert len(made) == 3 and all(a is b for a, b in zip(made, others, strict=True))
+
+
+def test_pictures_of_a_place_get_their_own_names_because_the_game_shares_pictures_by_name():
+    made = [Material("road_3_-4", "x", {}, {"txDiffuse": "road_3_-4.dds", "txMask": "road_mask_3_-4.dds", "txDetailR": "asphalt.dds"}), Material("ground_1_2", "x", {}, {"txDiffuse": "land_0_12.dds", "txDetailNM": "ground_nm.dds"})]
+    pictures = parts.own_names(made, dict.fromkeys(("road_3_-4.dds", "road_mask_3_-4.dds", "asphalt.dds", "land_0_12.dds", "ground_nm.dds"), b""), "ak")
+    assert set(pictures) == {"ak_road_3_-4.dds", "ak_road_mask_3_-4.dds", "asphalt.dds", "ak_land_0_12.dds", "ground_nm.dds"}
+    assert {name for one in made for name in one.textures.values()} == set(pictures)

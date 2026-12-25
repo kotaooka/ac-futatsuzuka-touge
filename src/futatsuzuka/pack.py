@@ -13,7 +13,7 @@ DATA = ("ai_hints.ini", "cameras.ini", "cameras_1.ini", "crew.ini", "groove.ini"
 
 
 def needed():
-    out = [f"{TRACK_ID}_ground.kn5", "extension/ext_config.ini"]
+    out = [f"{TRACK_ID}_ground.kn5", f"{TRACK_ID}_akigawa.kn5", "extension/ext_config.ini"]
     for name in LAYOUTS:
         out += [f"{TRACK_ID}_{name}.kn5", f"models_{name}.ini", f"models_{name}.vao-patch", f"{name}/map.png", f"{name}/ai/fast_lane.ai"]
         out += [f"{name}/data/{file}" for file in DATA] + [f"ui/{name}/{file}" for file in ("outline.png", "preview.png", "ui_track.json")]

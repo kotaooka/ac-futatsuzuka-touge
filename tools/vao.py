@@ -215,6 +215,9 @@ def bake(models, rays=64, reach=30.0, foliage=0.5, albedo=0.5, offset=0.1):
                 origin[:, 1] = -np.inf
                 np.maximum.at(origin[:, 1], index, points[:, 1])
             normal = np.tile(UP, (len(origin), 1))
+        if kind == "solid":
+            low = np.concatenate([np.full(len(m.points), m.material == "kerb_walk") for m in meshes])
+            origin[:, 1] += 0.12 * (np.bincount(index, low) > 0)
         origin = (origin + normal * lift).astype(np.float32)
         seen = light(origin, normal.astype(np.float32), solid, leaves, count, reach, foliage, albedo)[index]
         start = 0

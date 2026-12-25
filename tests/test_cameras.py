@@ -120,3 +120,11 @@ def test_every_camera_stands_off_the_road_and_out_of_the_wall(lane, scene, look)
         assert abs(x) > 4.0 and y > 1.0
         assert not (x < -5.5 and 150 <= z <= 230 and abs(x + 6) < 0.6)
         assert c["seen"] >= cameras.SEEN
+
+
+def test_a_camera_hangs_over_the_road_where_both_sides_are_hidden(lane):
+    walls = [Mesh("WALL", np.array([[x, 0, 0.0], [x, 0, 420], [x, 9, 420], [x, 9, 0]]), np.zeros((4, 2)), np.array([[0, 1, 2], [0, 2, 3]]), "x") for x in (-4.2, 4.2)]
+    scene = cameras.Scene([flat("1ROAD_0", 4.1), flat("1GROUND_0", 30.0), *walls])
+    placed = cameras.place(lane, scene)
+    assert min(c["seen"] for c in placed) >= cameras.SEEN
+    assert min(c["position"][1] for c in placed) > 4.0

@@ -4,7 +4,22 @@ from itertools import pairwise
 
 import numpy as np
 
-from . import closing, facade, hardware, roadside, yard
+from . import (
+    beacon,
+    closing,
+    crossing,
+    facade,
+    forecourt,
+    garden,
+    hardware,
+    houses,
+    pavement,
+    roadside,
+    shop,
+    span,
+    transit,
+    yard,
+)
 from .facade import BAY, STOREY
 from .mesh import inside_polygon, to_track
 from .parts import join
@@ -15,7 +30,8 @@ FOOTING = 4.0
 NET_POST = 2.5
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True)}
+NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "info_board": (1.3, 2.3, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.0, 3.0, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True)}
+DOUBLE = ("flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -221,7 +237,7 @@ def facing_picture(q, face):
 LENS_GAP = 0.4
 LENS = 0.15
 HOOD = 0.11
-LIGHTS = {"go": ("green_on", "yellow_flash", "red_off"), "stop": ("green_off", "yellow_off", "red_on")}
+LIGHTS = {"go_arrow": ("green_on", "yellow_flash", "red_off"), "go": ("green_on", "yellow_flash", "red_off"), "stop": ("green_off", "yellow_off", "red_on")}
 
 
 def disc(centre, face, inner, outer, count=24):
@@ -255,7 +271,20 @@ def hood(centre, face, radius=LENS + 0.015, deep=HOOD, count=11):
     return [hardware.wound(p, uv, n, t.copy()), hardware.wound(p, uv, -n, t[:, ::-1].copy())]
 
 
+STEADY = {"signal_green_on": "signal_green_lit", "signal_red_on": "signal_red_lit", "signal_yellow_flash": "signal_yellow_off"}
+
+
 def signal(foot, tip, high, face, style):
+    made = signal_head(foot, tip, high, face, style.replace("+lit", ""))
+    if "+lit" in style:
+        made = crossing.merged(*({STEADY.get(name, name): parts} for name, parts in made.items()))
+    return made
+
+
+def signal_head(foot, tip, high, face, style):
+    if "_plain" in style:
+        return beacon.signal(foot, tip, high, face, style)
+    style = style.split("+")[0]
     head = np.array([tip[0], foot[1] + high, tip[2]])
     right = np.cross(UP, face)
     axes = (right, UP, face)
@@ -271,7 +300,8 @@ def signal(foot, tip, high, face, style):
         made[f"signal_{name}"] = [disc(centre + face * 0.003, face, 0, LENS)]
     band = [hardware.block(head + UP * 0.2 + right * k * 0.3 - face * 0.02, axes, (0.06, 0.05, 0.14)) for k in (-1, 1)]
     arm = [hardware.rod(foot + UP * (high + h), back * [1, 0, 1] + UP * (head[1] + h * 0.4), 0.035, 8) for h in (0.1, 0.55)]
-    steel = [hardware.rod(foot - UP * 0.5, top, 0.09, 12), *arm, hardware.rod(back - UP * 0.1, back + UP * 0.3, 0.03, 8), hardware.rod(back, head, 0.03, 8)]
+    steel = [hardware.rod(foot - UP * 0.5, top, 0.09, 12, ground=foot[1]), *arm]
+    steel += [ hardware.rod(back - UP * 0.1, back + UP * 0.3, 0.03, 8), hardware.rod(back, head, 0.03, 8)]
     steel += band + [hardware.rod(head + UP * 0.2 + right * k * 0.3 - face * 0.05, back * [1, 0, 1] + right * k * 0.3 + UP * (head[1] + 0.32), 0.015, 6) for k in (-1, 1)]
     made |= {"steel": steel, "signal": shell}
     way = hardware.unit((foot - head) * [1, 0, 1])
@@ -289,7 +319,11 @@ def signal(foot, tip, high, face, style):
     return made
 
 
-def delineator(foot, high, style=""):
+def delineator(foot, high, style="", face=None):
+    if style == "round":
+        steel = [hardware.rod(a - UP * 0.4, a + UP * high, 0.02, 8) for a in foot]
+        plates = [disc(a + UP * high + face * k * 0.03, face * k, 0, 0.05, 16) for a in foot for k in (-1, 1)]
+        return {"steel": steel + [disc(a + UP * high + face * k * 0.024, face * k, 0, 0.065, 16) for a in foot for k in (-1, 1)], "sheet": plates}
     if style == "white":
         posts = [hardware.lathe(a, UP, [0.05, 0.05, 0.03, 0.0], [-0.1, high - 0.02, high, high + 0.004], 14) for a in foot]
         return {"post_white": posts, "band_orange": [hardware.lathe(a + UP * (high - drop), UP, [0.052, 0.052], [0.0, tall], 14) for a in foot for drop, tall in ((0.1, 0.07), (0.27, 0.03))]}
@@ -433,6 +467,8 @@ def notice(foot, low, face, style):
     right = np.cross(UP, face)
     centre = foot + UP * (low + high / 2)
     made = {f"sign_{style}": [picture(centre + face * 0.03, face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, 0.05))]}
+    if style in DOUBLE:
+        made[f"sign_{style}"].append(picture(centre - face * 0.03, -face, wide, high))
     if legs or low < 0.5:
         made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * 0.05, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * 0.05, 0.04, 8) for k in (-1, 1)]
     return made
@@ -475,9 +511,9 @@ def seen(foot, face, wide, reach=7.0):
     return foot + np.array([along * k * wide / 2 + out * d for d, k in ((-0.3, -1), (-0.3, 1), (reach, 1.4), (reach, -1.4))])
 
 
-def views(things, road, rows, origin):
+def views(things, road, rows, origin, crown=4.0):
     wide = {"monument": 3.4, "column": 1.2}
-    signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + 1.0) for t in things if t.kind in ("notice", *wide)]
+    signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + (crown if t.style.startswith("ad_") else 1.0), 10.0 if t.style.startswith("ad_") else 7.0) for t in things if t.kind in ("notice", *wide)]
     for row in rows:
         if row.kind == "sign":
             at = roadside.beside(road, row.side, np.array([row.start]), row.offsets[:1])[0][0]
@@ -543,7 +579,7 @@ def above(quad, dem, origin, clear=0.3):
 
 def covered(thing):
     ring = thing.points[:, :2]
-    if thing.kind == "hip":
+    if thing.kind in ("hip", "house"):
         way = ring.mean(0) - ring
         ring = ring + way / np.linalg.norm(way, axis=1)[:, None] * EAVES * 1.41
     return thing, ring, thing.points[:, 2].min()
@@ -554,15 +590,25 @@ def hidden(quad, tops):
     return any(quad[:, 1].min() < top and inside_polygon(middle[None, [0, 2]] * [1, -1], ring)[0] for ring, top in tops)
 
 
+def lamps(things, dem, origin):
+    out = []
+    for thing in things:
+        if thing.kind == "store":
+            out += shop.lamps(to_track(np.c_[thing.points[:, :2], np.zeros(len(thing.points))], (0, 0)), thing.base)
+        elif thing.kind == "tower":
+            out += shop.tower_lamps(grounded(thing.points, dem, origin)[0], thing.high, heading(thing.facing), heading(thing.base))
+    return out
+
+
 def gathered(things, dem, origin, kit=None):
     made, hits = {}, []
-    tops = [covered(thing) for thing in things if thing.kind in ("block", "hip")]
+    tops = [covered(thing) for thing in things if thing.kind in ("block", "hip", "house")]
     for thing in things:
         face = heading(thing.facing)
-        foot = None if thing.kind in ("block", "hip") else grounded(thing.points, dem, origin)
-        if thing.kind in ("block", "hip"):
+        foot = None if thing.kind in ("block", "hip", "house") else grounded(thing.points, dem, origin)
+        if thing.kind in ("block", "hip", "house"):
             others = [(ring, top) for other, ring, top in tops if other is not thing]
-            got, skin = {"block": block, "hip": hip}[thing.kind](thing, lambda quad, others=others: above(quad, dem, origin) and not hidden(quad, others))
+            got, skin = {"block": block, "hip": hip, "house": houses.house}[thing.kind](thing, lambda quad, others=others: above(quad, dem, origin) and not hidden(quad, others))
             hits += skin
         elif thing.kind == "gate":
             got = gate(foot, thing.high, thing.style)
@@ -577,10 +623,10 @@ def gathered(things, dem, origin, kit=None):
             hits.append(roadside.barrier(line))
         elif thing.kind == "signal":
             got = signal(foot[0], foot[1], thing.high, face, thing.style)
-            hits.append(post(foot[0], 0.2))
+            hits += [] if "hung" in thing.style else [post(foot[0], 0.2)]
         elif thing.kind == "walk":
-            got = walk(foot[0], thing.high, face, thing.style)
-            hits.append(post(foot[0], 0.15))
+            got = (beacon.walk if "_lit" in thing.style else walk)(foot[0], thing.high, face, thing.style)
+            hits += [] if "shared" in thing.style else [post(foot[0], 0.15)]
         elif thing.kind == "notice":
             got = notice(foot[0], thing.high, face, thing.style)
             if NOTICES[thing.style][2] or thing.high < 0.5:
@@ -610,6 +656,97 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "movable":
             got = movable(foot[0], foot[1], face, thing.style)
             hits.append(roadside.barrier(foot[:2]))
+        elif thing.kind == "store":
+            got, walls_ = shop.store(to_track(np.c_[thing.points[:, :2], np.zeros(len(thing.points))], (0, 0)), thing.base, thing.high)
+            hits += walls_
+        elif thing.kind == "tower":
+            got = shop.tower(foot[0], thing.high, face, heading(thing.base))
+            hits.append(post(foot[0], 0.3))
+        elif thing.kind == "pipes":
+            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            got = garden.railing(foot, thing.high) if thing.style == "green" else shop.pipes(foot, thing.high, thing.style)
+            hits.append(roadside.barrier(foot))
+        elif thing.kind == "garden":
+            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            got = garden.wall(foot, thing.high, thing.style)
+            hits.append(roadside.barrier(foot, high=max(thing.high, 1.0)))
+        elif thing.kind == "bridge":
+            path = to_track(thing.points, (0, 0))
+            got = span.bridge(path)
+            hits += [roadside.barrier(span.shifted(path, x, span.WALK)) for x in (-span.RAIL, span.RAIL)]
+        elif thing.kind == "portal":
+            got = span.portal(foot[0], foot[1], thing.high, face, disc)
+            hits += [post(at, 0.5) for at in foot[:2]]
+        elif thing.kind == "arm":
+            got = span.arm(foot[0], thing.high, heading(thing.base), face, thing.style, disc)
+            hits.append(post(foot[0], 0.12))
+        elif thing.kind == "topiary":
+            got = {}
+            for at in foot:
+                for name, parts in garden.topiary(at, thing.base or 1.0, thing.high, thing.style).items():
+                    got.setdefault(name, []).extend(parts)
+                hits.append(post(at, 0.15))
+        elif thing.kind == "rock":
+            got = garden.rock(foot[0], thing.base or 1.0, thing.high)
+            hits.append(post(foot[0], (thing.base or 1.0) * 1.3))
+        elif thing.kind == "garage":
+            got = garden.garage(foot, thing.high, face)
+            hits.append(roadside.barrier(foot, high=thing.high))
+        elif thing.kind == "pickets":
+            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            got = pavement.pickets(foot, thing.high)
+            if thing.style == "black":
+                got = {"sash_dark": got["pipe_white"]}
+            hits.append(roadside.barrier(foot))
+        elif thing.kind == "guide":
+            got = crossing.guide(foot[0], thing.high, face, heading(thing.base), thing.style)
+            hits.append(post(foot[0], 0.1))
+        elif thing.kind == "guard":
+            got = crossing.guard(foot[0], face, thing.style)
+            hits.append(roadside.barrier(foot[0] + np.cross(UP, face) * np.array([[-1.15], [1.15]])))
+        elif thing.kind == "discs":
+            got = crossing.discs(foot[0], thing.high, face, thing.style, disc)
+            hits += [] if thing.style.endswith("_bare") else [post(foot[0], 0.1)]
+        elif thing.kind == "streetlight":
+            got = crossing.streetlight(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.2))
+        elif thing.kind == "gantry":
+            got = crossing.gantry(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.25))
+        elif thing.kind == "stand":
+            got = forecourt.stand(foot[0], face)
+            hits.append(post(foot[0], 0.4, 1.2))
+        elif thing.kind == "screen":
+            foot = grounded(evened(thing.points, 2.0 if thing.style == "lattice" else 1.8), dem, origin)
+            got = forecourt.lattice(foot, thing.high, face) if thing.style == "lattice" else forecourt.screen(foot, thing.high, face, thing.style or "panel")
+            hits.append(roadside.barrier(foot))
+        elif thing.kind == "cypress":
+            got = {}
+            for at in foot:
+                for name, parts in forecourt.conifer(at, thing.base, thing.high, thing.style).items():
+                    got.setdefault(name, []).extend(parts)
+        elif thing.kind in ("meters", "feeder"):
+            got = getattr(forecourt, thing.kind)(foot[0], face)
+            hits += [post(foot[0] + face * 0.2, 0.4, 2.2)] if thing.kind == "feeder" else []
+        elif thing.kind == "busstop":
+            got = transit.stop(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.2, 2.0))
+        elif thing.kind == "rubble":
+            got = forecourt.rubble(foot[0], int(thing.base))
+        elif thing.kind == "hose":
+            got = {"orange": [hardware.rod(foot[0] + UP * 0.05, foot[1] + UP * 0.05, 0.03, 10)]}
+        elif thing.kind == "charger":
+            got = forecourt.charger(foot[0], face)
+            right = np.cross(UP, face)
+            hits.append(roadside.barrier(foot[0] + right * np.array([[-1.2], [1.2]]) + face * 0.2, high=1.6))
+        elif thing.kind == "floodlight":
+            got = forecourt.lamp(foot[0], thing.high, face)
+            hits.append(post(foot[0], 0.14))
+        elif thing.kind == "apron":
+            got = forecourt.apron(thing.points, thing.high, thing.style, dem, origin)
+        elif thing.kind == "bed":
+            got, line = forecourt.bed(thing.points, thing.base, thing.high, dem, origin)
+            hits.append(roadside.barrier(line, high=thing.high))
         elif thing.kind == "gatepost":
             got = gatepost(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.85))
@@ -620,10 +757,14 @@ def gathered(things, dem, origin, kit=None):
             got, lips = yard.ditch(thing.points, thing.high, dem, origin, thing.extra.get("levels"))
             hits += [roadside.barrier(lip, low=-2.2) for lip in lips]
         elif thing.kind == "mound":
-            got, line = yard.mound(thing.points, thing.base, thing.high, dem, origin)
+            got, line = (yard.bushes if thing.style == "bushes" else yard.mound)(thing.points, thing.base, thing.high, dem, origin)
             hits.append(roadside.barrier(line, high=thing.high))
+        elif thing.kind == "weeds":
+            got = yard.weeds(thing.points, thing.base, thing.high, dem, origin)
+        elif thing.kind == "cover":
+            got = yard.laid(yard.cover(foot[0], face, thing.style), foot[0][1], dem, origin)
         elif thing.kind == "delineator":
-            got = delineator(foot, thing.high, thing.style)
+            got = delineator(foot, thing.high, thing.style, face)
         elif thing.kind == "kerbstone":
             got = kerbstone(thing.points, thing.high, dem, origin)
         elif thing.kind == "services":

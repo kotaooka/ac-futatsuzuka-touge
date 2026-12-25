@@ -10,7 +10,7 @@ REACH = 60.0
 LEAF_REACH = 35.0
 SKIP = ("FAR_meadow", "LINE")
 LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR")
-THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "creeper", "flag", "white", "yellow", "road_red", "road_green", "road_pale")
+THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "net_white", "navi", "kerb_orange", "creeper", "flag", "white", "yellow", "road_red", "road_green", "road_pale", "road_lemon")
 FLOOR = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER")
 PAVED = ("1ROAD",)
 SHIFT = 1 << 20
@@ -42,6 +42,8 @@ class Look:
 TV = Look("TV 1", (15.0, 30.0, 45.0, 60.0, 80.0, 100.0), (1.2, 2.5, 4.0, 6.0), (1.7, 2.8, 4.0), 90.0, 55.0, 130.0)
 CLOSE = Look("TV 2", (8.0, 16.0, 26.0, 38.0, 52.0), (0.8, 1.5, 2.5), (1.3, 1.7), 60.0, 40.0, 80.0, 15.0)
 WIDER = {"anchors": (0.0, 7.5, 22.5, 37.5, 52.5, 70.0, 90.0, 115.0), "offsets": (0.6, 1.8, 3.2, 5.0, 8.0, 10.0), "heights": (1.5, 2.2, 3.4, 5.0, 6.5)}
+
+ABOVE = {"anchors": (0.0, 15.0, 30.0, 45.0, 60.0, 80.0), "offsets": (-2.5, -1.0, 0.6), "heights": (4.2, 5.5, 7.0), "above": True}
 
 
 def scatter(points, triangles, gap, most=2_000_000):
@@ -192,8 +194,10 @@ def candidates(course, scene, a, look):
     ground = scene.ground(base)
     if not len(scene.columns):
         ground = p[j, 1].copy()
-    keep = np.isfinite(ground) & (np.abs(ground - p[j, 1]) <= CLIMB) & ~scene.on_road(base)
-    keep &= course["tree"].query(base[:, [0, 2]])[0] >= np.minimum(CLEAR, reach - 0.05)
+    keep = np.isfinite(ground) & (np.abs(ground - p[j, 1]) <= CLIMB)
+    if not look.get("above"):
+        keep &= ~scene.on_road(base)
+        keep &= course["tree"].query(base[:, [0, 2]])[0] >= np.minimum(CLEAR, reach - 0.05)
     j, sign, base, ground = j[keep], sign[keep], base[keep], ground[keep]
     height = np.array(look["heights"])
     eye = np.repeat(base, len(height), 0)
@@ -263,8 +267,10 @@ def place(lane, scene=None, marks=(), look=TV):
         if s[-1] - s[a] < cap + look.least:
             cap = s[-1] - s[a] + 1.0
         found = pick(course, scene, a, cap, plain, look.least, look.far)
-        if found is None or found[2] < SEEN or s[found[1]] - s[a] < look.least:
-            again = pick(course, scene, a, cap, WIDER, look.least, look.far)
+        for more in (WIDER, ABOVE):
+            if found is not None and found[2] >= SEEN and s[found[1]] - s[a] >= look.least:
+                break
+            again = pick(course, scene, a, cap, more, look.least, look.far)
             if again is not None and (found is None or (again[2] >= SEEN) > (found[2] >= SEEN) or (s[again[1]], again[2]) > (s[found[1]], found[2])):
                 found = again
         if found is None:

@@ -39,11 +39,11 @@ def test_mist_starts_beside_the_road_and_above_the_ground():
 
 @pytest.mark.data
 def test_every_material_named_is_on_the_track():
-    made = next((ROOT / "build").glob("*/*_ground.kn5"), None)
-    if made is None:
+    made = [*(ROOT / "build").glob("*/*_ground.kn5"), *(ROOT / "build").glob("*/*_akigawa.kn5")]
+    if len(made) < 2:
         pytest.skip("needs a built track")
     from futatsuzuka.kn5 import read_kn5
 
-    have = [m.name for m in read_kn5(made).materials]
+    have = [m.name for part in made for m in read_kn5(part).materials]
     named = {*fx.ROADS, *fx.LINES, *fx.GRASS, *fx.STONE, *fx.SMOOTH, *fx.ROUGH, *fx.COVERED}
     assert not [n for n in named if not fnmatch.filter(have, n.replace("?", "*"))]

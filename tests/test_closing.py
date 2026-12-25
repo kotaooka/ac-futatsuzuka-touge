@@ -30,22 +30,30 @@ def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground()
     assert steel[:, 1].min() < Flat().sample(0, 0) + 0.01
 
 
-def test_every_way_out_is_closed_outside_the_turning_room():
-    shapes = junction.load(DATA / "junctions.json", (0, 0))
-    ways = [t for t in structures.load(DATA / "structures.csv") if t.kind == "closure"]
-    assert len(ways) == 4
+@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 5)])
+def test_every_way_out_is_closed_outside_the_turning_room(folder, count):
+    shapes = junction.load(folder / "junctions.json", (0, 0))
+    ways = [t for t in structures.load(folder / "structures.csv") if t.kind == "closure"]
+    assert len(ways) == count
     spots = np.concatenate([structures.evened(t.points, 0.5) for t in ways])
     assert not any(inside_polygon(spots, shape).any() for shape in shapes.values())
 
 
 def test_the_crossing_is_closed_beyond_the_far_arrows_so_no_arrow_lies_under_a_barrier():
-    from futatsuzuka import verge
+    ways = [t.points[:, 0].mean() for t in structures.load(DATA / "structures.csv") if t.kind == "closure" and t.points[:, 1].mean() > 500 and t.points[:, 0].mean() > 20]
+    arrows = [points[:, 0] for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500 and points[:, 0].mean() > 0]
+    assert len(ways) == 1 and arrows
+    assert all(a.max() < ways[0] - 1.5 for a in arrows)
 
-    ways = [t.points[:, 0].mean() for t in structures.load(DATA / "structures.csv") if t.kind == "closure" and t.points[:, 1].mean() > 500 and abs(t.points[:, 0].mean()) > 20]
-    arrows = [points[:, 0] for kind, points, _, _ in verge.load_marks(DATA / "marks.csv") if kind.startswith("arrow") and points[0, 1] > 500]
-    west, east = min(ways), max(ways)
-    assert all(a.min() > west + 1.5 for a in arrows if a.mean() < 0)
-    assert all(a.max() < east - 1.5 for a in arrows if a.mean() > 0)
+
+def test_the_way_to_the_new_road_is_open():
+    from futatsuzuka import akigawa
+
+    mouth = np.mean(akigawa.MOUTH, 0)
+    for folder in (DATA, DATA / "akigawa"):
+        for thing in structures.load(folder / "structures.csv"):
+            if thing.kind == "closure":
+                assert np.hypot(*(thing.points[:, :2] - mouth).T).min() > 20
 
 
 def test_the_outer_wall_goes_round_the_whole_road():

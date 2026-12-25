@@ -352,6 +352,8 @@ def seams(meshes, report):
     side = [m for m in meshes if m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))]
     every = scene([m for m in meshes if m.name.startswith(FLOOR)])
     earth = scene([m for m in meshes if m.name.startswith("1GROUND")])
+    if not side:
+        return
     p, t, _ = pieces(side)
     spots, _ = sampled(p, t, 0.3)
     h = above(earth, spots)
@@ -371,7 +373,10 @@ def seams(meshes, report):
 def rooms(groups, things, report):
     found = []
     for name in ("TREE_leafy", "TREE_conifer", "TREE_bark_leafy", "TREE_bark_conifer", "BUSH"):
-        p = np.concatenate([m.points for m in groups[name]])
+        parts = [m.points for key in (name, f"{name}_ak") for m in groups.get(key, [])]
+        if not parts:
+            continue
+        p = np.concatenate(parts)
         for thing in things:
             ring = thing.points[:, :2]
             plan = np.c_[p[:, 0], -p[:, 2]]
@@ -390,17 +395,20 @@ def timed(name, began):
 def main():
     parser = argparse.ArgumentParser(description="浮き・埋まり・はみ出しを、書き出したコースの全部の物で調べる")
     parser.add_argument("--show", type=int, default=6)
+    parser.add_argument("--part", choices=["ground", "akigawa"], default="ground", help="ground：二ツ塚峠、akigawa：秋川街道")
     args = parser.parse_args()
     from futatsuzuka import structures
 
-    model = read_kn5(next((ROOT / "build").glob("*/*_ground.kn5")))
+    kept, folder, other = {"ground": ("road", "data", "akigawa"), "akigawa": ("akigawa", "data/akigawa", "ground")}[args.part]
+    model = read_kn5(next((ROOT / "build").glob(f"*/*_{args.part}.kn5")))
+    beside = [m for m in read_kn5(next((ROOT / "build").glob(f"*/*_{other}.kn5"))).meshes if m.renderable and m.name.startswith((*FLOOR, "FAR_canopy", "FAR_meadow"))]
     shown = [m for m in model.meshes if m.renderable]
     groups = {}
     for m in shown:
         groups.setdefault(family(m.name), []).append(m)
-    floor = scene([m for m in shown if m.name.startswith(FLOOR)])
+    floor = scene([m for m in shown if m.name.startswith(FLOOR)] + beside)
     others = [m for m in shown if m.name.startswith(("OBJ_", "BUSH", "VINE", "TREE_", "1GROUND")) and not m.name.startswith(("OBJ_sign", "OBJ_walk", "OBJ_tuft"))]
-    report = Report(pickle.loads((ROOT / "cache" / "road.pkl").read_bytes())["road"], args.show)
+    report = Report(pickle.loads((ROOT / "cache" / f"{kept}.pkl").read_bytes())["road"], args.show)
     began = time.time()
     spots, label, high, names, pairs = solids(groups, floor, report)
     began = timed("solids", began)
@@ -416,7 +424,7 @@ def main():
     began = timed("paint", began)
     seams(shown, report)
     began = timed("seams", began)
-    rooms(groups, [t for t in structures.load(ROOT / "data" / "structures.csv") if t.kind in ("block", "hip")], report)
+    rooms(groups, [t for t in structures.load(ROOT / folder / "structures.csv") if t.kind in ("block", "hip", "house")], report)
     began = timed("rooms", began)
     print("合計", report.bad)
     raise SystemExit(1 if report.bad else 0)

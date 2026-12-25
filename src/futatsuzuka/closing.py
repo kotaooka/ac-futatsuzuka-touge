@@ -2,7 +2,12 @@ from itertools import pairwise
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_dilation, binary_fill_holes, gaussian_filter1d, label
+from scipy.ndimage import (
+    binary_fill_holes,
+    distance_transform_edt,
+    gaussian_filter1d,
+    label,
+)
 from scipy.spatial import cKDTree
 
 from . import hardware
@@ -89,17 +94,20 @@ def curtain(line, low, high):
     return [hardware.slab(line - UP * low, line + UP * high)]
 
 
-def outline(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTION):
-    rings = [np.r_[road.left, road.right[::-1]], *shapes]
+def outline(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTION, more=()):
+    roads = [np.r_[one.left, one.right[::-1]] for one in (road, *more)]
+    rings = [*roads, *shapes]
     lo, hi = np.min([r.min(0) for r in rings], 0) - 12, np.max([r.max(0) for r in rings], 0) + 12
     size = np.ceil((hi - lo) / CELL).astype(int)
     whole = np.zeros(size[::-1], bool)
     for k, ring in enumerate(rings):
         image = Image.new("1", tuple(int(v) for v in size))
         ImageDraw.Draw(image).polygon([tuple(p) for p in (ring - lo) / CELL], fill=1)
-        reach = round((beside_junction if k else beside_road) / CELL)
-        y, x = np.mgrid[-reach : reach + 1, -reach : reach + 1]
-        whole |= binary_dilation(np.asarray(image), x * x + y * y <= reach * reach)
+        reach = round((beside_road if k < len(roads) else beside_junction) / CELL)
+        low = np.maximum(((ring.min(0) - lo) / CELL).astype(int) - reach - 2, 0)
+        high = ((ring.max(0) - lo) / CELL).astype(int) + reach + 3
+        window = slice(low[1], high[1]), slice(low[0], high[0])
+        whole[window] |= distance_transform_edt(~np.asarray(image)[window]) <= reach
     whole = binary_fill_holes(whole)
     parts, count = label(whole)
     whole = parts == 1 + np.argmax(np.bincount(parts.ravel())[1 : count + 1])
@@ -123,10 +131,16 @@ def traced(mask):
     return np.array(line, float)[:, ::-1] - 1
 
 
-def enclosure(road, shapes, floor, origin):
-    line = outline(road, shapes)
+def enclosure(road, shapes, floor, origin, more=()):
+    line = outline(road, shapes, more=more)
     z = floor.sample(line[:, 0], line[:, 1])
-    z = np.where(np.isfinite(z), z, np.nanmedian(z))
-    beside = road.heights.mean(1)[cKDTree(road.centre).query(line)[1]]
+    centre, level = (np.concatenate(parts) for parts in zip(*((one.centre, one.heights.mean(1)) for one in (road, *more)), strict=True))
+    rims = [np.concatenate([np.linspace(a, b, max(int(np.hypot(*(b - a))), 2)) for a, b in zip(shape, np.roll(shape, -1, 0))]) for shape in shapes]
+    if rims:
+        rims = np.concatenate(rims)
+        centre, level = np.r_[centre, rims], np.r_[level, floor.sample(rims[:, 0], rims[:, 1])]
+        centre, level = centre[np.isfinite(level)], level[np.isfinite(level)]
+    beside = level[cKDTree(centre).query(line)[1]]
+    z = np.where(np.isfinite(z), z, beside)
     path = to_track(np.c_[line, z], origin)
     return curtain(path, WALL_DEEP, np.maximum(beside - z, 0)[:, None] + WALL_HIGH)

@@ -1,9 +1,11 @@
+import csv
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import binary_dilation
 from scipy.spatial import cKDTree
 
-from . import canopy, land, trees
+from . import canopy, fetch, land, trees
 from .grid import ORIGIN
 from .hardware import unit
 from .mesh import dense_edge, inside_polygon, to_track
@@ -82,8 +84,9 @@ def wooded(photo, spots, reach=6.0, step=0.75):
     return np.c_[np.ones(len(spots)), mean / 300, rough / mean, green * 20, rough / 100] @ np.array(WOODED) > 0
 
 
-def beyond(photo, tall, origin, rng, gap=6.0):
-    spots = jittered(origin[0] + land.WEST + 5, origin[1] + land.SOUTH + 5, origin[0] + land.EAST - 5, origin[1] + land.NORTH - 5, gap, rng)
+def beyond(photo, tall, origin, rng, gap=6.0, area=land.HOME):
+    west, south, east, north = area
+    spots = jittered(origin[0] + west + 5, origin[1] + south + 5, origin[0] + east - 5, origin[1] + north - 5, gap, rng)
     spots = spots[~np.isfinite(tall.sample(spots[:, 0], spots[:, 1], order=0))]
     spots = spots[wooded(photo, spots)]
     return np.c_[spots, np.clip(rng.normal(17, 3, len(spots)), 9, 24)]
@@ -199,13 +202,37 @@ def cells(at, size):
     return np.unique(key, axis=0, return_inverse=True)[1].ravel()
 
 
-def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=(), buildings=()):
+def load(path, origin=ORIGIN):
+    with open(path, encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    spots = np.array([[float(r["east"]) + origin[0], float(r["north"]) + origin[1], float(r["high"])] for r in rows])
+    return spots, np.array([r["kind"] for r in rows]), np.array([r["near"] == "1" for r in rows])
+
+
+def reached(more, ground, far, bare, origin=ORIGIN):
+    spots, kind, near = more
+    at = spots[:, 0], spots[:, 1]
+    level, real = far.sample(*at), bare(*at)
+    keep = np.isfinite(ground.sample(*at)) | (np.isfinite(level) & (level < real + 1.0))
+    return spots[keep], kind[keep], near[keep], far
+
+
+def joined(spots, kind, more, room=3.0, poles=(), origin=ORIGIN):
+    if more is None:
+        return spots, kind, np.zeros(len(spots), bool)
+    keep = cKDTree(spots[:, :2]).query(more[0][:, :2])[0] > room
+    if len(poles):
+        keep &= cKDTree(np.asarray(poles, float) * [1, -1] + origin).query(more[0][:, :2])[0] > np.clip(0.06 * more[0][:, 2], 0.9, 1.4)
+    return np.concatenate([spots, more[0][keep]]), np.concatenate([kind, more[1][keep]]), np.r_[np.zeros(len(spots), bool), more[2][keep]]
+
+
+def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=(), buildings=(), sheets=fetch.ON_ROAD, area=land.HOME):
     rng = np.random.default_rng(seed)
-    top = canopy.surface(cache)
+    top = canopy.surface(cache, sheets)
     tall = canopy.heights(top, ground)
     found = canopy.crowns(tall)
     found = found[found[:, 2] >= 3.0]
-    everything = np.concatenate([found, filled(tall, found, rng), beyond(photo, top, origin, rng)])
+    everything = np.concatenate([found, filled(tall, found, rng), beyond(photo, top, origin, rng, area=area)])
     everything = off(above(road, held, moved_off(road, shapes, everything), rng), blocks)
     everything = roomy(everything, buildings)
     everything = everything[np.isfinite(ground.sample(everything[:, 0], everything[:, 1]))]
@@ -348,6 +375,21 @@ def pruned(parts, post, leaves=0.9, twigs=1.15):
     return out
 
 
+def lifted(parts, line, level, origin, high=3.0, reach=3.5):
+    out = {}
+    for name, part in parts.items():
+        near = line.query(np.c_[part[0][:, 0] + origin[0], origin[1] - part[0][:, 2]])[0] < reach
+        low = near & (part[0][:, 1] < level + high)
+        if not name.startswith("bark"):
+            out[name] = dropped(part, low.reshape(-1, 6).any(1), 6)
+        elif name == "bark_leafy" and len(low) > TRUNK:
+            twigs = low[TRUNK:].reshape(-1, TWIG).any(1)
+            out[name] = dropped(part, np.r_[np.zeros(TRUNK, bool), np.repeat(twigs, TWIG)], 1)
+        else:
+            out[name] = part
+    return out
+
+
 def rooted(floor, spots, thick, count=8):
     a = np.arange(count) * 2 * np.pi / count
     ring = spots[:, None] + np.stack([np.cos(a), np.sin(a)], -1)[None] * np.asarray(thick)[:, None, None]
@@ -364,16 +406,21 @@ def planted(part, floor, origin):
     return (p, *part[1:])
 
 
-def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=(), bare=None):
+def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=(), bare=None, sheets=fetch.ON_ROAD, area=land.HOME, more=None):
     bare = held if bare is None else bare
     poles = np.asarray(poles, float).reshape(-1, 2)
     floor = floor or ground
-    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings)
+    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings, sheets=sheets, area=area)
     foot = to_track(np.c_[spots[:, :2], rooted(floor, spots[:, :2], 0.014 * spots[:, 2])], origin)
     if len(poles):
         clear = cKDTree(poles).query(foot[:, [0, 2]])[0] > np.clip(0.06 * spots[:, 2], 0.9, 1.4)
         clear &= cKDTree(lines).query(foot[:, [0, 2]])[0] > 0.5 + 0.03 * spots[:, 2] if len(lines) else True
         spots, kind, foot = spots[clear], kind[clear], foot[clear]
+    count = len(spots)
+    spots, kind, close = joined(spots, kind, more, poles=poles, origin=origin)
+    if more:
+        added = spots[count:]
+        foot = np.concatenate([foot, to_track(np.c_[added[:, :2], rooted(land.Layered(floor, more[3]), added[:, :2], 0.014 * added[:, 2])], origin)])
     look = np.random.default_rng(17).integers(0, trees.FAR, len(spots))
     line = cKDTree(np.concatenate(rims(road, shapes)))
     gap = line.query(spots[:, :2])[0]
@@ -382,7 +429,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
     def over(p):
         return paving(np.c_[p[:, 0] + origin[0], origin[1] - p[:, 2]])
 
-    meshes, near = [], gap < NEAR
+    meshes, near = [], (gap < NEAR) | close
     group = cells(foot[:, [0, 2]], TILE)
     for g in np.unique(group[near]):
         made = {}
@@ -391,6 +438,8 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
             if gap[i] < 9:
                 k = middle.query(spots[i, :2])[1]
                 parts[kind[i]] = trimmed(parts[kind[i]], over, max(road.heights[k].max(), foot[i, 1]))
+            if more and gap[i] < 9:
+                parts = lifted(parts, line, foot[i, 1], origin)
             for post in poles[np.hypot(*(poles - foot[i, [0, 2]]).T) < 9.0]:
                 parts = pruned(parts, post)
             for name, part in parts.items():
@@ -398,15 +447,15 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
         for name, parts in made.items():
             meshes += merge(f"TREE_{name}_{g}", name, parts, lod_out=SWITCH + 20)
     for name in ("conifer", "leafy"):
-        for close in (True, False):
-            mine = (kind == name) & (near == close)
-            group = cells(foot[:, [0, 2]], TILE if close else FAR_TILE)
+        for by in (True, False):
+            mine = (kind == name) & (near == by)
+            group = cells(foot[:, [0, 2]], TILE if by else FAR_TILE)
             for g in np.unique(group[mine]):
                 parts = []
                 for i in np.flatnonzero(mine & (group == g)):
                     one = np.random.default_rng(5000 + i)
                     parts.append(planted(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), look[i], one.uniform(0, np.pi)), floor, origin))
-                meshes += merge(f"FAR_{name}_{int(close)}_{g}", f"far_{name}", parts, lod_in=SWITCH if close else 0.0, shadows=close)
+                meshes += merge(f"FAR_{name}_{int(by)}_{g}", f"far_{name}", parts, lod_in=SWITCH if by else 0.0, shadows=by)
     low = shrubs(road, shapes, blocks, tall, ground, photo)
     low = roomy(low, buildings, 1.6)
     still = above(road, held, low, np.random.default_rng(13))
