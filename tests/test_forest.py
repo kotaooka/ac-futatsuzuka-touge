@@ -189,3 +189,15 @@ def test_a_listed_tree_is_not_planted_through_a_pole():
     more = np.array([[10.0, 20.0, 12.0], [30.0, 20.0, 12.0]]), np.array(["leafy", "leafy"]), np.array([True, True])
     spots, _, near = forest.joined(np.array([[100.0, 100.0, 8.0]]), np.array(["leafy"]), more, poles=[[10.3, -20.2]], origin=(0.0, 0.0))
     assert spots[near][:, 0].tolist() == [30.0]
+
+
+class Aerial:
+    colours = np.array([[150, 148, 146], [70, 92, 60], [122, 108, 88], [40, 46, 38], [176, 160, 132]], float)
+
+    def sample(self, east, north):
+        return self.colours[np.clip((np.asarray(east) // 20).astype(int), 0, 4)]
+
+
+def test_a_tree_stands_only_where_the_aerial_photo_shows_a_crown_and_not_a_pole_over_asphalt_or_soil():
+    spots = np.array([[10.0 + 20 * k, 0.0, 9.0] for k in range(5)])
+    assert forest.crowned(Aerial(), spots).tolist() == [False, True, True, True, False]

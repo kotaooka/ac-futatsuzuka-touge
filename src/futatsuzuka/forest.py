@@ -226,7 +226,19 @@ def joined(spots, kind, more, room=3.0, poles=(), origin=ORIGIN):
     return np.concatenate([spots, more[0][keep]]), np.concatenate([kind, more[1][keep]]), np.r_[np.zeros(len(spots), bool), more[2][keep]]
 
 
-def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=(), buildings=(), sheets=fetch.ON_ROAD, area=land.HOME):
+def crowned(photo, spots, reach=2.6, step=0.5):
+    d = np.arange(-reach, reach + step / 2, step)
+    x, y = (v.ravel() for v in np.meshgrid(d, d))
+    near = np.hypot(x, y) <= reach
+    seen = photo.sample((spots[:, :1] + x[near]).ravel(), (spots[:, 1:2] + y[near]).ravel()).astype(float).reshape(len(spots), -1, 3)
+    red, green, blue = np.moveaxis(seen, -1, 0)
+    whole = np.maximum(seen.sum(-1), 1.0)
+    leaf = (((green - np.maximum(red, blue)) / whole > 0.004) | (whole < 230)).mean(1)
+    bright, brown = whole.mean(1), ((red - blue) / whole).mean(1)
+    return (leaf >= 0.4) | (bright < 300) | ((bright < 350) & (brown > 0.03))
+
+
+def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11, held=(), buildings=(), sheets=fetch.ON_ROAD, area=land.HOME, seen=False):
     rng = np.random.default_rng(seed)
     top = canopy.surface(cache, sheets)
     tall = canopy.heights(top, ground)
@@ -237,6 +249,9 @@ def standing(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, seed=11,
     everything = roomy(everything, buildings)
     everything = everything[np.isfinite(ground.sample(everything[:, 0], everything[:, 1]))]
     kind = kinds(photo, everything, rng)
+    if seen:
+        real = crowned(photo, everything)
+        everything, kind = everything[real], kind[real]
     order = np.lexsort((everything[:, 1], everything[:, 0]))
     return everything[order], kind[order], tall
 
@@ -406,11 +421,11 @@ def planted(part, floor, origin):
     return (p, *part[1:])
 
 
-def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=(), bare=None, sheets=fetch.ON_ROAD, area=land.HOME, more=None):
+def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), floor=None, buildings=(), poles=(), lines=(), bare=None, sheets=fetch.ON_ROAD, area=land.HOME, more=None, seen=False):
     bare = held if bare is None else bare
     poles = np.asarray(poles, float).reshape(-1, 2)
     floor = floor or ground
-    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings, sheets=sheets, area=area)
+    spots, kind, tall = standing(road, shapes, blocks, cache, photo, ground, origin, held=held, buildings=buildings, sheets=sheets, area=area, seen=seen)
     foot = to_track(np.c_[spots[:, :2], rooted(floor, spots[:, :2], 0.014 * spots[:, 2])], origin)
     if len(poles):
         clear = cKDTree(poles).query(foot[:, [0, 2]])[0] > np.clip(0.06 * spots[:, 2], 0.9, 1.4)

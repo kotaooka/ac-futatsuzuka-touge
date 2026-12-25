@@ -84,3 +84,8 @@ def test_paving_that_ends_at_sunken_ground_is_lit_as_flat_up_to_its_rim():
     paved = np.array([True, True, False, False])
     assert np.allclose(build.lit(points, tris, paved)[:4], [0, 1, 0])
     assert build.lit(points, tris, ~paved)[2:, 1].max() < 0.6
+
+
+def test_every_plain_road_surface_shines_no_more_than_the_painted_road():
+    shine = {name: build.material(name).values["ksSpecular"] for name in ("lane", "road_red", "road_green", "road_pale", "road_lemon")}
+    assert set(shine.values()) == {0}

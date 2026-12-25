@@ -118,3 +118,13 @@ def test_a_big_rock_sits_in_the_ground_and_stops_a_car():
     assert points[:, 1].min() < level - 0.05 and 0.9 < points[:, 1].max() - level < 1.35
     assert np.ptp(points[:, 0]) > 1.6 and np.hypot(points[:, 0], points[:, 2]).std() > 0.05
     assert hits
+
+
+def test_every_face_of_a_big_rock_looks_outward_whichever_way_it_is_turned():
+    for k in range(12):
+        points, _, normal, t = garden.rock(np.array([3.0 * k, 0.0, 1.7 * k]), 1.2, 2.2)["crag"][0]
+        a, b, c = (points[t[:, n]] for n in range(3))
+        middle = points.mean(0)
+        out = (np.cross(b - a, c - a) * ((a + b + c) / 3 - middle)).sum(1)
+        assert out[np.abs(out) > 1e-6].min() > -0.02 and (out > 0).mean() > 0.97
+        assert ((normal * (points - middle)).sum(1) > 0).mean() > 0.95

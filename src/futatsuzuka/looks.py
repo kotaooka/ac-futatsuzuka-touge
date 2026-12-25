@@ -38,12 +38,8 @@ def toned(image, tint, gamma=1.0):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), image.mode)
 
 
-def asphalt(folder, size=2048, level=0.5, keep=0.3):
-    colour = photo(folder, "asphalt_02", size) / 255
-    relief = photo(folder, "asphalt_02", size, "nor_dx")
-    scale = size / 2048
-    shade = gaussian_filter(colour.mean(-1), 70 * scale, mode="wrap")
-    colour = colour * ((shade.mean() / shade) ** 0.9)[..., None]
+def mended(colour, relief, scale):
+    size = len(colour)
     steps = [(dy, dx) for dy in range(size // 8, size, size // 8) for dx in range(size // 8, size, size // 8)]
     sound, flat = colour, relief
     for _ in range(3):
@@ -55,6 +51,22 @@ def asphalt(folder, size=2048, level=0.5, keep=0.3):
         k = crack[..., None]
         sound = sound * (1 - k) + np.roll(sound, move, (0, 1)) * k
         flat = flat * (1 - k) + np.roll(flat, move, (0, 1)) * k
+    return sound, flat
+
+
+def plain_road(folder, size=1024):
+    face = photo(folder, "asphalt_02", size)
+    face = mended(face, face, size / 2048)[0]
+    return face / face.mean((0, 1))
+
+
+def asphalt(folder, size=2048, level=0.5, keep=0.3):
+    colour = photo(folder, "asphalt_02", size) / 255
+    relief = photo(folder, "asphalt_02", size, "nor_dx")
+    scale = size / 2048
+    shade = gaussian_filter(colour.mean(-1), 70 * scale, mode="wrap")
+    colour = colour * ((shade.mean() / shade) ** 0.9)[..., None]
+    sound, flat = mended(colour, relief, scale)
     mean = sound.mean((0, 1))
     tint = mean / mean.mean() * keep + (1 - keep)
 
@@ -147,13 +159,13 @@ def river(stock, size=2048, seed=31):
     count = boulders.ROUND**2
     tone = rng.uniform(0.72, 1.18, count)[cell][..., None]
     warm = rng.normal(0, 0.05, count)[cell][..., None]
-    body = np.array([104, 95, 80]) * tone * grain * (1 + warm * np.array([1.0, 0.1, -1.0]))
+    body = np.array([70, 67, 60]) * tone * grain * (1 + warm * np.array([1.0, 0.1, -1.0]))
     soft = gaussian_filter(height, 3, mode="wrap")
     light = np.clip(np.gradient(soft, axis=0) * size * 0.022 - np.gradient(soft, axis=1) * size * 0.009, -0.4, 0.28)
     body = body * (0.86 + light)[..., None]
-    body = blend(body, np.array([64, 66, 44]), 0.5 * ramp(cloud(rng, (size, size), 120), 0.3, 1.9))
+    body = blend(body, np.array([50, 54, 30]), 0.62 * ramp(cloud(rng, (size, size), 120), -0.2, 1.6))
     body = blend(body, np.array([46, 44, 38]), 0.35 * ramp(cloud(rng, (size, size), (160, 40)), 0.4, 2.0))
-    return picture(blend(body, np.array([24, 23, 19]), 0.96 * (1 - ramp(height, 0.18, 0.55))))
+    return picture(blend(body, np.array([24, 23, 19]), 0.96 * (1 - ramp(height, 0.24, 0.68))))
 
 
 def gravel(rng, size=512):
@@ -435,7 +447,9 @@ def pictures(cache):
     rng = np.random.default_rng(7)
     shape = (512, 512)
     out = {name: detail(stock, *row) for name, row in DETAILS.items()}
-    out["lane"] = toned(detail(stock, "asphalt_02", 0.3, 0.16), (1, 1, 1))
+    sound = plain_road(stock)
+    warm = photo(stock, "asphalt_02").mean((0, 1))
+    out["lane"] = picture(sound * (warm / warm.mean() * 0.3 + 0.7) * 0.16 * 255)
     out["gravel"] = gravel(rng)
     out["slat_brown"] = picture(np.clip(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * 0.25 + 0.75, 0, 2) * [104, 72, 50])
     speck = photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean()
@@ -445,15 +459,15 @@ def pictures(cache):
         out[name] = picture(blend(np.array(tone) * (0.96 + 0.04 * speck), np.array(stain), 0.22 * ramp(cloud(own, speck.shape[:2], (90, 10)), 1.0, 2.8)))
     out["band_orange"] = picture(np.array([226, 116, 34]) * (0.9 + 0.1 * speck))
     out["sill_rust"] = picture(blend(np.array([112, 54, 42]) * (0.8 + 0.2 * speck), np.array([66, 40, 34]), 0.55 * ramp(cloud(own, speck.shape[:2], 45), 0.2, 1.8)))
-    out["road_green"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [58, 70, 59])
-    out["road_pale"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * 0.6 * [67, 64, 56] + 0.4 * np.array([67, 64, 56]))
+    out["road_green"] = picture(sound.mean(-1, keepdims=True) * [58, 70, 59])
+    out["road_pale"] = picture(sound.mean(-1, keepdims=True) * 0.6 * [67, 64, 56] + 0.4 * np.array([67, 64, 56]))
     lemon = 0.32 * ramp(cloud(own, speck.shape[:2], 5) + 0.8 * cloud(own, speck.shape[:2], 40), 0.4, 1.9)
     out["road_lemon"] = picture(blend(np.array([182, 173, 126]) * (0.72 + 0.28 * speck), np.array([92, 88, 78]), lemon))
     out["bolt"] = picture(blend(np.array([88, 84, 78]) * speck, np.array([74, 44, 30]), 0.6 * ramp(cloud(own, speck.shape[:2], 60), 0.0, 1.5)))
     ribbed = np.abs(((np.arange(speck.shape[1]) + 0.5) / speck.shape[1] * 20) % 1 - 0.5)[None, :, None]
     streak = 0.35 * ramp(cloud(own, speck.shape[:2], (130, 5)), 0.5, 2.6)
     out["panel_white"] = picture(blend(np.array([168, 170, 168]) * (0.97 + 0.03 * speck) * np.where(ribbed < 0.06, 0.72, np.where(ribbed < 0.12, 1.08, 1.0)), np.array([112, 106, 92]), streak))
-    out["road_red"] = picture(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * [74, 31, 26])
+    out["road_red"] = picture(sound.mean(-1, keepdims=True) * [67, 35, 32])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))
     out["far"] = detail(stock, "leafy_grass", 1.0, 0.2, (0.7, 0.92, 0.6))

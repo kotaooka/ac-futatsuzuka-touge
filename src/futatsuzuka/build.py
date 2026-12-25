@@ -291,7 +291,9 @@ def material(name):
     if name in ("kerb_walk", "kerb_orange", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "signal_white", "bracket", "panel_hole", "bed_block"):
         return Material(name, "ksPerPixel", {**PLAIN, **(SHINY if name not in ("kerb_walk", "kerb_orange", "bed_block") else {}), "ksAmbient": 0.55, "ksDiffuse": 0.26}, picture)
     if name == "lane":
-        return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35}, picture)
+        return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0}, picture)
+    if name in ("road_red", "road_green", "road_pale", "road_lemon"):
+        return Material(name, "ksPerPixel", {**PLAIN, "ksSpecular": 0}, picture)
     values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "case_white", "panel_white", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name in ("hedge", "azalea") else values, picture)
 
@@ -357,12 +359,12 @@ BARE = 3.3
 CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450, 1390]], float)
 
 
-def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None):
+def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False):
     held = [(row.side, row.start, row.end, max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     bare = [(row.side, row.start, row.end, BARE if row.kind == "frame" else max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads if kind != "plain"]
     photo = survey.Photo(Path(cache) / "ortho")
-    meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees)
+    meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees, seen)
     for name, parts in land.paved(side_roads, dem, origin, floor, shapes).items():
         solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)

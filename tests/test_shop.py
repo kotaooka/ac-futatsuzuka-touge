@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from futatsuzuka import footpath, shop, structures
+from futatsuzuka import footpath, houses, shop, structures
 from futatsuzuka.mesh import to_track
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "akigawa"
@@ -577,3 +577,9 @@ def test_nothing_in_front_of_the_shop_floats_or_overlaps():
     assert np.isclose(np.ptp(pipes[:, 0]), 1.6 + 2 * 0.066, atol=0.01) and 0.76 < pipes[:, 1].max() < 0.81
     ways = [(x - 0.9, x + 0.9) for x in shop.RAILS]
     assert not [x for x in ways if x[0] < shop.DOOR[1] and x[1] > shop.DOOR[0]]
+
+
+def test_a_shed_can_have_walls_without_any_window():
+    ring = np.array([[0.0, 0, 13.0], [12, 0, 13.0], [12, 8, 13.0], [0, 8, 13.0]])
+    made = [houses.house(structures.Thing("house", ring, 10.0, 14.5, f"light/white{more}", 0.0))[0] for more in ("", "+blind")]
+    assert "window_pane" in made[0] and "window_pane" not in made[1] and "door_house" not in made[1]

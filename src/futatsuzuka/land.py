@@ -349,8 +349,13 @@ def lot_parts(shape, dem, origin=ORIGIN, step=1.5, mouths=(), blend=2.5):
     lo, hi = shape.min(0), shape.max(0)
     g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step)), -1).reshape(-1, 2)
     g = g[inside_polygon(g, shape)]
+    seam = np.concatenate([np.concatenate([line, shape_middle(line, s, 0.35)]) for s in mouths for line in [ringed(s, 0.5)]]) if len(mouths) else np.empty((0, 2))
+    seam = seam[inside_polygon(seam, shape)] if len(seam) else seam
+    if len(seam):
+        g = g[cKDTree(seam).query(g)[0] > step * 0.4]
+        seam = seam[cKDTree(rim).query(seam)[0] > 0.2]
     gap = np.min(np.hypot(g[:, None, 0] - rim[None, :, 0], g[:, None, 1] - rim[None, :, 1]), 1)
-    xy = np.concatenate([rim, g[gap > step * 0.5]])
+    xy = np.concatenate([rim, seam, g[gap > step * 0.5]])
     tris = Delaunay(xy - xy.mean(0)).simplices
     tris = tris[inside_polygon(xy[tris].mean(1), shape)]
     lift = np.full(len(xy), LIFT)

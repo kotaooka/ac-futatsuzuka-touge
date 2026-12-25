@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 from futatsuzuka import drawn, land
 from futatsuzuka.grid import Raster
-from futatsuzuka.mesh import inside_polygon
+from futatsuzuka.mesh import Mesh, inside_polygon
 
 DATA = Path(__file__).parents[1] / "data"
 
@@ -291,3 +291,15 @@ def test_the_crowns_meet_the_coarse_hill_beside_them_without_a_crack():
     points, _ = land.crowned(corners, quads)
     rim = (points[:, 0] < 0.01) | (points[:, 0] > 499.9) | (points[:, 2] > -0.01) | (points[:, 2] < -499.9)
     assert points[rim, 1] == pytest.approx(0.3 * points[rim, 0], abs=1e-6)
+
+
+def test_a_lot_ends_in_a_clean_line_where_it_meets_the_road():
+    lot = np.array([[0.0, 0.0], [20.0, 1.0], [19.0, 14.0], [1.0, 13.0]])
+    mouth = np.array([[-3.0, -4.0], [24.0, -3.0], [23.0, 4.3], [-2.0, 6.1]])
+    part = land.tucked([land.lot_parts(lot, Slope(), (0, 0), mouths=[mouth])], [mouth], (0, 0))[0]
+    floor = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    grid = np.stack(np.meshgrid(np.arange(1.5, 18.5, 0.1), np.arange(1.5, 12.5, 0.1)), -1).reshape(-1, 2)
+    over = floor.sample(*grid.T) - Slope().sample(*grid.T)
+    line = 6.1 + (grid[:, 0] + 2.0) * (4.3 - 6.1) / 25.0
+    assert (over[grid[:, 1] < line - 0.45] < -0.02).all()
+    assert (over[grid[:, 1] > line + 0.05] > 0.005).all()

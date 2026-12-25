@@ -142,7 +142,7 @@ def rock(foot, wide, high, seed=0):
     a = rng.uniform(0, 2 * np.pi)
     p = foot + UP * high * 0.4 + np.stack([p[..., 0] * np.cos(a) - p[..., 2] * np.sin(a), p[..., 1], p[..., 0] * np.sin(a) + p[..., 2] * np.cos(a)], -1)
     normal = hardware.unit(np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0)) + 1e-9)
-    normal *= np.sign((normal * way).sum(-1).mean())
+    normal *= np.sign((normal * (p - p.mean((0, 1)))).sum(-1).mean())
     normal[:, [0, -1]] = hardware.unit(normal[:, 0] + normal[:, -1])[:, None]
     normal[0], normal[-1] = -UP, UP
     uv = np.stack(np.broadcast_arrays(turn[None] * wide / 1.6, lean[:, None] * high / 1.6), -1)

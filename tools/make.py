@@ -79,11 +79,14 @@ class Extension:
         side = akigawa.side(True)
         road, shapes, rows, things = self.road, self.shapes, self.rows, self.things
         buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house", "store")]
-        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings, others=[row for row in self.paths if row[1] == "lot"], side=side, everywhere=True, area=akigawa.AREA)
-        floor = drawn.Floor([m for m in meshes if m.name.startswith("1")], land.Layered(home, self.ground))
+        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings, others=[row for row in self.paths if row[1] in ("lot", "gravel")], side=side, everywhere=True, area=akigawa.AREA)
+        beneath = land.Layered(home, self.ground)
+        solid = [m for m in meshes if m.name.startswith("1")]
+        yards = [row for row in self.paths if row[1] in ("lot", "gravel")]
+        floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
         rings = buildings + structures.views(things, road, rows, ORIGIN)
-        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(akigawa.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=akigawa.SHEETS, area=akigawa.AREA, far=False, trees=self.trees(everywhere))
+        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(akigawa.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=akigawa.SHEETS, area=akigawa.AREA, far=False, trees=self.trees(everywhere), seen=True)
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]

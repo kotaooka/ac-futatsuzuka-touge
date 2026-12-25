@@ -10,6 +10,7 @@ STOREY = 2.75
 SHEET = 3.0
 TILES = 2.4
 FOOT = 0.42
+BLIND = "blind"
 FRAMES = {"navy": "sash_white", "umber": "sash_dark", "greige": "sash_dark", "timber": "sash_dark", "light": "sash_white", "mortar": "sash_dark", "cream": "sash_white"}
 FINISH = {"wall_navy": "sash_dark", "wall_umber": "sash_dark"}
 
@@ -113,7 +114,8 @@ def body(ring, tops, base, wall, rng, seen):
         out["wall_concrete"].append(polygon([low[0], low[1], low[1] + n * 0.02, low[0] + n * 0.02], np.full((4, 2), 0.3), UP))
         skin.append(upright(np.array([low[0] - UP * 1.6, low[1] - UP * 1.6, b, a]), n, SHEET, 0))
         order = (a, b) if np.cross(hardware.unit(b - a), UP) @ n > 0 else (b, a)
-        merged(out, wall_windows(*order, base, min(a[1], b[1]), wall, rng, size >= max(long) - 0.4, seen))
+        if seen is not BLIND:
+            merged(out, wall_windows(*order, base, min(a[1], b[1]), wall, rng, size >= max(long) - 0.4, seen))
         way = hardware.unit((order[1] - order[0]) * [1, 0, 1])
         for end in order:
             corner = end * [1, 0, 1] + UP * (base + FOOT + min(a[1], b[1])) / 2 + n * 0.012
@@ -159,6 +161,7 @@ def ordered(points):
 
 def house(thing, seen=None):
     (wall, roof), extras = thing.style.split("+")[0].split("/"), thing.style.split("+")[1:]
+    seen = BLIND if BLIND in extras else seen
     ring = to_track(ordered(thing.points), (0, 0))
     base, ridge = thing.base, thing.high
     sides = np.linalg.norm(np.roll(ring, -1, 0) - ring, axis=1)
@@ -217,10 +220,12 @@ def house(thing, seen=None):
         hollow = (a + b) / 2 * [1, 0, 1] + UP * (base + 1.15) + n * 0.035
         out.setdefault("recess", []).append(forecourt.quad([hollow - way * long * 0.4 - UP * 1.15, hollow + way * long * 0.4 - UP * 1.15, hollow + way * long * 0.4 + UP * 1.15, hollow - way * long * 0.4 + UP * 1.15], [[0, 1], [2, 1], [2, 0.3], [0, 0.3]], n))
         out.setdefault("wall_timber", []).extend(hardware.block(hollow + way * long * x + n * 0.06, (way, UP, n), (0.14, 2.3, 0.14)) for x in (-0.4, 0.0, 0.4))
-    elif long > 3:
+    elif long > 3 and seen is not BLIND:
         spot = a * [1, 0, 1] + way * (long - 0.9) + UP * (base + 1.02) + n * 0.03
         out.setdefault("door_house", []).append(forecourt.quad([spot - way * 0.45 - UP * 1.02, spot + way * 0.45 - UP * 1.02, spot + way * 0.45 + UP * 1.03, spot - way * 0.45 + UP * 1.03], [[0, 1], [1, 1], [1, 0], [0, 0]], n))
         out["wall_concrete"].append(hardware.block(spot * [1, 0, 1] + n * 0.55 + UP * (base - 0.12), (way, UP, n), (1.5, 0.34, 1.1)))
+    if seen is BLIND:
+        return out, skin
     merged(out, facade.outdoor(a * [1, 0, 1] + way * long * 0.32 + n * 0.32 + UP * base, way, n))
     return out, skin
 
