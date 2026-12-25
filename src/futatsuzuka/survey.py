@@ -40,10 +40,10 @@ def box(line, around=AROUND):
     return (*np.floor(line.min(0) - around), *np.ceil(line.max(0) + around))
 
 
-def ground_points(cache, line):
+def ground_points(cache, line, sheets=fetch.ON_ROAD, tag=""):
     parts = []
-    for sheet in fetch.ON_ROAD:
-        kept = Path(cache) / f"crop_{sheet}.npy"
+    for sheet in sheets:
+        kept = Path(cache) / f"crop_{tag}{sheet}.npy"
         if not kept.exists():
             cloud = crop_sheet(fetch.place(cache, "lp", sheet), line[::4], NEAR)
             fetch.store(kept, lambda file, cloud=cloud: np.save(file, cloud))
@@ -55,7 +55,10 @@ def ground_points(cache, line):
 def build(cache, marks):
     cache = Path(cache)
     fetch.require(cache)
-    line = road_line(*load_map(cache / "osm.json"))
+    return measured(cache, road_line(*load_map(cache / "osm.json")), marks)
+
+
+def measured(cache, line, marks, sheets=fetch.ON_ROAD, tag="", gaps=()):
     dem = mosaic(cache / "grd25", *box(line))
     first = extract_road(dem, line).centre
     s, offsets, middle, side = edges.frame(first)
@@ -63,11 +66,11 @@ def build(cache, marks):
     north = middle[:, 1] + offsets[:, None] * side[:, 1]
     look = Photo(cache / "ortho").sample(east, north)
     height = dem.sample(east.ravel(), north.ravel()).reshape(east.shape)
-    bright = edges.shine(ground_points(cache, first), offsets, middle, side)
+    bright = edges.shine(ground_points(cache, first, sheets, tag), offsets, middle, side)
     paint, _, _ = edges.traced(offsets, look, bright, height)
     n = len(paint)
     at = s[: n * edges.BLOCK].reshape(n, -1).mean(1)
     middle, side = (np.stack([np.interp(at, s, a[:, k]) for k in (0, 1)], 1) for a in (middle, side))
     lines = edges.drawn(middle + side * paint[:, None], edges.load_marks(marks))
     left, right = edges.widened(lines)
-    return unfolded(edges.laid(dem, left, right)), lines, dem
+    return unfolded(edges.laid(dem, left, right, gaps=gaps)), lines, dem

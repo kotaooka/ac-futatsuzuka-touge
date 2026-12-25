@@ -17,12 +17,21 @@ SHEETS = (
     "09KC8698", "09KC8699", "09KC9608", "09KC9609", "09KC9618", "09KC9619",
 )
 ON_ROAD = ("09KC8678", "09KC8679", "09KC8688", "09KC8689", "09KC8698", "09KC9608")
-PLAN = [(kind, sheet) for kind in ("grd25", "grd50", "ortho") for sheet in SHEETS] + [("lp", sheet) for sheet in ON_ROAD]
+MORE_MAP = "https://api.openstreetmap.org/api/0.6/map.json?bbox=139.232,35.742,139.256,35.765"
+MORE_SHEETS = (
+    "09KC8677", "09KC8686", "09KC8687", "09KC8696", "09KC8697", "09KC9605", "09KC9606",
+    "09KC9607", "09KC9615", "09KC9616", "09KC9625", "09KC9626", "09KC9635", "09KC9636",
+)
+MORE_ON_ROAD = (
+    "09KC8677", "09KC8687", "09KC8697", "09KC9606", "09KC9607", "09KC9615", "09KC9616",
+    "09KC9625", "09KC9626", "09KC9635", "09KC9636",
+)
+PLAN = [(kind, sheet) for kind in ("grd25", "grd50", "ortho") for sheet in SHEETS + MORE_SHEETS] + [("lp", sheet) for sheet in ON_ROAD + MORE_ON_ROAD]
 LABELS = {
-    "grd25": ("標高 0.25 m", 60),
-    "grd50": ("標高 0.5 m", 15),
-    "ortho": ("航空写真", 76),
-    "lp": ("点群 LAS", 1543),
+    "grd25": ("標高 0.25 m", 129),
+    "grd50": ("標高 0.5 m", 33),
+    "ortho": ("航空写真", 165),
+    "lp": ("点群 LAS", 4207),
 }
 
 
@@ -127,7 +136,7 @@ def run(cache, agree, base=BASE, plan=PLAN):
 
 
 def fetch_map(cache):
-    target = Path(cache) / "osm.json"
-    if not target.exists():
-        save(MAP, target, whole_map)
-    return target
+    for name, url in (("osm.json", MAP), ("osm_akigawa.json", MORE_MAP)):
+        target = Path(cache) / name
+        if not target.exists():
+            save(url, target, whole_map)
