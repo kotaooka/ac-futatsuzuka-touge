@@ -1,7 +1,16 @@
 import numpy as np
 import pytest
 
-from futatsuzuka.kn5 import Kn5, Material, Mesh, Node, lean, read_kn5, write_kn5
+from futatsuzuka.kn5 import (
+    ENDLESS,
+    Kn5,
+    Material,
+    Mesh,
+    Node,
+    lean,
+    read_kn5,
+    write_kn5,
+)
 
 
 def quad(name="1ROAD_0"):
@@ -76,3 +85,11 @@ def test_a_track_file_carries_only_the_pictures_its_shapes_use():
     thin = lean(model)
     assert list(thin.textures) == ["a.dds"]
     assert [m.name for m in thin.materials] == ["used"]
+
+
+def test_a_shape_that_appears_from_a_distance_also_has_a_far_end(tmp_path):
+    path, made = tmp_path / "t.kn5", model()
+    made.meshes = [quad("near"), quad("far"), quad("always")]
+    made.meshes[0].lod_out, made.meshes[1].lod_in = 125.0, 105.0
+    write_kn5(path, made)
+    assert [(m.lod_in, m.lod_out) for m in read_kn5(path).meshes] == [(0, 125), (105, ENDLESS), (0, 0)]

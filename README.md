@@ -95,7 +95,7 @@ The laser points seen from above, coloured by height above the ground.
 | Road surface against Tokyo's 0.25 m grid | Within 0.03 m at 95 % of points |
 | Road surface against the GSI 1 m elevation | −0.01 m at the median, within 0.07 m at 95 % of points |
 
-Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). The rows for the main road are in `data/akigawa/` and those for Nagatabashi-dori in `data/circuit/`. Of the 2,531 rows, 641 have a confirmed position and 1,890 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
+Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). The rows for the main road are in `data/akigawa/` and those for Nagatabashi-dori in `data/circuit/`. Of the 2,533 rows, 641 have a confirmed position and 1,892 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
 
 ## What is in the track
 

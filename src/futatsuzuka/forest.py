@@ -184,10 +184,14 @@ def off(spots, blocks, grow=0.8):
     return spots[keep]
 
 
-def trimmed(leaf, over, level, per=6):
+def headroom(high, most, share):
+    return min(most, share * high)
+
+
+def trimmed(leaf, over, level, per=6, clear=HEADROOM):
     p, uv, normal, tris = leaf
     count = len(p) // per
-    low = (p[:, 1] < level + HEADROOM) & over(p)
+    low = (p[:, 1] < level + clear) & over(p)
     good = ~low.reshape(count, per).any(1)
     if good.all():
         return leaf
@@ -460,9 +464,9 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
             parts = grown(spots[i], kind[i], 1000 + i, foot[i], gap[i], look[i])
             if gap[i] < 9:
                 k = middle.query(spots[i, :2])[1]
-                parts[kind[i]] = trimmed(parts[kind[i]], over, max(road.heights[k].max(), foot[i, 1]))
+                parts[kind[i]] = trimmed(parts[kind[i]], over, max(road.heights[k].max(), foot[i, 1]), clear=headroom(spots[i, 2], HEADROOM, 0.48))
             if more and gap[i] < 9:
-                parts = lifted(parts, line, foot[i, 1], origin)
+                parts = lifted(parts, line, foot[i, 1], origin, headroom(spots[i, 2], 3.0, 0.42))
             for post in poles[np.hypot(*(poles - foot[i, [0, 2]]).T) < 9.0]:
                 parts = pruned(parts, post)
             for name, part in parts.items():

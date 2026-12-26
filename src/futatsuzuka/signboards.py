@@ -355,6 +355,13 @@ def adverts(font):
     write(snack, bold, "この信号", 256, 250, 60, WHITE, upright=False)
     out["ad_snack"] = snack
     out |= wayside(font) | stops(font)
+    round_ = Image.new("RGB", (1024, 768), (236, 232, 222))
+    pen = ImageDraw.Draw(round_)
+    pen.ellipse([262, 60, 762, 560], fill=(196, 44, 40))
+    pen.polygon([(512, 30), (430, 120), (512, 104), (594, 120)], fill=(66, 122, 58))
+    write(round_, black, "朝採れ市場", 512, 660, 120, (70, 44, 32), upright=False)
+    out["market_round"] = round_
+    out["tour_board"] = plate(black, (1024, 256), (92, 84, 74), [("峠の町 観光案内所", 512, 128, 96, (28, 24, 20), flat)])
     out["flag_tour"] = plate(black, (256, 1024), (58, 92, 172), [("ようこそ峠の町へ", 128, 100, 96, (245, 246, 250)), ("観光案内", 128, 930, 54, (245, 246, 250), flat)])
     out["flag_safe"] = plate(black, (256, 1024), (214, 226, 150), [("見守りの町", 128, 90, 130, (30, 110, 60)), ("交通安全", 128, 920, 56, (30, 110, 60), flat)])
     return out

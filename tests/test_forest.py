@@ -209,3 +209,14 @@ def test_a_second_place_kept_clear_does_not_undo_the_first():
     spots = np.c_[np.random.default_rng(3).uniform(1, 19, (400, 2)), np.zeros(400)]
     for blocks in ([yard, beside], [beside, yard]):
         assert len(forest.off(spots, blocks)) == 0
+
+
+def test_a_small_street_tree_keeps_its_crown_over_the_road_and_the_footway():
+    over = forest.covered(Road(*(np.c_[np.full(101, x), -np.arange(0.0, 101.0)] for x in (0.0, 4.0, -4.0)), np.zeros((101, 5)), np.zeros(101, bool)), [np.array([[4, 0], [9, 0], [9, -100], [4, -100]], float)])
+    part = trees.leafy(5.2, np.random.default_rng(3), count=170)["leafy"]
+    leaf = part[0] + [4.8, 0, 50], *part[1:]
+    clear = forest.headroom(5.2, forest.HEADROOM, 0.48)
+    out = forest.trimmed(leaf, lambda q: over(np.c_[q[:, 0], -q[:, 2]]), 0.0, clear=clear)
+    assert 2.2 < clear < 2.7 and out[0][:, 1].min() >= clear
+    assert len(out[0]) > 0.4 * len(leaf[0])
+    assert forest.headroom(14.0, forest.HEADROOM, 0.48) == forest.HEADROOM

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 LIMIT = 65535
+ENDLESS = 100000.0
 
 
 @dataclass
@@ -158,7 +159,7 @@ def write_kn5(path, model):
             f.write(struct.pack("<i", len(v)) + v.tobytes())
             tri = np.asarray(m.triangles)
             f.write(struct.pack("<i", tri.size) + tri.astype("<u2").tobytes())
-            f.write(struct.pack("<iiff", index[m.material], 0, m.lod_in, m.lod_out))
+            f.write(struct.pack("<iiff", index[m.material], 0, m.lod_in, m.lod_out or (ENDLESS if m.lod_in else 0.0)))
             f.write(struct.pack("<4fB", *centre, radius, int(m.renderable)))
     part.replace(target)
 
