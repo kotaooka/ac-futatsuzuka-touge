@@ -46,7 +46,7 @@ def spots_of(points, half, long=9):
     tail, tip = points[0, :2], points[-1, :2]
     way = (tip - tail) / np.hypot(*(tip - tail))
     along = tail + (tip - tail) * np.linspace(0, 1, long)[:, None]
-    return np.concatenate([along + np.array([way[1], -way[0]]) * half * k for k in (-1, 0, 1)])
+    return np.concatenate([along + np.array([way[1], -way[0]]) * half * k for k in np.linspace(-1, 1, 2 * round(half / 0.05) + 1)])
 
 
 def drawn_lines(colours=("white",)):
@@ -62,8 +62,13 @@ def test_no_bicycle_mark_touches_another_line():
     lines = drawn_lines()
     if AKIGAWA.exists():
         with open(AKIGAWA, "rb") as file:
-            drawn = pickle.load(file)["lines"]
-        lines += [(drawn[name][::4] - ORIGIN, 0.075) for name in ("left", "right", "centre")]
+            saved = pickle.load(file)
+        road, drawn = saved["road"], saved["lines"]
+        lines.append((drawn["centre"][::4] - ORIGIN, 0.075))
+        for start, end, name, _ in build.load_dividers(DATA / "akigawa" / "centreline.csv"):
+            if name in ("left", "right"):
+                s = road.s[cKDTree(road.centre).query(drawn[name])[1]]
+                lines.append((drawn[name][(s >= start) & (s <= end)][::4] - ORIGIN, 0.075))
     rings = [np.asarray(knots, float)[:, :2] for _, kind, knots in land.load(DATA / "akigawa" / "paved.csv") if kind.startswith("kerbwalk") or kind == "brickwalk"]
     lines += [(np.r_[ring, ring[:1]], 0.3) for ring in rings]
     checked = 0
@@ -237,3 +242,17 @@ def test_a_curve_mirror_stands_at_its_own_height():
     made, hits = structures.gathered([structures.Thing("mirror", np.array([[0.0, 0.0]]), 0.0, 2.5, "", 90.0)], Flat(), (0, 0))
     glass = np.concatenate([part[0] for part in made["mirror"]])
     assert glass[:, 1].mean() == pytest.approx(102.5, abs=0.1) and hits
+
+
+def test_only_the_lane_toward_the_shop_is_red_on_the_long_bend():
+    if not AKIGAWA.exists():
+        pytest.skip("no survey data")
+    road = pickle.loads(AKIGAWA.read_bytes())["road"]
+    areas = [(points[:, :2], colour) for kind, points, _, colour in verge.load_marks(DATA / "akigawa" / "marks.csv") if kind == "area"]
+    for s in range(2570, 2660, 10):
+        i = np.abs(road.s - s).argmin()
+        found = {}
+        for side, edge in (("left", road.left), ("right", road.right)):
+            spot = (road.centre[i] * 0.45 + edge[i] * 0.55 - ORIGIN)[None]
+            found[side] = {colour for area, colour in areas if inside_polygon(spot, area)[0]}
+        assert found == {"left": {"road_red"}, "right": {"road_worn"}}, s

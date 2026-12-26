@@ -164,8 +164,32 @@ def test_no_mark_on_the_road_is_covered_by_a_footpath():
         tail, tip = points[0, :2], points[-1, :2]
         way = (tip - tail) / np.hypot(*(tip - tail))
         along = tail + (tip - tail) * np.linspace(0, 1, 9)[:, None]
-        half = 0.375 if kind == "navi" else 0.1
+        half = 0.3 if kind == "navi" else 0.1
         spots = np.concatenate([along + np.array([way[1], -way[0]]) * half * k for k in (-1, 1)])
         checked += 1
         assert not [name for name, ring in rings if inside_polygon(spots, ring).any()], (kind, tail)
     assert checked > 100
+
+
+def test_no_mark_for_bicycles_touches_a_painted_line():
+    marks = verge.load_marks(DATA / "marks.csv")
+    painted = [(np.asarray(p)[:, :2], (w or 0.15) / 2) for kind, p, w, *_ in marks if kind in ("line", "curve")]
+    spots = np.concatenate([np.concatenate([a + (b - a) * np.linspace(0, 1, 40)[:, None] for a, b in itertools.pairwise(p)]) for p, _ in painted])
+    reach = np.concatenate([np.full(40 * (len(p) - 1), r) for p, r in painted])
+    checked = 0
+    for kind, points, width, *_ in marks:
+        if kind != "navi":
+            continue
+        tail, tip = points[0, :2], points[-1, :2]
+        long = np.hypot(*(tip - tail))
+        way = (tip - tail) / long
+        away = spots - (tail + tip) / 2
+        along, across = np.maximum(np.abs(away @ way) - long / 2, 0), np.maximum(np.abs(away @ [-way[1], way[0]]) - width / 2, 0)
+        assert width == 0.6 and (np.hypot(along, across) - reach).min() > 0.05, tail
+        checked += 1
+    assert checked > 200
+
+
+def test_the_sign_with_the_name_of_the_road_stands_along_the_road():
+    sign, = [t for t in structures.load(DATA / "structures.csv") if t.kind == "guide" and t.style == "single"]
+    assert abs(sign.facing - 272) < 10

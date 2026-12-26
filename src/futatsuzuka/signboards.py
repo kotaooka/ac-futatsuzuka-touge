@@ -397,6 +397,28 @@ def wayside(font):
     ImageDraw.Draw(care).rectangle([60, 690, 964, 910], fill=leaf)
     write(care, bold, "左折 200 m", 512, 800, 120, WHITE, upright=False)
     out["ad_care"] = care
+    pledge = plate(bold, (512, 1024), WHITE, [("安全運転で", 390, 60, 128, WHITE), ("ゆずり合う道", 256, 60, 118, WHITE), ("坂本の里", 116, 60, 128, WHITE)])
+    draw = ImageDraw.Draw(pledge)
+    for x in (390, 256, 116):
+        draw.rectangle([x - 60, 34, x + 60, 800], fill=(36, 104, 178))
+    for words, x in (("安全運転で", 390), ("ゆずり合う道", 256), ("坂本の里", 116)):
+        write(pledge, bold, words, x, 60, 108, WHITE)
+    write(pledge, bold, "地域の交通安全の会", 256, 910, 50, (36, 104, 178), upright=False)
+    out["ad_pledge"] = pledge
+    town = Image.new("RGB", (1024, 640), (222, 226, 214))
+    draw = ImageDraw.Draw(town)
+    draw.polygon([(420, 150), (980, 110), (980, 590), (520, 590)], fill=(226, 156, 96))
+    draw.polygon([(44, 150), (420, 150), (520, 590), (44, 590)], fill=(176, 204, 160))
+    for points, wide, colour in (([(60, 520), (300, 430), (470, 300), (720, 260), (970, 180)], 20, WHITE), ([(470, 300), (540, 590)], 14, WHITE), ([(60, 260), (240, 300), (420, 420), (640, 470), (970, 520)], 12, (92, 146, 200))):
+        draw.line(points, fill=colour, width=wide, joint="curve")
+    for x, y in ((300, 430), (470, 300), (720, 260), (640, 470)):
+        draw.ellipse([x - 14, y - 14, x + 14, y + 14], fill=RED)
+    fitted(town, bold, "坂本周辺の案内図", 512, 84, 76, INK, 900)
+    for words, x, y in (("現在地", 560, 350), ("秋川街道", 800, 300), ("川", 860, 460)):
+        fitted(town, bold, words, x, y, 40, INK)
+    draw.rectangle([0, 0, 1023, 639], outline=(36, 84, 150), width=26)
+    out["ad_town"] = town
+    out["fire_watch"] = plate(bold, (768, 256), WHITE, [("山火事注意", 384, 128, 128, RED, {**flat, "width": 700})])
     return {key: image.resize([2 ** round(np.log2(side) + 0.1) for side in image.size], Image.LANCZOS) for key, image in out.items()}
 
 

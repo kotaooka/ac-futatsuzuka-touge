@@ -266,7 +266,7 @@ SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
-FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_green", "road_pale", "road_lemon", "planting")
+FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "planting")
 PAINT = ("white", "yellow")
 
 
@@ -292,7 +292,7 @@ def material(name):
         return Material(name, "ksPerPixel", {**PLAIN, **(SHINY if name not in ("kerb_walk", "kerb_orange", "bed_block") else {}), "ksAmbient": 0.55, "ksDiffuse": 0.26}, picture)
     if name == "lane":
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0}, picture)
-    if name in ("road_red", "road_green", "road_pale", "road_lemon"):
+    if name in ("road_red", "road_worn", "road_green", "road_pale", "road_lemon"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksSpecular": 0}, picture)
     values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "case_white", "panel_white", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name in ("hedge", "azalea") else values, picture)

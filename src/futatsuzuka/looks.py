@@ -467,6 +467,7 @@ def pictures(cache):
     ribbed = np.abs(((np.arange(speck.shape[1]) + 0.5) / speck.shape[1] * 20) % 1 - 0.5)[None, :, None]
     streak = 0.35 * ramp(cloud(own, speck.shape[:2], (130, 5)), 0.5, 2.6)
     out["panel_white"] = picture(blend(np.array([168, 170, 168]) * (0.97 + 0.03 * speck) * np.where(ribbed < 0.06, 0.72, np.where(ribbed < 0.12, 1.08, 1.0)), np.array([112, 106, 92]), streak))
+    out["road_worn"] = picture(sound.mean(-1, keepdims=True) * [50, 44, 41])
     out["road_red"] = picture(sound.mean(-1, keepdims=True) * [67, 35, 32])
     out |= asphalt(stock) | metalpaint.pictures() | signs(cache / "fonts" / "ZenMaruGothic-Bold.ttf")
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))

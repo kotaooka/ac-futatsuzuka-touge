@@ -20,6 +20,7 @@ GUTTER = 0.4
 LID_LONG = 0.5
 PROUD = 0.012
 SUNK = 0.35
+ARROWS, RIDER = 0.415, 0.585
 PAINTED = 0.016
 CLEAR = 0.006
 FACED = 0.14
@@ -634,6 +635,10 @@ def sticker(points, width, height, origin, step=0.4):
     return hardware.wound(spots, np.c_[u.ravel(), 1 - v.ravel()], np.tile(UP, (len(flat), 1)), hardware.lattice(*v.shape))
 
 
+def spaced(y):
+    return y * ARROWS / 0.475 if y < 0.48 else 1 - (1 - y) * (1 - RIDER) / 0.5
+
+
 def cyclist(size=(256, 1024)):
     wide, tall = size
     ink = Image.new("L", size, 0)
@@ -646,8 +651,8 @@ def cyclist(size=(256, 1024)):
     shapes.append([(0.42, 0.79), (0.58, 0.79), (0.55, 0.985), (0.45, 0.985)])
     shapes += [[(0.24, 0.79), (0.34, 0.79), (0.34, 0.955), (0.17, 0.955), (0.17, 0.925), (0.24, 0.925)], [(0.66, 0.79), (0.76, 0.79), (0.76, 0.885), (0.83, 0.885), (0.83, 0.915), (0.66, 0.915)]]
     for shape in shapes:
-        draw.polygon([(x * wide, y * tall) for x, y in shape], fill=255)
-    draw.ellipse([0.36 * wide, 0.5 * tall, 0.64 * wide, 0.59 * tall], fill=255)
+        draw.polygon([(x * wide, spaced(y) * tall) for x, y in shape], fill=255)
+    draw.ellipse([0.36 * wide, spaced(0.5) * tall, 0.64 * wide, spaced(0.59) * tall], fill=255)
     return ink
 
 

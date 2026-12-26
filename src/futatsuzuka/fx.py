@@ -6,7 +6,7 @@ from .grid import ORIGIN
 from .mesh import to_track
 
 ROADS = ("road_?", "lane")
-LINES = ("navi", "white", "yellow", "road_red", "road_green", "road_pale", "road_lemon", "manhole")
+LINES = ("navi", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole")
 SMOOTH = ("rail", "shop_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
