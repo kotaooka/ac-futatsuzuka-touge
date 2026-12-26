@@ -242,7 +242,7 @@ uv run python tools/pack.py
 
 `dist/` に 2 つの zip を作る（30 秒ほど）。先に `make.py track` で作っておく。
 
-- `ko_futatsuzuka_pass-<版番号>.zip`：`build/` のコース（約 1.2 GB）
+- `ko_futatsuzuka_pass-<版番号>.zip`：`build/` のコース（約 1.3 GB）
 - `futatsuzuka_distance-<版番号>.zip`：距離表示アプリと、今の `cache/road.pkl` の中心線（約 20 KB）
 
 - 足りないファイル、コースのものでないファイル、`pyproject.toml` と違う版番号があると、zip を作らずに止まる。入れるファイルの一覧は `pack.needed`
