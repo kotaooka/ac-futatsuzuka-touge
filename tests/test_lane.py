@@ -80,7 +80,7 @@ def test_the_ai_has_room_on_both_sides_so_it_keeps_to_the_line():
 
 
 def test_the_runs_are_downhill_uphill_and_downhill_from_the_shop():
-    assert set(track.LAYOUTS) == {"downhill", "uphill", "convenience_store", "full_lap"}
+    assert set(track.LAYOUTS) == {"downhill", "uphill", "kayakubo", "full_lap", "full_lap_reverse"}
 
 
 @pytest.mark.parametrize(("name", "side"), [("downhill", 1), ("uphill", -1)])
@@ -147,7 +147,7 @@ def test_nobody_who_keeps_left_is_going_the_wrong_way_between_the_shop_and_the_p
 
     made, home, far, loop = tours
     both = ((far, 60, 3040, -1), (far, 60, 3040, 1), (loop, 15, 3045, -1), (loop, 15, 3045, 1))
-    runs = {"downhill": (*both, (home, 30, 1340, 1)), "uphill": (*both, (home, 30, 1340, -1)), "convenience_store": (*both, (home, 30, 1340, 1), (home, 30, 1340, -1))}
+    runs = {"downhill": (*both, (home, 30, 1340, 1)), "uphill": (*both, (home, 30, 1340, -1)), "kayakubo": (*both, (home, 30, 1340, 1), (home, 30, 1340, -1))}
     for name, parts in runs.items():
         for road, first, last, sign in parts:
             edge = road.left if sign > 0 else road.right
@@ -171,8 +171,8 @@ def test_a_timed_run_may_use_the_whole_width_of_the_pass(tours, name, sign):
 
 
 def test_leaving_the_bays_of_the_shop_is_not_the_wrong_way(tours):
-    made = tours[0]["convenience_store"]
-    for x, y, facing in track.LAYOUTS["convenience_store"]["spots"]:
+    made = tours[0]["kayakubo"]
+    for x, y, facing in track.LAYOUTS["kayakubo"]["spots"]:
         ahead = np.array([np.sin(np.radians(facing)), np.cos(np.radians(facing))])
         assert heading(made, np.array([x, y]) + ahead * 2) @ ahead > -0.2
 

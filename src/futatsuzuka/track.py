@@ -48,10 +48,10 @@ LAYOUTS = {
         "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1, "halt": 4,
         "tour": [*ROUND, ("home", -1, 1367.0, 20.0), *VISIT],
     },
-    "convenience_store": {
-        "title": "Futatsuzuka Pass - Convenience Store Start",
-        "text": "コンビニの駐車場の 17 枠から出て、秋川街道と二ツ塚峠を自由に走る。オンラインのフリー走行向け。計測は二ツ塚峠の下りだけ。",
-        "english": "Free roam from the 17 bays of the convenience store car park, 3 km down the main road from the T-junction. Made for online cruising. Only the downhill run of the pass is timed.",
+    "kayakubo": {
+        "title": "Futatsuzuka Pass - Kayakubo Start",
+        "text": "かやくぼ交差点のそばの駐車場の 17 枠から出て、秋川街道と二ツ塚峠を自由に走る。オンラインのフリー走行向け。計測は二ツ塚峠の下りだけ。",
+        "english": "Free roam from the 17 bays of the car park by the Kayakubo junction, 3 km down the main road from the T-junction. Made for online cruising. Only the downhill run of the pass is timed.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
         "spots": [
             (-1436.2, -1446.8, 60.6), (-1437.6, -1444.4, 60.6), (-1438.9, -1441.9, 60.6), (-1440.3, -1439.5, 60.6),
@@ -71,6 +71,14 @@ LAYOUTS = {
         "line": ("far", 2760.0), "sign": -1, "grid": 2768.0, "gap": 7.0, "pits": 12, "hotlap": 2910.0,
         "sectors": [("home", 40.0, 1), ("home", 1300.0, 1)],
         "lap": [("home", 1, 16.0, 1330.0), ("mouth", (29.5, -566.0), (33.6, -573.5)), ("loop", -1, 3030.0, 10.0), ("yard", TOWN_IN, TOWN_OUT), ("far", -1, 2965.0, 45.0)],
+    },
+    "full_lap_reverse": {
+        "title": "Futatsuzuka Pass - Full Lap Reverse",
+        "text": "Full Lap の逆回り。永田橋通りから二ツ塚峠を上り、秋川街道を下って戻る 1 周 7.6 km。",
+        "english": "The Full Lap the other way round: along Nagatabashi-dori, up the pass and back down the main road. 7.6 km a lap, using the whole width of the road.",
+        "line": ("far", 2790.0), "sign": 1, "grid": 2782.0, "gap": 7.0, "pits": 12, "hotlap": 2640.0,
+        "sectors": [("home", 1300.0, -1), ("home", 40.0, -1)],
+        "lap": [("home", -1, 1330.0, 16.0), ("far", 1, 45.0, 2965.0), ("yard", TOWN_OUT, TOWN_IN), ("loop", 1, 10.0, 3030.0), ("mouth", (33.6, -573.5), (29.5, -566.0))],
     },
 }
 ROOT = Path(__file__).resolve().parents[2]
@@ -203,7 +211,7 @@ def middles(roads, origin):
     return lines
 
 
-def card(lines, timed, start, size=CARD, margin=14, fine=6):
+def card(lines, timed, start, size=CARD, margin=14, fine=6, arrows=()):
     points = np.concatenate(lines)
     low, high = points.min(0), points.max(0)
     scale = ((np.array(size) - 2 * margin) / np.maximum(high - low, 1)).min()
@@ -220,6 +228,13 @@ def card(lines, timed, start, size=CARD, margin=14, fine=6):
     x, y = spots([start])[0]
     for reach, colour in ((7.5, (255, 255, 255, 255)), (5.5, START_MARK)):
         draw.ellipse([x - reach * fine, y - reach * fine, x + reach * fine, y + reach * fine], fill=colour)
+    path = np.array(spots(timed)) / fine
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+    for share in arrows:
+        tail, tip = (np.array([np.interp(share * run[-1] + k, run, path[:, j]) for j in (0, 1)]) for k in (-6.0, 6.0))
+        way = (tip - tail) / np.hypot(*(tip - tail))
+        side = np.array([-way[1], way[0]]) * 6.5
+        draw.polygon([tuple(p * fine) for p in (tip + way * 2, tail + side, tail - side)], fill=START_MARK)
     return big.resize(size, Image.LANCZOS)
 
 
@@ -310,7 +325,7 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
         else:
             first, last = sorted((layout["start"], layout["finish"]))
             timed, length = lines[-1][(road.s >= first) & (road.s <= last)], last - first
-        card([*lines, *drawn_flat(beside, origin)], timed, nodes[0].matrix[3][[0, 2]]).save(ui / "outline.png")
+        card([*lines, *drawn_flat(beside, origin)], timed, nodes[0].matrix[3][[0, 2]], arrows=(0.2, 0.55, 0.85) if ring else ()).save(ui / "outline.png")
         preview(name).save(ui / "preview.png")
         info = {
             "name": layout["title"],

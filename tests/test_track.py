@@ -123,7 +123,7 @@ def test_the_shop_start_puts_the_cars_in_the_bays_and_times_only_the_pass():
     from futatsuzuka import structures
     from futatsuzuka.mesh import inside_polygon
 
-    shop, down = track.LAYOUTS["convenience_store"], track.LAYOUTS["downhill"]
+    shop, down = track.LAYOUTS["kayakubo"], track.LAYOUTS["downhill"]
     assert (shop["start"], shop["finish"], shop["sign"]) == (down["start"], down["finish"], down["sign"])
     ground = SimpleNamespace(sample=lambda x, y: np.full(len(x), 191.5))
     places = track.parked(shop, ground)
@@ -145,7 +145,7 @@ def test_every_bay_gives_a_pit_and_a_start_for_the_server():
 
     import numpy as np
 
-    layout = track.LAYOUTS["convenience_store"]
+    layout = track.LAYOUTS["kayakubo"]
     along = np.arange(0.0, 1400.0, 1.0)
     line = np.c_[np.zeros(1400), -along]
     road = SimpleNamespace(s=along, centre=line, left=line + [3.5, 0], right=line - [3.5, 0], heights=np.zeros((1400, 2)), position=lambda f: line[:, None] + (f[None, :, None] - 0.5) * [7.0, 0], surface=lambda f: np.zeros((1400, len(f))))

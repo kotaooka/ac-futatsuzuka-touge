@@ -8,11 +8,11 @@ from futatsuzuka import lap, track
 from futatsuzuka.grid import ORIGIN
 
 
-@pytest.fixture(scope="module")
-def made():
+@pytest.fixture(scope="module", params=["full_lap", "full_lap_reverse"])
+def made(request):
     home, linked, looped, ground = surveyed()
     roads = {"home": home, "far": linked, "loop": looped}
-    return lap.fast_lap(roads, track.LAYOUTS["full_lap"], ground), roads
+    return lap.fast_lap(roads, track.LAYOUTS[request.param], ground), roads, track.LAYOUTS[request.param]
 
 
 def turn(flat):
@@ -31,7 +31,7 @@ def test_the_lap_closes_without_a_gap_step_or_kink(made):
 
 
 def test_the_racing_line_stays_on_the_tarmac_and_cuts_the_bends(made):
-    line, roads = made
+    line, roads, _ = made
     spot = line.points["position"][:, [0, 2]] * [1, -1] + ORIGIN
     used = []
     for road, first, last in ((roads["home"][0], 40, 1300), (roads["far"][0], 80, 2900), (roads["loop"][0], 60, 2980)):
@@ -46,7 +46,7 @@ def test_the_racing_line_stays_on_the_tarmac_and_cuts_the_bends(made):
 
 
 def test_the_line_reports_the_room_that_is_left_on_each_side(made):
-    line, roads = made
+    line, roads, _ = made
     road = roads["home"][0]
     spot = line.points["position"][:, [0, 2]] * [1, -1] + ORIGIN
     for i in np.flatnonzero((road.s > 100) & (road.s < 1200))[::20]:
@@ -56,12 +56,12 @@ def test_the_line_reports_the_room_that_is_left_on_each_side(made):
 
 
 def test_the_cars_line_up_behind_the_line_and_face_the_way_of_the_lap(made):
-    line, roads = made
-    nodes = {n.name: n.matrix for n in track.lap_nodes(roads, track.LAYOUTS["full_lap"])}
+    line, roads, layout = made
+    nodes = {n.name: n.matrix for n in track.lap_nodes(roads, layout)}
     p, way = line.points["position"].astype(float), line.extra["forward"].astype(float)
     middle = (nodes["AC_TIME_0_L"][3, :3] + nodes["AC_TIME_0_R"][3, :3]) / 2
     assert np.hypot(*(p[0] - middle)[[0, 2]]) < 4
-    for i in range(track.LAYOUTS["full_lap"]["pits"]):
+    for i in range(layout["pits"]):
         spot = nodes[f"AC_START_{i}"]
         near = np.hypot(p[:, 0] - spot[3, 0], p[:, 2] - spot[3, 2]).argmin()
         assert near > len(p) - 100
@@ -71,11 +71,11 @@ def test_the_cars_line_up_behind_the_line_and_face_the_way_of_the_lap(made):
 
 
 def test_a_car_sent_back_to_the_pits_does_not_block_the_line(made):
-    line, roads = made
-    nodes = {n.name: n.matrix for n in track.lap_nodes(roads, track.LAYOUTS["full_lap"])}
+    line, roads, layout = made
+    nodes = {n.name: n.matrix for n in track.lap_nodes(roads, layout)}
     p = line.points["position"].astype(float)
     road = roads["far"][0]
-    for i in range(track.LAYOUTS["full_lap"]["pits"]):
+    for i in range(layout["pits"]):
         spot = nodes[f"AC_PIT_{i}"][3, :3]
         assert np.hypot(p[:, 0] - spot[0], p[:, 2] - spot[2]).min() > 2.4
         ground = spot[[0, 2]] * [1, -1] + ORIGIN
@@ -98,3 +98,10 @@ def test_only_collision_meshes_count_as_barriers():
     found = lap.barriers([mesh("1WALL_a"), mesh("hedge")])
     assert np.diff(np.unique(found[:, 0])).max() < 0.5
     assert len(lap.barriers([mesh("hedge")])) == 0
+
+
+def test_the_reverse_lap_runs_the_other_way():
+    home, linked, looped, ground = surveyed()
+    roads = {"home": home, "far": linked, "loop": looped}
+    turned = [turn(lap.fast_lap(roads, track.LAYOUTS[name], ground).points["position"][:, [0, 2]].astype(float)).sum() for name in ("full_lap", "full_lap_reverse")]
+    assert turned[0] == pytest.approx(-turned[1], abs=0.02)

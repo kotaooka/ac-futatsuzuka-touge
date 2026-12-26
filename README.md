@@ -18,8 +18,9 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 |---|---|---|---|
 | Downhill | From the T-junction to the Y-junction in the left lane | 1.26 km | 4 |
 | Uphill | From the Y-junction to the T-junction in the left lane | 1.26 km | 4 |
-| Convenience Store Start | Free roam from the car park of the convenience store, made for online meets | The downhill of the pass only | 17 |
+| Kayakubo Start | Free roam from the convenience store car park by the Kayakubo junction, made for online meets | The downhill of the pass only | 17 |
 | Full Lap | Laps of the main road, the pass downhill and Nagatabashi-dori, using the whole width of the road | 7.6 km a lap | 12 |
+| Full Lap Reverse | The Full Lap the other way round: Nagatabashi-dori, the pass uphill and the main road | 7.6 km a lap | 12 |
 
 Every road can be driven in every layout.
 
@@ -111,7 +112,7 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Collisions: guardrails, fences, walls, slopes, buildings and poles
 - Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
 - Shops: a convenience store with its inside and marked bays, fuel stations, a pharmacy, a farm shop and more. The names and signs of the shops and other places are made up
-- AI: a driving line and an ideal line for every layout. AI cars can race on Downhill, Uphill and Full Lap; they cannot drive out of the bays in Convenience Store Start
+- AI: a driving line and an ideal line for every layout. AI cars can race on Downhill, Uphill, Full Lap and Full Lap Reverse; they cannot drive out of the bays in Kayakubo Start
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
 
