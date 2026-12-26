@@ -105,7 +105,7 @@ CONDITION=NIGHT_SMOOTH
 [MATERIAL_ADJUSTMENT_6]
 ACTIVE=1
 DESCRIPTION=the lit signs of the shop
-MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small, gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm, sign_drug_name, sign_drug_mark, sign_bank_mark, sign_bank_atm, store_shelves, vend_front
+MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small, gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm, sign_drug_name, sign_drug_mark, sign_bank_mark, sign_bank_atm, vend_front
 KEY_0=ksEmissive
 VALUE_0=255,248,232,0.008
 VALUE_0_OFF=0,0,0
@@ -166,7 +166,7 @@ CONDITION=FUTATSUZUKA_SIGNALS
 [MATERIAL_ADJUSTMENT_8]
 ACTIVE=1
 DESCRIPTION=the inside of the lit shop
-MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step, gas_ceiling, gas_band_farm, gas_room_amber, gas_room_farm, sign_gas_pump_amber, sign_gas_pump_farm, sign_gas_goods, gas_floor, gas_red
+MATERIALS=store_shelves, shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step, gas_ceiling, gas_band_farm, gas_room_amber, gas_room_farm, sign_gas_pump_amber, sign_gas_pump_farm, sign_gas_goods, gas_floor, gas_red
 KEY_0=ksEmissive
 VALUE_0=255,244,224,0.004
 VALUE_0_OFF=0,0,0
