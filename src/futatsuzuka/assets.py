@@ -12,7 +12,7 @@ TEXTURES = (
     "beige_wall_001", "red_brick_03", "concrete_wall_008", "corrugated_iron_02", "worn_mossy_plasterwall",
     "brick_pavement_04", "brushed_concrete_04", "green_metal_rust",
 )
-MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fence": ("wire_diff", "posts_diff")}
+MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fence": ("wire_diff", "posts_diff"), "covered_car": ("diff",)}
 MAPS = ("Diffuse", "nor_dx")
 FONT = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
 FONTS = {

@@ -5,7 +5,7 @@ import numpy as np
 
 from . import hardware
 
-POLES, FENCE = "modular_electricity_poles", "modular_chainlink_fence"
+POLES, FENCE, CAR = "modular_electricity_poles", "modular_chainlink_fence", "covered_car"
 PIECES = {
     "arm_large": (POLES, "connection_large_02"),
     "arm_small": (POLES, "connection_small_02"),
@@ -66,11 +66,26 @@ def thinned(piece, cell, island=0.06):
 
 def load(cache):
     folder = Path(cache) / "cc0"
-    if not all((folder / name / f"{name}.gltf").exists() for name in (POLES, FENCE)):
+    if not all((folder / name / f"{name}.gltf").exists() for name in (POLES, FENCE, CAR)):
         return None
     models = {name: read(folder / name / f"{name}.gltf") for name in (POLES, FENCE)}
     pieces = {short: models[model][name] for short, (model, name) in PIECES.items()}
-    return {short: thinned(piece, THIN[short]) if short in THIN else piece for short, piece in pieces.items()}
+    return {short: thinned(piece, THIN[short]) if short in THIN else piece for short, piece in pieces.items()} | car(folder / CAR / f"{CAR}.gltf")
+
+
+def car(path):
+    where = {node["name"].removeprefix(f"{CAR}_"): node["translation"] for node in json.loads(path.read_text(encoding="utf-8"))["nodes"]}
+    parts = {name: thinned((p + where[name], uv, n, t), 0.045) for name, (p, uv, n, t) in read(path).items()}
+    return {"car_cover": parts.pop(CAR), **{f"car_{name}": piece for name, piece in parts.items()}}
+
+
+def covered(kit, rear, front, style):
+    ahead = hardware.unit(front - rear)
+    side = hardware.unit(np.cross([0.0, 1.0, 0.0], ahead))
+    axes = (side, np.cross(ahead, side), ahead)
+    out = {style: [placed(kit["car_cover"], (rear + front) / 2, axes, 1)]}
+    out.setdefault("car_cover", []).extend(placed(kit[f"car_wheel_0{k}"], (rear + front) / 2, axes, 1) for k in range(1, 5))
+    return out
 
 
 def placed(piece, at, axes, scale):

@@ -38,7 +38,7 @@ def photo(folder, name, size=1024, part="Diffuse"):
 
 
 def model_photo(folder, model, part):
-    return np.asarray(Image.open(Path(folder) / model / "textures" / f"{model}_{part}_diff_1k.jpg").convert("RGB")).astype(np.float32)
+    return np.asarray(Image.open(Path(folder) / model / "textures" / f"{model}{part and f'_{part}'}_diff_1k.jpg").convert("RGB")).astype(np.float32)
 
 
 def detail(folder, name, keep, level, tint=(1, 1, 1)):
@@ -627,6 +627,9 @@ def pictures(cache):
     coat = np.asarray(Image.fromarray(bracket[660:980, 20:480].astype(np.uint8)).resize(shape[::-1], Image.LANCZOS)).astype(float).mean(-1, keepdims=True)
     green = np.array([46, 100, 74]) * coat / coat.mean()
     out["fence_parts"] = picture(bracket.mean(-1, keepdims=True) / 150 * [66, 118, 92])
+    cloth = model_photo(stock, "covered_car", "")
+    out["car_cover"] = picture(cloth * 1.25)
+    out["car_cover_silver"] = picture(cloth.mean(-1, keepdims=True) / 52 * [158, 162, 166])
     out["pole_parts"] = picture(model_photo(stock, "modular_electricity_poles", "pieces") * 0.82)
     out["fence"] = picture(blend(green, RUST, 0.7 * ramp(cloud(rng, shape, 8) + 0.6 * cloud(rng, shape, 2), 1.9, 3.0)))
     zinc = np.array([142, 145, 142]) * (1 + 0.05 * cloud(rng, shape, 12) + 0.03 * cloud(rng, shape, 2))[..., None]

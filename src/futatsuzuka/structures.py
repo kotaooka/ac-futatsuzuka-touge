@@ -29,6 +29,7 @@ from . import (
     transit,
     yard,
 )
+from . import kit as kits
 from .facade import BAY, STOREY
 from .grid import ORIGIN
 from .mesh import inside_polygon, to_track
@@ -1016,6 +1017,9 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "namestone":
             got = plant.namestone(foot[0], face, thing.high)
             hits.append(roadside.barrier(foot[0] + np.cross(np.array([0.0, 1.0, 0.0]), face) * np.array([[-1.8], [0.0], [1.8]]), high=thing.high))
+        elif thing.kind == "covered":
+            got = kits.covered(kit, foot[0], foot[1], thing.style) if kit else {}
+            hits += [post(foot[0] * (1 - k) + foot[1] * k, 0.85, 1.4) for k in (0.1, 0.5, 0.9)]
         elif thing.kind == "vending":
             got = plant.vending(foot[0], face)
             hits.append(post(foot[0], 0.95, 1.9))
