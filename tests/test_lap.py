@@ -1,3 +1,4 @@
+from functools import cache
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,11 +9,16 @@ from futatsuzuka import lap, track
 from futatsuzuka.grid import ORIGIN
 
 
-@pytest.fixture(scope="module", params=["full_lap", "full_lap_reverse"])
-def made(request):
+@cache
+def solved(name):
     home, linked, looped, ground = surveyed()
     roads = {"home": home, "far": linked, "loop": looped}
-    return lap.fast_lap(roads, track.LAYOUTS[request.param], ground), roads, track.LAYOUTS[request.param]
+    return lap.fast_lap(roads, track.LAYOUTS[name], ground), roads, track.LAYOUTS[name]
+
+
+@pytest.fixture(scope="module", params=["full_lap", "full_lap_reverse"])
+def made(request):
+    return solved(request.param)
 
 
 def turn(flat):
@@ -46,12 +52,13 @@ def test_the_racing_line_stays_on_the_tarmac_and_cuts_the_bends(made):
 
 
 def test_the_line_reports_the_room_that_is_left_on_each_side(made):
-    line, roads, _ = made
+    line, roads, layout = made
+    down = next(leg[1] for leg in layout["lap"] if leg[0] == "home") > 0
     road = roads["home"][0]
     spot = line.points["position"][:, [0, 2]] * [1, -1] + ORIGIN
     for i in np.flatnonzero((road.s > 100) & (road.s < 1200))[::20]:
         k = np.hypot(*(spot - road.centre[i]).T).argmin()
-        for edge, side in ((road.left, "side_left"), (road.right, "side_right")):
+        for edge, side in ((road.left, "side_left" if down else "side_right"), (road.right, "side_right" if down else "side_left")):
             assert line.extra[side][k] < np.hypot(*(edge[i] - spot[k])) + 0.35
 
 
@@ -101,7 +108,5 @@ def test_only_collision_meshes_count_as_barriers():
 
 
 def test_the_reverse_lap_runs_the_other_way():
-    home, linked, looped, ground = surveyed()
-    roads = {"home": home, "far": linked, "loop": looped}
-    turned = [turn(lap.fast_lap(roads, track.LAYOUTS[name], ground).points["position"][:, [0, 2]].astype(float)).sum() for name in ("full_lap", "full_lap_reverse")]
+    turned = [turn(solved(name)[0].points["position"][:, [0, 2]].astype(float)).sum() for name in ("full_lap", "full_lap_reverse")]
     assert turned[0] == pytest.approx(-turned[1], abs=0.02)
