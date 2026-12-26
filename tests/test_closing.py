@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from test_roadside import Flat, straight
 
-from futatsuzuka import closing, junction, roadside, structures, verge
+from futatsuzuka import closing, junction, land, roadside, structures, verge
 from futatsuzuka.mesh import inside_polygon
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -117,3 +117,14 @@ def test_the_outer_wall_around_a_low_yard_still_rises_above_the_road_beside_it()
     walls = np.concatenate([part[0] for part in closing.enclosure(straight(), [yard], Step(), np.zeros(2))])
     beside = np.abs(walls[:, 2] - 100) < 8
     assert walls[beside & (walls[:, 0] > 12)][:, 1].max() >= closing.WALL_HIGH - 0.01
+
+
+def test_the_outer_wall_goes_round_a_deep_yard_and_does_not_cross_it():
+    yard = np.array([[4.0, -110], [60, -110], [60, -80], [4, -80]])
+    line = closing.outlines(straight(), [yard])[0]
+    assert inside_polygon(yard, line).all()
+    assert not inside_polygon(line, yard).any()
+
+
+def test_every_kind_of_paved_yard_but_a_field_is_open_to_cars():
+    assert set(land.PARKED) == set(land.YARDS) - {"field"}

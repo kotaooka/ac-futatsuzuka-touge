@@ -78,6 +78,10 @@ class Extension:
         return [np.array(spot) + ORIGIN + FELLED * np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) for spot in spots]
 
     @property
+    def open(self):
+        return [*self.shapes, *(knots[:, :2] + ORIGIN for _, kind, knots in self.paths if kind in land.PARKED)]
+
+    @property
     def plan(self):
         return BRANCHES[self.name]
 

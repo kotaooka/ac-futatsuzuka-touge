@@ -120,7 +120,7 @@
 | 地形・道・木・建物・地面の色 | 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（標高・点群・航空写真。東京都）を加工して作成。[公開ページ](https://www.geospatial.jp/ckan/dataset/tokyopc-tama-2023) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | 道の位置 | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | 遠くの山 | 国土地理院 [地理院タイル（標高タイル）](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成 | [国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
-| 路面・地面・樹皮・コンクリート・壁の質感、電柱と金網の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
+| 路面・地面・樹皮・コンクリート・壁の質感、電柱・金網・カバーをかけた車の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
 | 葉 | [ambientCG](https://ambientcg.com/) の LeafSet014、LeafSet022、LeafSet024 | CC0 |
 | 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors）、Zen Kaku Gothic New（Copyright 2022 The Zen Kaku Gothic Project Authors）、M PLUS 1p（Copyright 2016 The M+ Project Authors）、Mochiy Pop One（Copyright 2020 The Mochiypop Project Authors）、Yuji Boku（Copyright 2021 The Yuji Project Authors）、Archivo Narrow（Copyright 2019 The Archivo Narrow Project Authors） | SIL Open Font License 1.1 |
 

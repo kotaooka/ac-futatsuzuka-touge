@@ -78,7 +78,7 @@ def make_track(out):
     build.textures(CACHE)
     pool = ProcessPoolExecutor(len(branches))
     waiting = {branch.name: pool.submit(grown, branch, floor, everywhere, CACHE) for branch in branches}
-    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface, linked=[(branch.road, branch.shapes) for branch in branches], rim=land.Layered(floor, *grounds))
+    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface, linked=[(branch.road, branch.open) for branch in branches], rim=land.Layered(floor, *grounds))
     ditches = [yard.outline(thing.points, thing.high, 0.5) + ORIGIN for thing in things if thing.kind == "ditch"]
     rings = buildings + structures.views(things, road, rows, ORIGIN) + ditches
     around = build.scenery(road, divide.Held(everywhere, rest), shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings + ditches, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), beyond=land.Layered(everywhere, *grounds))

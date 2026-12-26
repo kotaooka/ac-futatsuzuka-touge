@@ -226,6 +226,7 @@ def load(path):
 
 
 YARDS = {"lot": "lane", "gravel": "gravel", "concrete": "yard_concrete", "field": "soil"}
+PARKED = ("lot", "gravel", "concrete")
 
 
 def lids(path):
