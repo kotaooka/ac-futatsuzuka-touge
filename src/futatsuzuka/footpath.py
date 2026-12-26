@@ -183,6 +183,14 @@ def noise(rng, shape, sigma):
     return (a - a.mean()) / a.std()
 
 
+def reddened(image, tint=(1.25, 1.12, 1.05), even=0.45):
+    face = np.asarray(image).astype(float)
+    grey = face.mean(-1, keepdims=True)
+    faded = grey + (face - grey) * 0.66
+    flat = faded.mean((0, 1))
+    return Image.fromarray(np.clip((faded + (flat - faded) * even) * tint, 0, 255).astype(np.uint8))
+
+
 def pavers(photo, rng, size=2048, across=10, down=20):
     y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
     row = (y * down).astype(int)

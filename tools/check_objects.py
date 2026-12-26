@@ -378,7 +378,7 @@ def paint(groups, floor, report):
 
 
 def seams(meshes, report):
-    side = [m for m in meshes if m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL"))]
+    side = [m for m in meshes if m.name.startswith(("1ROAD_SIDE", "1ROAD_GRAVEL", "1ROAD_CONCRETE", "1ROAD_SOIL"))]
     every = scene([m for m in meshes if m.name.startswith(FLOOR)])
     earth = scene([m for m in meshes if m.name.startswith("1GROUND")])
     if not side:

@@ -66,6 +66,18 @@ def test_a_hedge_over_a_drop_reaches_down_to_the_ground():
     assert p[p[:, 0] < 4.6][:, 1].min() > -0.5
 
 
+def test_a_tall_hedge_on_a_steep_bank_does_not_hang_in_the_air():
+    class Bank:
+        def sample(self, x, y, order=1):
+            return -1.3 * np.clip(np.asarray(x) - 4.6, 0, 3.2)
+
+    tall = row("hedge", 20, 60, "left", [0.8, 3.3], "2.2")
+    made, _ = roadside.gathered(straight(), [tall], Bank(), (0, 0))
+    p = np.concatenate([part[0] for part in made["hedge"]])
+    foot = p[(p[:, 0] > 7.0) & (p[:, 1] < 0)]
+    assert len(foot) and (foot[:, 1] < Bank().sample(foot[:, 0], foot[:, 2])).all()
+
+
 def test_the_net_is_behind_the_rail():
     made, _ = everything([row("fence", 20, 60, "right", [0.2])])
     assert made["net"][:, 0].max() < -4.4

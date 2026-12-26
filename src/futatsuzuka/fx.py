@@ -5,14 +5,14 @@ from . import roadside
 from .grid import ORIGIN
 from .mesh import to_track
 
-ROADS = ("road_?", "lane")
+ROADS = ("road_-?", "lane", "yard_concrete")
 LINES = ("navi", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "manhole")
 GRASS = ("ground_?", "land_?")
-STONE = ("gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "porch_?", "walk_mouth", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole", "gas_slab", "gas_wall_?")
-SMOOTH = ("rail", "shop_?", "gas_band_?", "gas_red", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "walk_?", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
-ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net", "net_white", "net_birds")
-SOAKED = (*ROADS, *STONE)
-COVERED = (*ROADS, *LINES, *STONE, "hedge", "azalea", "wall_?", "window_pane", "sash_dark", "grille", "prefab")
+STONE = ("gravel", "plant_rust", "gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_aged", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "walk_brick", "walk_tar", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_split", "wall_slat", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "porch_?", "walk_mouth", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole", "gas_slab", "gas_wall_?", "crag", "log_end", "slat_brown", "pole_cream", "wall_plank_old", "wall_siding", "wall_window", "wall_works")
+SMOOTH = ("store_?", "vend_?", "rail", "shop_?", "gas_band_?", "gas_red", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "walk_go", "walk_stop", "walk_go_lit", "walk_stop_lit", "fence", "fence_parts", "gas_brush", "gas_ceiling", "gas_garage", "gas_light", "gas_tank", "gas_tyre", "panel_white", "roof_brown", "wall_aqua", "wall_ochre", "wall_zinc", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
+ROUGH = (*GRASS, "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net", "net_white", "net_birds", "net_black", "flag")
+SOAKED = (*ROADS, *STONE, "soil")
+COVERED = (*ROADS, *LINES, *STONE, "soil", "hedge", "azalea", "wall_?", "window_pane", "sash_dark", "grille", "prefab")
 MIST = 8
 
 LIGHTS = """[INCLUDE]
@@ -23,14 +23,30 @@ ACTIVE=1
 DESCRIPTION=street lamps
 MATERIALS=lamp_glow
 DIRECTION=0,-1,0
-SPOT=150
+SPOT=165
 SPOT_SHARPNESS=0.4
-RANGE=30
+RANGE=60
 RANGE_GRADIENT_OFFSET=0.7
 FADE_AT=850
 FADE_SMOOTH=30
 CLUSTER_THRESHOLD=5
-COLOR=225,235,255,0.03
+COLOR=225,235,255,0.08
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
+
+[LIGHT_SERIES_5]
+ACTIVE=1
+DESCRIPTION=light from the windows of the houses
+MATERIALS=window_glow
+DIRECTION=NORMAL
+SPOT=160
+SPOT_SHARPNESS=0.1
+RANGE=11
+RANGE_GRADIENT_OFFSET=0.1
+FADE_AT=130
+FADE_SMOOTH=40
+CLUSTER_THRESHOLD=2.5
+COLOR=255,186,120,0.03
 SINGLE_FREQUENCY=0
 CONDITION=NIGHT_SMOOTH
 
@@ -89,7 +105,7 @@ CONDITION=NIGHT_SMOOTH
 [MATERIAL_ADJUSTMENT_6]
 ACTIVE=1
 DESCRIPTION=the lit signs of the shop
-MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small, gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm
+MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small, gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm, sign_drug_name, sign_drug_mark, sign_bank_mark, sign_bank_atm, store_shelves, vend_front
 KEY_0=ksEmissive
 VALUE_0=255,248,232,0.008
 VALUE_0_OFF=0,0,0
@@ -150,7 +166,7 @@ CONDITION=FUTATSUZUKA_SIGNALS
 [MATERIAL_ADJUSTMENT_8]
 ACTIVE=1
 DESCRIPTION=the inside of the lit shop
-MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, trim_white, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step, gas_ceiling, gas_band_farm, gas_room_amber, gas_room_farm, sign_gas_pump_amber, sign_gas_pump_farm
+MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step, gas_ceiling, gas_band_farm, gas_room_amber, gas_room_farm, sign_gas_pump_amber, sign_gas_pump_farm
 KEY_0=ksEmissive
 VALUE_0=255,244,224,0.004
 VALUE_0_OFF=0,0,0
@@ -201,6 +217,22 @@ FADE_AT=150
 FADE_SMOOTH=30
 CLUSTER_THRESHOLD=0.5
 COLOR=255,40,24,0.004
+SINGLE_FREQUENCY=0
+CONDITION=NIGHT_SMOOTH
+
+[LIGHT_SERIES_4]
+ACTIVE=1
+DESCRIPTION=glow of the vending machine
+MATERIALS=vend_front
+DIRECTION=NORMAL
+SPOT=150
+SPOT_SHARPNESS=0.2
+RANGE=6
+RANGE_GRADIENT_OFFSET=0.2
+FADE_AT=150
+FADE_SMOOTH=30
+CLUSTER_THRESHOLD=1
+COLOR=240,246,255,0.012
 SINGLE_FREQUENCY=0
 CONDITION=NIGHT_SMOOTH
 """

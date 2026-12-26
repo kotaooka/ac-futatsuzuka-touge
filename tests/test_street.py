@@ -1,5 +1,6 @@
 import csv
 import itertools
+import pickle
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,10 +8,11 @@ import numpy as np
 import pytest
 
 from futatsuzuka import footpath, land, pavement, structures, verge
-from futatsuzuka.grid import Raster
+from futatsuzuka.grid import ORIGIN, Raster
 from futatsuzuka.mesh import inside_polygon
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "akigawa"
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "akigawa"
 
 
 class Flat:
@@ -206,3 +208,20 @@ def test_a_heap_behind_the_sidewalk_does_not_lift_its_back_edge():
     settled = pavement.settled(raster, [knots], (0, 0))
     edge = pavement.surface(front, back, side, wide, at, settled, (0, 0))[0][0].reshape(len(front), 5, 3)[2:-2, -1, 1]
     assert edge.max() < back[:, 2].max() + 0.05
+
+
+def test_a_walk_is_laid_with_the_material_its_kind_names():
+    for kind, name in (("kerbwalk", "plainwalk"), ("kerbwalk_brick", "bricktop"), ("kerbwalk_tar", "tartop")):
+        made = pavement.parts(kind, strip(), Flat(), (0, 0))
+        assert name in made and len({"plainwalk", "bricktop", "tartop"} & set(made)) == 1
+
+
+@pytest.mark.skipif(not (ROOT / "cache" / "circuit.pkl").exists(), reason="needs the survey data")
+def test_the_side_with_the_white_guardrail_has_no_walk():
+    r = pickle.loads((ROOT / "cache" / "circuit.pkl").read_bytes())["road"]
+    middle = 1700 < r.s
+    side = (r.right - r.centre) / np.linalg.norm(r.right - r.centre, axis=1)[:, None]
+    spots = (r.right + side * 0.8 - ORIGIN)[middle & (r.s < 2300)]
+    for _, kind, knots in land.load(ROOT / "data" / "circuit" / "paved.csv"):
+        if kind.startswith("kerbwalk"):
+            assert not inside_polygon(spots, pavement.outline(knots)).any()

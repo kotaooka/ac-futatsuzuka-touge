@@ -10,7 +10,12 @@ UP = hardware.UP
 PLINTH = 0.2
 RIBS = 1.2
 LOW = 0.6
+FENCED = 0.55
 PLAIN = (0.5, 0.5)
+FACED = {"concrete": (None, 9.0), "split": ("wall_split", 0.45), "slats": ("wall_slat", 0.45), "stucco": ("face_white", 0.05)}
+COURSE = 2.4
+AGED = 3.0
+SLATS = 1.3
 
 
 def tube(points, radius, sides=8):
@@ -85,6 +90,12 @@ def wall(foot, high, style):
     if style == "panels":
         return panels(foot, high)
     skin, _, more = style.partition("+")
+    if skin in FACED:
+        top = high - FENCED if more else high
+        made = faced(foot, top, *FACED[skin])
+        for key, parts in (pavement.pickets(foot + UP * top, FENCED).items() if more else ()):
+            made.setdefault(key, []).extend(parts)
+        return made
     out, run = {}, 0.0
     top = LOW if more else high
     name, sheet = {"rib": ("wall_rib", RIBS), "block": ("wall_block", BLOCKS)}[skin]
@@ -98,6 +109,48 @@ def wall(foot, high, style):
             for key, parts in pavement.pickets(np.array([a, b]) + UP * top, high - top).items():
                 out.setdefault(key, []).extend(parts)
     return out
+
+
+def faced(foot, high, name, base):
+    out, run = {"wall_aged": []}, 0.0
+    base = min(base, high)
+    for a, b in itertools.pairwise(foot):
+        out["wall_aged"].extend(walled(a, b, -0.6, base, 0.2, AGED, run))
+        if name:
+            deep, sheet = (0.05, SLATS) if name == "wall_slat" else (0.17, COURSE)
+            out.setdefault(name, []).extend(walled(a, b, base, high, deep, sheet, run))
+        run += np.linalg.norm(b - a)
+    return out
+
+
+def split(rng, size=1024):
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size * COURSE
+    row = (y / 0.3).astype(int)
+    shift = x + 0.4 * (row % 2)
+    col = (shift / 0.8).astype(int) % 3
+    tone = rng.normal(1.0, 0.07, (8, 3))[row, col]
+    near = np.minimum(np.minimum(y % 0.3, 0.3 - y % 0.3), np.minimum(shift % 0.8, 0.8 - shift % 0.8))
+    rough = 0.10 * noise(rng, (size, size), 3) + 0.08 * noise(rng, (size, size), 9)
+    lit = np.clip(near / 0.03, 0, 1)
+    face = np.array([192, 181, 166]) * (tone * (0.93 + rough))[..., None] * (0.72 + 0.28 * lit)[..., None]
+    joint = near < 0.006 + 0.002 * noise(rng, (size, size), 6)
+    face = np.where(joint[..., None], np.array([96, 92, 86]), face)
+    stain = np.clip(0.5 * noise(rng, (size, size), (60, 8)) - 0.35, 0, 0.7)[..., None]
+    return np.clip(face * (1 - stain) + np.array([86, 72, 58]) * stain, 0, 255)
+
+
+def slats(rng, size=512):
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size * SLATS
+    board = (x / 0.065).astype(int)
+    tone = rng.normal(1.0, 0.1, 21)[board % 20]
+    face = np.array([128, 110, 98]) * (tone * (1 + 0.08 * noise(rng, (size, size), (40, 1.5))))[..., None]
+    face = np.where((x % 0.065 < 0.006)[..., None], 34.0, face)
+    gap = np.abs((y - 0.09) % 0.225 - 0.0)
+    pole = gap < 0.03
+    round_ = np.sin(np.pi * np.clip(gap / 0.03, 0, 1))[..., None]
+    face = np.where(pole[..., None], np.array([142, 124, 104]) * (0.55 + 0.5 * round_), face)
+    face = np.where(((gap >= 0.03) & (gap < 0.042))[..., None], face * 0.6, face)
+    return np.clip(face, 0, 255)
 
 
 def boards(foot, high):

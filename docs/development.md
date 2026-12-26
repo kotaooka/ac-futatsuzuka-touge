@@ -76,7 +76,7 @@ uv run python tools/make.py track --install
 - `data/structures.csv` の `logs`（丸太の山。`style` は「長さx幅」、`high` は高さ、`facing` は長い辺に直角の向き）・`crate`（赤い枠の木の箱。`base` は幅）・`cones`（コーンの列）・`stand`（町の案内板）は `lumber.py`、`sill`（車の出入り口の低い縁石と側溝。`high` は段の高さ）は `forecourt.py`、`ivy`（柵にからむツタ。`base` は幅）は `yard.py` が作る
 - 航空写真を地面に貼るとき、青い屋根やシートの色は土の色に置き換える（`land.summer`）
 - `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
-- `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（輪郭の「東:北」）。`lot` はアスファルト、`gravel` は砂利（材質 `gravel`、当たりは `1ROAD_GRAVEL`）、`walkway` は縁石で `land.KERB`（0.15 m）高くした歩道（上面と縁の面、当たりは `1ROAD_WALK`）。施設の入口は、コースの縁まで `lot` か `gravel` を伸ばしてつなぎ、入口にかかる沿道の物（ガードレール・生け垣・縁石）は入口の `s` を外して置く
+- `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（輪郭の「東:北」）。`lot` はアスファルト、`gravel` は砂利（材質 `gravel`、当たりは `1ROAD_GRAVEL`）、`concrete` はコンクリートの敷地（材質 `yard_concrete`、当たりは `1ROAD_CONCRETE`）、`field` は畑（材質 `soil`、当たりは `1ROAD_SOIL`）、`walkway` は縁石で `land.KERB`（0.15 m）高くした歩道（上面と縁の面、当たりは `1ROAD_WALK`）。施設の入口は、コースの縁まで `lot` か `gravel` を伸ばしてつなぎ、入口にかかる沿道の物（ガードレール・生け垣・縁石）は入口の `s` を外して置く
 
 ### 建物の床と玄関
 
@@ -137,6 +137,20 @@ AC は、車に一番近い走行ライン（`fast_lane.ai`）の向きと車の
 - 路面の材質（`lane`、`road_red` など）は `ksSpecular` を 0 にする。少しでもあると、上から見たときに白く光り、白線を描いた路面との境に色の段差が出る
 - 空き地（`land.lot_parts`）は、交差点の形の縁とその 0.35 m 内側に点の列を入れてから三角に割る。格子のままだと、道との境がギザギザになる
 - 法枠（`verge.frame`）の面の絵は横 4・縦 2 マス分で、1 マスの下の端が枠に合う（`looks.cribs`）。枠は `rib_concrete`。門柱（`structures.formed`）の絵は上端から 3.2 m 分で、雨だれが上から垂れる（`looks.formwork`）
+- 1 周の道の店（`structures.csv` の `premises`、`premises.py`）は、壁の輪郭を時計回りに書き、面ごとのガラス・看板・ひさし・手すりを `premises.STYLES` に寸法で持つ。店の名前と印は架空
+- 生コン工場（`plant`、`plant.py`）の点は、塔 2 本、コンベヤ 2 本の上端と下端の順。高さは点群から取った
+- 塀（`garden`）の様式は、`block`・`rib`（`+pickets`・`+rail` で柵付き）、`concrete`（打ち放し）、`split`（割肌の大きなブロック）、`slats`（板塀とコンクリートの土台）、`cobble`、`panels`、`boards`
+- 歩道（`paved.csv`）の種類は、`kerbwalk`（コンクリート）、`kerbwalk_brick`（れんが敷き、材質 `walk_brick`）、`kerbwalk_tar`（古いアスファルト、材質 `walk_tar`）、`kerbwalk_orange`（縁石がオレンジ）。脇道の口の端は高さ 0.02 m まで下げる
+- 小さな物：`booth`（電話ボックス）、`vending`（自動販売機）、`stock`（資材の山。点は両端、`base` は幅、様式は `pipes`・`forms`）、看板の様式 `school_way`。1 周の道の並木は `data/circuit/trees.csv`
+- 塀と柵の線（`structures.settled`）：点を結んだ線は、角を残して 3 m の幅でならす。足元の高さは、前後 4 m の地面から求めた傾きにそろえる（地面が 0.3 m 以上埋めるときは幅を狭める）。ブロック塀とパネルの段は 0.2 m（ブロック 1 段）ごとで、地面が次の段まで上がった所にだけ付く（`forecourt.stepped`）。ほかの塀は段を付けず、傾きに沿わせる。金網（`net`）は平面の線をならさない。脇道と車の出入口では、行を分けて口を空ける
+- `namestone`（施設名の石。向きは `facing`）、`workshop`（間口の開いた整備工場。点は前の 2 点、`base` は奥行き）
+- `oldpump`：屋根の無い所に残った、使われていない給油機。塀の様式 `stucco` は白い塗り壁。`concrete`・`split`・`slats` に `+pickets` を付けると、上に白い柵が載る
+- `masonry`：土手の前に立てる石積みの擁壁。点は壁の足元、`base` は土手の上の端を探す奥行き（m）。高さと傾きは標高から求め、面から出る土は `structures.terraced` が地形のほうを削る。点に 3 つ目の値を書くと、それが壁の高さ（m）になり、ほぼ垂直に立って後ろを土で埋める（土手のほうが壁より高い所に使う）。様式は `dark`（黒ずんだ谷積み）・`stone`（苔のある谷積み）・`cobble`（丸い川石）・`salmon`（塗り壁）に、`+cap`（コンクリートの笠）・`+pickets`（上の黒い柵）・`+ivy`（上から垂れるツタ）を足す
+- 敷地（`yard_…`）の輪郭は、擁壁や土手の急な斜面にかけない（`tests/test_circuit.py` で調べる）
+- `data/circuit/lids.csv`：ふたのある水路。輪郭（`東:北:高さ`）の中の標高を、その高さの面に置き換えてから舗装を敷く
+- ガードレール（`roadside.csv` の `rail`）は様式 `white` で白い塗装になる
+- CSP の雨の設定（`fx.py`）は、材質の全部が SOAKED・SMOOTH・ROUGH・LINES のちょうど 1 つに入る（電線を除く）。`tests/test_fx.py` が書き出したコースで確かめる
+- `tools/check_paint.py` は、側溝・ふた・縁石に重なる標示を数える。縁石そのものに塗られた黄色（`road_lemon`）は数えない
 - `land.py`：道から 45 m より先の地面に航空写真を貼る。測量の範囲の外は、国土地理院の標高で 4 km 先まで山を作る
 
 ## 確かめる

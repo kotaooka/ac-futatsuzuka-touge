@@ -11,7 +11,8 @@ from .hardware import UP
 from .land import LIFT
 from .verge import cyclist
 
-KINDS = ("kerbwalk", "kerbwalk_orange")
+TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop"}
+KINDS = ("kerbwalk", "kerbwalk_orange", *TOPS)
 STEP = 0.5
 ABOVE = 0.012
 UNDER = 0.07
@@ -160,7 +161,7 @@ def drains(front, side, at, ground, origin):
 def parts(kind, knots, ground, origin=ORIGIN):
     front, back, side, wide, at = pair(knots)
     top, lip = surface(front, back, side, wide, at, ground, origin)
-    made = {"kerb": [*footpath.kerb(front, side, ground, origin), lip, *ended(front, back, side, ground, origin)], "plainwalk": [top]}
+    made = {"kerb": [*footpath.kerb(front, side, ground, origin), lip, *ended(front, back, side, ground, origin)], TOPS.get(kind, "plainwalk"): [top]}
     grates = drains(front, side, at, ground, origin)
     if grates:
         made["grate"] = grates

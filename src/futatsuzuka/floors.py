@@ -6,7 +6,7 @@ from . import houses
 from .grid import ORIGIN, Raster
 from .mesh import inside_polygon
 
-KINDS = ("block", "hip", "house")
+KINDS = ("block", "hip", "house", "premises")
 ABOVE = 0.03
 STEEP = 1.0
 HEAD = 2.3

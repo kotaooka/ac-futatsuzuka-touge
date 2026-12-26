@@ -1,11 +1,14 @@
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
+from scipy.spatial import cKDTree
 
 from . import (
     beacon,
+    boulders,
     closing,
     crossing,
     facade,
@@ -15,6 +18,8 @@ from . import (
     houses,
     lumber,
     pavement,
+    plant,
+    premises,
     roadside,
     shop,
     span,
@@ -23,6 +28,7 @@ from . import (
     yard,
 )
 from .facade import BAY, STOREY
+from .grid import ORIGIN
 from .mesh import inside_polygon, to_track
 from .parts import join
 
@@ -30,10 +36,15 @@ UP = hardware.UP
 EAVES = 0.7
 FOOTING = 4.0
 NET_POST = 2.5
+FINE = 0.5
+COARSE = 3.2
+FRONT = 1.2
+STEEP = 0.22
+BURIED = 0.3
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.42, 1.7, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True)}
-DOUBLE = ("flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "slogan")
+NOTICES = {"garage_board": (2.0, 0.5, False), "lot_closed": (1.2, 0.6, False), "school_way": (0.45, 1.8, True), "shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.42, 1.7, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True), "ad_market": (2.6, 3.6, True), "farm_name": (7.2, 0.9, False), "cafe_stand": (0.6, 1.2, True), "clinic_sign": (1.2, 2.4, True)}
+DOUBLE = ("school_way", "ad_market", "cafe_stand", "clinic_sign", "flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "slogan")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -67,7 +78,7 @@ def grounded(points, dem, origin):
 
 
 def standing(points, step, dem, origin):
-    return span.spaced(to_track(points, (0, 0)), step) if points.shape[1] == 3 else grounded(evened(points, step), dem, origin)
+    return span.spaced(to_track(points, (0, 0)), step) if points.shape[1] == 3 else settled(points, step, dem, origin)
 
 
 def sheet(corners, tile, up=True):
@@ -205,8 +216,43 @@ def cornered(path, step, sharp=0.8):
     return np.concatenate([legs[0], *(leg[1:] for leg in legs[1:])])
 
 
+def trend(along, height, reach):
+    good = np.isfinite(height)
+    gap = along[:, None] - along[good][None]
+    share = np.exp(-0.5 * (gap / reach) ** 2)
+    total, first, second = share.sum(1), (share * gap).sum(1), (share * gap**2).sum(1)
+    level, tilt = share @ height[good], (share * gap) @ height[good]
+    spread = total * second - first**2
+    return np.where(spread > 1e-6 * total**2, (level * second - tilt * first) / np.maximum(spread, 1e-9), level / total)
+
+
+def settled(points, step, dem, origin, reach=4.0, sway=3.0):
+    path = cornered(points, FINE)
+    way = hardware.unit(np.diff(path, axis=0))
+    bends = [0, *(k for k in range(1, len(path) - 1) if way[k - 1] @ way[k] < 0.8), len(path) - 1]
+    legs = []
+    for a, b in pairwise(bends):
+        leg = path[a : b + 1]
+        line = leg[0] + (leg[-1] - leg[0]) * np.linspace(0, 1, len(leg))[:, None]
+        off = leg - line
+        sheet = np.concatenate([-off[:0:-1], off, -off[-2::-1]])
+        ease = gaussian_filter1d(sheet, sway / FINE, axis=0, mode="nearest")[len(off) - 1 : 2 * len(off) - 1] if sway and len(leg) > 2 else off
+        legs.append(evened(line + ease, step))
+    spots = np.concatenate([legs[0], *(leg[1:] for leg in legs[1:])])
+    fine = np.concatenate([evened(np.array(pair), FINE)[1:] for pair in pairwise(spots)])
+    fine = np.r_[spots[:1], fine]
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))]
+    ground = dem.sample(*(fine + origin).T)
+    for near in (reach, reach / 2, reach / 4):
+        level = trend(along, ground, near)
+        if np.nanmax(ground - level) < BURIED:
+            break
+    at = np.r_[0, np.cumsum(np.linalg.norm(np.diff(spots, axis=0), axis=1))]
+    return to_track(np.c_[spots + origin, np.interp(at, along, level)], origin)
+
+
 def net(path, high, dem, origin, kit=None, style=""):
-    foot = grounded(cornered(path, NET_POST), dem, origin)
+    foot = settled(path, NET_POST, dem, origin, sway=0)
     top = foot + UP * high
     thick = 0.03 if high < 2 else 0.05
     posts = [hardware.rod(a - UP * 1.2, b, thick, 8) for a, b in zip(foot, top)]
@@ -561,21 +607,150 @@ def solar(path, high, dem, origin):
     return {"panel": [hardware.wound(f, uv, np.tile(n, (4, 1)), quad.copy()) for f in faces], "steel": legs + tall + [hardware.wound(f - UP * 0.04, uv, np.tile(-n, (4, 1)), quad.copy()) for f in faces]}
 
 
+@dataclass(frozen=True)
+class Slab:
+    foot: np.ndarray
+    crest: np.ndarray
+    back: np.ndarray
+    along: np.ndarray
+    fixed: bool = False
+
+
+def slabbed(path, reach, dem, origin):
+    path = np.asarray(path, float)
+    foot = settled(path[:, :2], 1.0, dem, origin)
+    way = hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1])
+    back = hardware.unit(np.cross(UP, way))
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(foot, axis=0), axis=1))]
+
+    def levels(turn, out):
+        spots = foot[:, None, [0, 2]] + turn * back[:, None, [0, 2]] * out[None, :, None]
+        return dem.sample(spots[..., 0].ravel() + origin[0], origin[1] - spots[..., 1].ravel()).reshape(len(foot), -1)
+
+    out = np.arange(0.0, reach + 0.01, 0.25)
+    behind = [levels(turn, out) for turn in (1, -1)]
+    back = back * (1, -1)[int(np.nanmedian(behind[1][:, -1]) > np.nanmedian(behind[0][:, -1]))]
+    front = levels(1, -np.arange(0.0, FRONT, 0.2))
+    foot[:, 1] = trend(along, np.nanmin(np.c_[front, foot[:, 1]], axis=1), 4.0)
+    if path.shape[1] > 2:
+        run = np.r_[0, np.cumsum(np.hypot(*np.diff(path[:, :2], axis=0).T))]
+        top = np.interp(along / along[-1], run / run[-1], path[:, 2])
+        return Slab(foot, foot + UP * top[:, None] + back * STEEP * top[:, None], back, along, True)
+    bank = np.nan_to_num(levels(1, out), nan=-1e3) - foot[:, 1:2]
+    top = np.maximum(bank.max(1), 0.4)
+    lean = out[np.argmax(bank >= top[:, None] - np.maximum(0.15, 0.08 * top[:, None]), axis=1)]
+    top, lean = trend(along, top, 3.0) + 0.1, np.maximum(trend(along, lean, 3.0), top * 0.2)
+    return Slab(foot, foot + UP * top[:, None] + back * lean[:, None], back, along)
+
+
+def strip(slab, front, behind, origin):
+    low, high = slab.foot - slab.back * front, slab.crest + slab.back * behind
+    ring = np.concatenate([low, high[::-1]])
+    return np.c_[ring[:, 0] + origin[0], origin[1] - ring[:, 2]]
+
+
+def terraced(raster, things, origin=ORIGIN):
+    array, out = raster.array.copy(), []
+
+    def within(ring):
+        row, col = raster.index(ring[:, 0], ring[:, 1])
+        y, x = np.mgrid[int(row.min()) : int(row.max()) + 2, int(col.min()) : int(col.max()) + 2].reshape(2, -1)
+        at = np.c_[raster.west + (x + 0.5) * raster.cell, raster.north - (y + 0.5) * raster.cell]
+        held = inside_polygon(at, ring)
+        return y[held], x[held], np.c_[at[:, 0] - origin[0], origin[1] - at[:, 1]][held]
+
+    for thing in things:
+        if thing.kind != "masonry":
+            out.append(thing)
+            continue
+        slab = slabbed(thing.points, thing.base, raster, origin)
+        out.append(replace(thing, extra={**thing.extra, "slab": slab}))
+        for front, behind, sink in ((FRONT, -np.linalg.norm((slab.crest - slab.foot) * [1, 0, 1], axis=1)[:, None], 0.0), (0.0, 0.05, 0.25)):
+            y, x, at = within(strip(slab, front, behind, origin))
+            array[y, x] = np.fmin(array[y, x], slab.foot[cKDTree(slab.foot[:, [0, 2]]).query(at)[1], 1] - sink)
+        if slab.fixed:
+            y, x, at = within(strip(replace(slab, foot=slab.crest), -0.05, max(2.0, 1.1 * float(np.ptp(np.c_[slab.foot[:, 1], slab.crest[:, 1]], axis=1).max())), origin))
+            array[y, x] = np.fmax(array[y, x], slab.crest[cKDTree(slab.crest[:, [0, 2]]).query(at)[1], 1] - 0.06)
+    return type(raster)(array, raster.west, raster.north, raster.cell), out
+
+
+def stoned(low, high, along, sheet, step=0.07, proud=0.06):
+    s = np.linspace(0, along[-1], max(round(along[-1] / step), 2))
+    low, high = (np.stack([np.interp(s, along, line[:, k]) for k in range(3)], -1) for line in (low, high))
+    slant = np.linalg.norm(high - low, axis=1)
+    share = np.linspace(0, 1, max(round(slant.max() / step), 3))
+    p = low[:, None] + (high - low)[:, None] * share[None, :, None]
+    uv = np.stack(np.broadcast_arrays(s[:, None], slant[:, None] * (1 - share)), -1) / sheet
+    normal = hardware.unit(np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0)))
+    normal = normal * np.sign((normal * ((low - high) * [1, 0, 1])[:, None]).sum(-1, keepdims=True))
+    height, _ = boulders.cobbles(uv[..., 0], uv[..., 1])
+    p = p + normal * (proud * height * np.clip((1 - share) / 0.06, 0, 1))[..., None]
+    return hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
+
+
+def masonry(path, reach, style, dem, origin, slab=None, sheet=None):
+    skin, *more = style.split("+")
+    sheet = sheet or {"cobble": 2.2}.get(skin, COARSE)
+    slab = slab or slabbed(path, reach, dem, origin)
+    foot, crest, back, along = slab.foot, slab.crest, slab.back, slab.along
+    way = hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1])
+    top, lean = crest[:, 1] - foot[:, 1], np.linalg.norm((crest - foot) * [1, 0, 1], axis=1)
+    p = np.stack([foot - UP * 0.5, foot, crest, crest + back * 0.35, crest + back * 0.35 - UP * 0.6], 1)
+    slant = np.hypot(top, lean)
+    v = np.stack([slant + 0.5, slant, np.zeros(len(foot)), np.full(len(foot), -0.35), np.full(len(foot), -0.95)], 1)
+    uv = np.stack([np.repeat(along[:, None], 5, 1), v], -1) / sheet
+    n = hardware.unit(-back * top[:, None] + UP * lean[:, None])
+    normals = np.stack([n, n, hardware.unit(n + UP), np.tile(UP, (len(foot), 1)), back], 1)
+    if skin == "cobble":
+        parts = [stoned(p[:, 0], crest, along, sheet), hardware.wound(p[:, 2:].reshape(-1, 3), uv[:, 2:].reshape(-1, 2), normals[:, 2:].reshape(-1, 3), hardware.lattice(len(p), 3))]
+    else:
+        parts = [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normals.reshape(-1, 3), hardware.lattice(len(p), 5))]
+    for i, turn in ((0, -1), (-1, 1)):
+        ring = np.r_[p[i], [[p[i, 4, 0], p[i, 0, 1], p[i, 4, 2]]]]
+        flat = np.c_[(ring - ring[0]) @ back[i], ring[2, 1] - ring[:, 1]] / sheet
+        parts.append(hardware.wound(ring, flat, np.tile(way[i] * turn, (6, 1)), np.array([[0, 1, 5], [1, 4, 5], [1, 2, 4], [2, 3, 4]])))
+    made = {f"face_{skin}": parts}
+    line = crest + back * 0.16
+    if "cap" in more:
+        made["wall_aged"] = [part for a, b, run in zip(line[:-1], line[1:], along, strict=False) for part in forecourt.walled(a, b, -0.06, 0.12, 0.42, garden.AGED, run)]
+    if "pickets" in more:
+        made["sash_dark"] = pavement.pickets(line[::2])["pipe_white"]
+    if "ivy" in more:
+        made |= hanging(foot, crest, n, along)
+    return made, foot
+
+
+def hanging(foot, crest, n, along):
+    rng = np.random.default_rng(int(abs(foot[0, 0] * 31 + foot[0, 2] * 17)))
+    out = {"spray_dark": [], "spray_fresh": []}
+    at = 0.6
+    while at < along[-1] - 0.6:
+        wide, share = rng.uniform(1.0, 2.6), rng.uniform(0.25, 1.0) ** 1.3
+        x = np.clip(np.linspace(at - wide / 2, at + wide / 2, 9), 0, along[-1])
+        low, high, face = (np.stack([np.interp(x, along, line[:, k]) for k in range(3)], -1) for line in (foot, crest, n))
+        edge = share * np.clip(np.sin(np.linspace(0.12, 0.88, 9) * np.pi) + gaussian_filter1d(rng.normal(size=9), 0.8) * 0.35, 0.12, 1.0)
+        down = np.linspace(-0.06, 1, 9)[:, None] * edge[None]
+        p = high + (low - high) * down[..., None] + face * 0.1
+        out["spray_dark" if rng.random() < 0.6 else "spray_fresh"].append(roadside.leaves(p.transpose(1, 0, 2)[:, ::-1], np.tile(face[:, None], (1, 9, 1)), rng))
+        at += wide * rng.uniform(0.3, 1.0)
+    return {name: parts for name, parts in out.items() if parts}
+
+
 def retaining(path, high, style, dem, origin):
-    foot = grounded(evened(path, 1.0), dem, origin)
+    foot = settled(path, 1.0, dem, origin)
     way = np.gradient(foot, axis=0) * [1, 0, 1]
     back = hardware.unit(np.cross(UP, way))
     centre = dem.sample(foot[:, 0] + origin[0] + back[:, 0] * 2.5, origin[1] - foot[:, 2] - back[:, 2] * 2.5)
     other = dem.sample(foot[:, 0] + origin[0] - back[:, 0] * 2.5, origin[1] - foot[:, 2] + back[:, 2] * 2.5)
     if np.median(other) > np.median(centre):
         back, centre = -back, other
-    rise = np.clip(centre - foot[:, 1] + 0.25, 0.4, high)
-    base, top = foot - UP * 0.5, foot + UP * rise[:, None] + back * 0.3 * rise[:, None]
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(foot, axis=0), axis=1))]
+    rise = trend(along, np.clip(centre - foot[:, 1] + 0.25, 0.4, high), 4.0)
+    base, top = foot - UP * 0.5, foot + UP * rise[:, None] + back * 0.3 * rise[:, None]
     end = top + back * 1.6 - UP * 0.1
     end[:, 1] = np.minimum(end[:, 1], dem.sample(end[:, 0] + origin[0], origin[1] - end[:, 2]) - 0.1)
     p = np.stack([base, top, end], 1)
-    uv = np.stack([np.stack([along, np.full(len(p), v)], 1) / 2.0 for v in (0.0, -high, -high - 1.6)], 1)
+    uv = np.stack([np.stack([along, np.full(len(p), v)], 1) / (COARSE if style == "dark" else 2.0) for v in (0.0, -high, -high - 1.6)], 1)
     n = np.repeat(-back, 3, 0) + np.tile([[0, 0.2, 0], [0, 0.6, 0], [0, 3, 0]], (len(p), 1))
     ends = []
     for i, turn in ((0, -1), (-1, 1)):
@@ -612,6 +787,10 @@ def lamps(things, dem, origin):
             out += shop.tower_lamps(grounded(thing.points, dem, origin)[0], thing.high, heading(thing.facing), heading(thing.base))
         elif thing.kind == "canopy":
             out += station.lamps(thing)
+        elif thing.kind == "premises":
+            out += premises.lamps(thing)
+        elif thing.kind == "booth":
+            out.append((grounded(thing.points, dem, origin)[0] + UP * 2.05, -UP, 170, 4, 0.03))
     return out
 
 
@@ -636,6 +815,9 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "retaining":
             got, line = retaining(thing.points, thing.high, thing.style, dem, origin)
             hits.append(roadside.barrier(line))
+        elif thing.kind == "masonry":
+            got, line = masonry(thing.points, thing.base, thing.style, dem, origin, thing.extra.get("slab"))
+            hits.append(roadside.barrier(line, high=2.0))
         elif thing.kind == "signal":
             got = signal(foot[0], foot[1], thing.high, face, thing.style)
             hits += [] if "hung" in thing.style else [post(foot[0], 0.2)]
@@ -688,11 +870,11 @@ def gathered(things, dem, origin, kit=None):
             got = garden.slim(foot, thing.high) if thing.style == "slim" else garden.beams(foot, thing.high)
             hits.append(roadside.barrier(foot))
         elif thing.kind == "pipes":
-            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            foot = settled(thing.points, 2.0, dem, origin)
             got = garden.railing(foot, thing.high) if thing.style == "green" else shop.pipes(foot, thing.high, thing.style)
             hits.append(roadside.barrier(foot))
         elif thing.kind == "garden":
-            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            foot = settled(thing.points, 2.0, dem, origin)
             got = garden.wall(foot, thing.high, thing.style)
             hits.append(roadside.barrier(foot, high=max(thing.high, 1.0)))
         elif thing.kind == "bridge":
@@ -745,7 +927,7 @@ def gathered(things, dem, origin, kit=None):
             got = forecourt.stand(foot[0], face)
             hits.append(post(foot[0], 0.4, 1.2))
         elif thing.kind == "screen":
-            foot = grounded(evened(thing.points, 2.0 if thing.style == "lattice" else 1.8), dem, origin)
+            foot = settled(thing.points, 2.0 if thing.style == "lattice" else 1.8, dem, origin)
             got = forecourt.lattice(foot, thing.high, face) if thing.style == "lattice" else forecourt.screen(foot, thing.high, face, thing.style or "panel")
             hits.append(roadside.barrier(foot))
         elif thing.kind == "cypress":
@@ -779,6 +961,9 @@ def gathered(things, dem, origin, kit=None):
             long, wide = (float(v) for v in thing.style.split("x"))
             got = lumber.logs(foot[0], face, long, wide, thing.high)
             hits.append(hardware.block(foot[0] + UP * thing.high / 2, (np.cross(UP, face), UP, face), (long, thing.high, wide * 0.8)))
+        elif thing.kind == "oldpump":
+            got = station.pump(foot[0] - UP * 0.16, face, thing.base, thing.style)[0]
+            hits.append(hardware.block(foot[0] + UP * 1.1, (np.cross(UP, face), UP, face), (thing.base, 2.2, 0.55)))
         elif thing.kind == "crate":
             got = lumber.crate(foot[0], face, thing.base, thing.high)
             hits.append(hardware.block(foot[0] + UP * thing.high / 2, (np.cross(UP, face), UP, face), (thing.base, thing.high, 1.2)))
@@ -811,6 +996,30 @@ def gathered(things, dem, origin, kit=None):
             got = delineator(foot, thing.high, thing.style, face)
         elif thing.kind == "kerbstone":
             got = kerbstone(thing.points, thing.high, dem, origin)
+        elif thing.kind == "plant":
+            got, more = plant.built(thing, foot, face)
+            hits += more
+        elif thing.kind == "stock":
+            got = plant.stock(foot, thing.base, thing.high, thing.style)
+        elif thing.kind == "workshop":
+            long = np.linalg.norm(foot[1] - foot[0])
+            at = (foot[0] + foot[1]) / 2
+            got = plant.workshop(at, long, thing.base, face, thing.high)
+            for x in (-0.5, 0.5):
+                line = at + np.cross(np.array([0.0, 1.0, 0.0]), face) * x * long
+                hits.append(roadside.barrier(np.array([line, line - face * thing.base]), high=2.2))
+        elif thing.kind == "namestone":
+            got = plant.namestone(foot[0], face, thing.high)
+            hits.append(roadside.barrier(foot[0] + np.cross(np.array([0.0, 1.0, 0.0]), face) * np.array([[-1.8], [0.0], [1.8]]), high=thing.high))
+        elif thing.kind == "vending":
+            got = plant.vending(foot[0], face)
+            hits.append(post(foot[0], 0.95, 1.9))
+        elif thing.kind == "booth":
+            got = plant.booth(foot[0], face)
+            hits.append(post(foot[0], 0.9, 2.2))
+        elif thing.kind == "premises":
+            got, more = premises.built(thing)
+            hits += more
         elif thing.kind in station.KINDS:
             got, more = station.built(thing, foot, face)
             hits += more

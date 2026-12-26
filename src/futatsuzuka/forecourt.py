@@ -38,10 +38,14 @@ def walled(a, b, low, high, deep, tile, start=0.0):
     return parts
 
 
-def stepped(foot):
-    level = np.maximum(foot[:-1, 1], foot[1:, 1])
-    ease = np.convolve(np.pad(level, 2, mode="edge"), np.ones(5) / 5, mode="valid")
-    return np.round(np.maximum(ease, level - 0.02) / 0.1) * 0.1
+def stepped(foot, course=0.2):
+    need = np.maximum(foot[:-1, 1], foot[1:, 1])
+    out, level = [], None
+    for want in need:
+        if level is None or want > level + 0.06 or want < level - 0.26:
+            level = np.ceil((want - 0.06) / course) * course
+        out.append(level)
+    return np.array(out)
 
 
 def screen(foot, high, front, style="panel"):
@@ -551,6 +555,8 @@ def pictures(picture, grain):
     out = {
         "wall_block": blockwork(picture, grain, rng),
         "wall_rib": garden.ribbed(picture, grain, np.random.default_rng(77)),
+        "wall_split": picture(garden.split(np.random.default_rng(78))),
+        "wall_slat": picture(garden.slats(np.random.default_rng(79))),
         "panel_hole": perforated(picture, rng),
         "net_white": wires(),
         "net_black": wires(tone=44),

@@ -65,7 +65,7 @@ def canopy(ring, base, high, style):
     made = {}
     for (a, b, _, out), (c, d) in zip(outer(flat), itertools.pairwise([*inside, inside[0]]), strict=True):
         put(made, BAND[style], facing(a, b, high - tall, high, out))
-        put(made, "trim_white", facing(c, d, high - tall, high, -out))
+        put(made, "shop_trim", facing(c, d, high - tall, high, -out))
         put(made, "steel", hardware.wound(np.array([a, b, d, c]) + UP * high, np.full((4, 2), 0.4), np.tile(UP, (4, 1)), QUAD.copy()))
         put(made, "steel", hardware.wound(np.array([a, b, d, c]) + UP * (high - tall), np.full((4, 2), 0.4), np.tile(-UP, (4, 1)), QUAD.copy()))
     ceiling = high - tall + 0.07
@@ -160,7 +160,7 @@ def around(f, high, name, made, tile=2.4):
 
 def glazed(f, x, high, made, count, room, knee=0.32, door=None):
     put(made, room, f.pane(x, (0.0, high), -0.75, uv=[[0, 1], [1, 1], [1, 0], [0, 0]]))
-    put(made, "trim_white", *(f.side(k, (0.0, high), (-0.75, 0.0), turn, (3.0, 3.0)) for k, turn in ((x[0], 1), (x[1], -1))), f.level(x, high, (-0.75, 0.0), -1, (3.0, 3.0)), f.level(x, 0.02, (-0.75, 0.0), 1, (3.0, 3.0)))
+    put(made, "shop_trim", *(f.side(k, (0.0, high), (-0.75, 0.0), turn, (3.0, 3.0)) for k, turn in ((x[0], 1), (x[1], -1))), f.level(x, high, (-0.75, 0.0), -1, (3.0, 3.0)), f.level(x, 0.02, (-0.75, 0.0), 1, (3.0, 3.0)))
     edges = np.linspace(*x, count + 1)
     put(made, "sash_dark" if room.endswith("farm") else "steel", *(f.box((k - 0.035, k + 0.035), (0, high), (-0.05, 0.05)) for k in edges), *(f.box(x, (y - 0.04, y + 0.03), (-0.045, 0.045)) for y in (0.05, 2.08, high)))
     door = count // 2 if door is None else door
@@ -184,7 +184,7 @@ def small(f, high):
     for a, b, _, out in outer(band):
         put(made, "gas_band_amber", facing(a, b, 2.78, 3.42, out))
     for y, turn in ((2.78, -1), (3.42, 1)):
-        put(made, "trim_white", f.level((-0.25, f.long + 0.25), y, (-0.9, 0.62), turn, (3.0, 3.0)))
+        put(made, "shop_trim", f.level((-0.25, f.long + 0.25), y, (-0.9, 0.62), turn, (3.0, 3.0)))
     put(made, "sign_gas_room", f.pane((f.long * 0.2, f.long * 0.8), (2.8, 3.4), 0.632))
     put(made, "roof_flat", f.level((0, f.long), high, (-f.deep, 0), 1, (3.0, 3.0)))
     for (a, b), name in zip(((edges[0], edges[1]), (edges[4], edges[5]), (edges[5], edges[6])), ("gas_poster_a", "gas_poster_b", "gas_poster_c"), strict=True):

@@ -106,3 +106,14 @@ def test_the_outer_wall_beside_a_bridge_rises_from_the_road_and_not_from_the_riv
     tops = np.full(len(spots), -np.inf)
     np.maximum.at(tops, which.ravel(), walls[:, 1])
     assert tops.min() >= closing.WALL_HIGH - 0.01
+
+
+def test_the_outer_wall_around_a_low_yard_still_rises_above_the_road_beside_it():
+    class Step:
+        def sample(self, x, y):
+            return np.where(np.asarray(x) > 9, -6.0, 0.0)
+
+    yard = np.array([[6.0, -110], [26, -110], [26, -90], [6, -90]])
+    walls = np.concatenate([part[0] for part in closing.enclosure(straight(), [yard], Step(), np.zeros(2))])
+    beside = np.abs(walls[:, 2] - 100) < 8
+    assert walls[beside & (walls[:, 0] > 12)][:, 1].max() >= closing.WALL_HIGH - 0.01

@@ -193,7 +193,7 @@ def lit(spot, tris, mine):
     return Mesh("x", spot, spot[:, [0, 2]], tris[mine], "x").normals()
 
 
-def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=(), side=None, everywhere=False, area=land.HOME):
+def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=(), side=None, everywhere=False, area=land.HOME, faces=()):
     lanes = land.lanes(others, whole_dem or dem, origin, mouths=shapes) if len(others) else []
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
     fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]]) if outlines or len(rings) else None
@@ -212,6 +212,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
         for line, wide in ditches:
             points = yard.dug(points, line, wide, dem, origin, brim=False)
         bed = land.bedded(points, outlines, cover, shapes) if len(shapes) else points
+        points, bed = (land.lowered(some, faces, whole_dem or dem) for some in (points, bed))
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & (everywhere | at_mouth(road, middle))
     for wedge in soil:
@@ -295,25 +296,25 @@ def material(name):
         return Material(name, "ksPerPixel", GRASSY, picture)
     if name.startswith("bark_"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.25, "ksDiffuse": 0.25, "ksSpecular": 0}, picture)
-    if name in ("kerb_walk", "kerb_orange", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_sky", "pipe_mint", "signal_white", "bracket", "panel_hole", "bed_block"):
+    if name in ("kerb_walk", "kerb_orange", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "signal_white", "bracket", "panel_hole", "bed_block"):
         return Material(name, "ksPerPixel", {**PLAIN, **(SHINY if name not in ("kerb_walk", "kerb_orange", "bed_block") else {}), "ksAmbient": 0.55, "ksDiffuse": 0.26}, picture)
-    if name == "lane":
+    if name in ("lane", "walk_tar"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0}, picture)
     if name in ("road_red", "road_worn", "road_green", "road_pale", "road_lemon"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksSpecular": 0}, picture)
     if name == "gas_ceiling":
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.75, "ksSpecular": 0}, picture)
-    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "case_white", "panel_white", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_sky", "pipe_mint", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
+    values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "case_white", "panel_white", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name in ("hedge", "azalea") else values, picture)
 
 
 def fences(road, rows, things, dem, origin=ORIGIN):
-    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "closure", "ditch", "mound", "pipes", "pickets", "garden", "bed")]
+    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "masonry", "closure", "ditch", "mound", "pipes", "pickets", "garden", "bed")]
     for thing in things:
-        if thing.kind == "retaining":
+        if thing.kind in ("retaining", "masonry"):
             foot = structures.evened(thing.points, 0.5)
             way = structures.hardware.unit(np.gradient(foot[:, :2], axis=0))
-            out += [to_track(np.c_[foot[:, :2] + np.c_[-way[:, 1], way[:, 0]] * k, np.zeros(len(foot))], origin)[:, [0, 2]] for k in (-2.4, -1.2, 1.2, 2.4)]
+            out += [to_track(np.c_[foot[:, :2] + np.c_[-way[:, 1], way[:, 0]] * k, np.zeros(len(foot))], origin)[:, [0, 2]] for k in (-2.4, -1.2, 1.2, 2.4, *((-4.8, -3.6, 3.6, 4.8) if thing.kind == "masonry" else ()))]
     for row in rows:
         if row.kind in ("fence", "tallnet", "rail", "sheet"):
             s, offset = roadside.spread(row, 0.5)
@@ -369,14 +370,14 @@ BARE = 3.3
 CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450, 1390]], float)
 
 
-def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False):
+def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False, laid=None):
     held = [(row.side, row.start, row.end, max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     bare = [(row.side, row.start, row.end, BARE if row.kind == "frame" else max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads if kind != "plain"]
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees, seen)
-    for name, parts in land.paved(side_roads, dem, origin, floor, shapes).items():
-        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
+    for name, parts in land.paved(side_roads, laid or dem, origin, floor, shapes).items():
+        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
     meshes += land.outer(cache, origin, ground=beyond, close=CLOSE) if far else []
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
@@ -397,7 +398,7 @@ def aerial(cache, area=land.HOME):
     return pickle.loads(path.read_bytes())
 
 
-PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, texture)
+PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, looks.premises, looks.plant, texture)
 
 
 def textures(cache):

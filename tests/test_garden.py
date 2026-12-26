@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 from test_verge import Bank, row, straight
 
-from futatsuzuka import garden, looks, roadside, structures, verge
+from futatsuzuka import forecourt, garden, looks, roadside, structures, verge
+from futatsuzuka.grid import Raster
 
 
 def spots(parts):
@@ -139,3 +140,70 @@ def test_the_parapet_of_the_bridge_has_stone_posts_and_a_pierced_panel():
     ink = np.asarray(looks.birds())[..., 3] > 115
     assert all(side & (side - 1) == 0 for side in ink.shape)
     assert 0.2 < ink.mean() < 0.5
+
+
+@pytest.mark.parametrize(("style", "name"), [("concrete", None), ("split", "wall_split"), ("slats", "wall_slat")])
+def test_a_faced_wall_has_a_concrete_foot_and_its_own_face_above(style, name):
+    made = garden.wall(line(8, 0.03), 1.6 if name else 0.9, style)
+    foot = spots(made["wall_aged"])
+    assert foot[:, 1].min() < 0
+    if name:
+        face = spots(made[name])
+        assert face[:, 1].min() > 0.4
+        assert 1.55 < face[:, 1].max() < 1.95
+    else:
+        assert 0.85 < foot[:, 1].max() < 1.25
+
+
+def test_the_split_blocks_repeat_without_a_seam():
+    image = garden.split(np.random.default_rng(5))
+    assert image.shape == (1024, 1024, 3)
+    assert np.abs(image[:, 0] - image[:, -1]).mean() < 2.5 * np.abs(np.diff(image, axis=1)).mean() + 12
+
+
+def test_the_boards_of_the_slat_fence_keep_their_spacing_across_the_join():
+    image = garden.slats(np.random.default_rng(5))
+    dark = np.flatnonzero((image[10] < 40).all(-1))
+    starts = dark[np.r_[True, np.diff(dark) > 1]]
+    assert len(starts) == 20
+    assert np.abs(np.diff(np.r_[starts, starts[0] + len(image)]) - 512 / 20).max() < 1.5
+
+
+def rough(size=400, step=0.5):
+    rng = np.random.default_rng(3)
+    east = np.mgrid[0:size, 0:size][1] * step
+    return Raster((0.03 * east + rng.normal(0, 0.05, (size, size)))[::-1], 0.0, size * step, step)
+
+
+def test_a_wall_on_uneven_ground_keeps_an_even_top_and_line():
+    rng = np.random.default_rng(4)
+    x = np.arange(20.0, 81.0, 2.0)
+    foot = structures.settled(np.c_[x, 50 + rng.normal(0, 0.08, len(x))], 2.0, rough(), np.zeros(2))
+    step = np.diff(foot, axis=0)
+    slope, heading = step[:, 1] / np.hypot(step[:, 0], step[:, 2]), np.arctan2(step[:, 2], step[:, 0])
+    assert np.degrees(np.abs(np.diff(np.arctan(slope)))).max() < 1.0
+    assert np.degrees(np.abs(np.diff(heading))).max() < 2.5
+    assert np.allclose(foot[[0, -1], 0], [20, 80], atol=0.01)
+
+
+def test_a_block_wall_steps_by_whole_courses_and_only_where_the_ground_asks():
+    foot = np.c_[np.arange(0, 60, 2.0), 0.03 * np.arange(0, 60, 2.0), np.zeros(30)]
+    level = forecourt.stepped(foot)
+    turns = np.flatnonzero(np.diff(level))
+    assert np.allclose(level / 0.2, np.round(level / 0.2))
+    assert np.allclose(np.diff(level)[turns], 0.2)
+    assert np.diff(turns).min() >= 3
+    assert (level - np.maximum(foot[:-1, 1], foot[1:, 1])).min() >= -0.061
+
+
+def test_a_corner_of_a_fence_stays_sharp():
+    foot = structures.settled(np.array([[20.0, 20.0], [40.0, 20.0], [40.0, 40.0]]), 2.0, rough(), np.zeros(2))
+    assert np.hypot(foot[:, 0] - 40, foot[:, 2] + 20).min() < 0.01
+
+
+def test_a_concrete_wall_can_carry_a_fence_on_its_top():
+    made = garden.wall(np.array([[0.0, 0, 0], [6.0, 0, 0]]), 1.45, "concrete+pickets")
+    solid = np.concatenate([part[0] for part in made["wall_aged"]])
+    rail = np.concatenate([part[0] for part in made["pipe_white"]])
+    assert abs(solid[:, 1].max() - (1.45 - garden.FENCED)) < 0.01
+    assert rail[:, 1].max() > 1.35 and solid[:, 1].max() - 0.45 < rail[:, 1].min() < solid[:, 1].max()

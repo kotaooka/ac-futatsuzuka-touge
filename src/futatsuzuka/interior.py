@@ -29,31 +29,31 @@ def gondola(f, x, deep, made, high=HIGH):
     for face in (f.out, -f.out):
         s = fittings.Spot(f.at(middle, FLOOR, -deep), face)
         run(s, long, (0.14, high), 0.22, "shop_shelf", made, 2.4)
-        put(made, "trim_white", *(s.plain((-long / 2, long / 2), (y - 0.03, y), (0.0, 0.42 - 0.03 * k)) for k, y in enumerate(np.linspace(0.14, high, 6)[:-1])))
+        put(made, "shop_trim", *(s.plain((-long / 2, long / 2), (y - 0.03, y), (0.0, 0.42 - 0.03 * k)) for k, y in enumerate(np.linspace(0.14, high, 6)[:-1])))
         put(made, "sash_dark", s.plain((-long / 2, long / 2), (0.0, 0.1), (0.0, 0.38)))
-    put(made, "trim_white", f.box(x, (FLOOR, high + FLOOR), (-deep - 0.02, -deep + 0.02)))
+    put(made, "shop_trim", f.box(x, (FLOOR, high + FLOOR), (-deep - 0.02, -deep + 0.02)))
     for end, way in ((x[0], -f.way), (x[1], f.way)):
         s = fittings.Spot(f.at(end, FLOOR, -deep), way)
-        put(made, "trim_white", s.plain((-0.44, 0.44), (0.0, high), (0.0, 0.03)))
+        put(made, "shop_trim", s.plain((-0.44, 0.44), (0.0, high), (0.0, 0.03)))
         run(s, 0.8, (0.14, high - 0.06), 0.1, "shop_shelf", made, 2.4)
-        put(made, "trim_white", *(s.plain((-0.42, 0.42), (y - 0.03, y), (0.03, 0.32)) for y in np.linspace(0.14, high - 0.06, 6)[:-1]))
+        put(made, "shop_trim", *(s.plain((-0.42, 0.42), (y - 0.03, y), (0.03, 0.32)) for y in np.linspace(0.14, high - 0.06, 6)[:-1]))
 
 
 def chilled(f, x, back, made):
     middle, long = sum(x) / 2, x[1] - x[0]
     s = fittings.Spot(f.at(middle, FLOOR, -back), f.out)
-    put(made, "trim_white", s.plain((-long / 2, long / 2), (0.06, 0.42), (0.0, 0.86)), s.plain((-long / 2, long / 2), (1.98, 2.2), (0.0, 0.74)))
-    put(made, "trim_white", *(s.plain((k * long / 2 - 0.03, k * long / 2 + 0.03), (0.0, 2.2), (0.0, 0.84)) for k in (-1, 1)))
+    put(made, "shop_trim", s.plain((-long / 2, long / 2), (0.06, 0.42), (0.0, 0.86)), s.plain((-long / 2, long / 2), (1.98, 2.2), (0.0, 0.74)))
+    put(made, "shop_trim", *(s.plain((k * long / 2 - 0.03, k * long / 2 + 0.03), (0.0, 2.2), (0.0, 0.84)) for k in (-1, 1)))
     put(made, "sash_dark", s.plain((-long / 2, long / 2), (0.0, 0.06), (0.0, 0.8)), s.plain((-long / 2, long / 2), (0.14, 0.2), (0.86, 0.865)))
     run(s, long, (0.42, 1.98), 0.3, "shop_room", made, 3.12)
-    put(made, "trim_white", *(s.plain((-long / 2, long / 2), (y - 0.025, y), (0.0, d)) for y, d in ((0.81, 0.68), (1.2, 0.62), (1.59, 0.56))))
+    put(made, "shop_trim", *(s.plain((-long / 2, long / 2), (y - 0.025, y), (0.0, d)) for y, d in ((0.81, 0.68), (1.2, 0.62), (1.59, 0.56))))
     put(made, "shop_light", s.plain((-long / 2, long / 2), (1.955, 1.98), (0.6, 0.72)))
 
 
 def doors(spot, wide, name, made, high=2.05):
     count = round(wide / 0.75)
     run(spot, wide, (0.2, high), 0.42, name, made, 1.5)
-    put(made, "trim_white", spot.plain((-wide / 2, wide / 2), (0.0, 0.18), (0.0, 0.5)), spot.plain((-wide / 2, wide / 2), (high + 0.02, high + 0.26), (0.0, 0.5)))
+    put(made, "shop_trim", spot.plain((-wide / 2, wide / 2), (0.0, 0.18), (0.0, 0.5)), spot.plain((-wide / 2, wide / 2), (high + 0.02, high + 0.26), (0.0, 0.5)))
     edges = np.linspace(-wide / 2, wide / 2, count + 1)
     put(made, "sash_dark", *(spot.plain((x - 0.03, x + 0.03), (0.18, high + 0.02), (0.0, 0.5)) for x in edges))
     put(made, "sash_dark", *(spot.plain((-wide / 2, wide / 2), (y, y + 0.03), (0.4, 0.5)) for y in (0.18, high - 0.01)))
@@ -63,17 +63,17 @@ def doors(spot, wide, name, made, high=2.05):
 def magazines(f, made):
     middle, long = sum(RACK) / 2, RACK[1] - RACK[0]
     s = fittings.Spot(f.at(middle, FLOOR, -0.14), -f.out)
-    put(made, "trim_white", s.plain((-long / 2, long / 2), (0.0, 1.28), (0.0, 0.02)), s.plain((-long / 2, long / 2), (0.0, 0.2), (0.0, 0.5)))
+    put(made, "shop_trim", s.plain((-long / 2, long / 2), (0.0, 1.28), (0.0, 0.02)), s.plain((-long / 2, long / 2), (0.0, 0.2), (0.0, 0.5)))
     for k, (low, deep) in enumerate(((0.2, 0.46), (0.56, 0.34), (0.92, 0.22))):
         put(made, "shop_mags", s.front((-long / 2, long / 2), (low, low + 0.34), deep, u=(0.13 * k, 0.13 * k + long / 2.4), v=(k / 3, (k + 1) / 3), back=deep - 0.09))
-        put(made, "trim_white", s.plain((-long / 2, long / 2), (low - 0.02, low), (0.0, deep + 0.03)), s.plain((-long / 2, long / 2), (low, low + 0.05), (deep + 0.02, deep + 0.03)))
+        put(made, "shop_trim", s.plain((-long / 2, long / 2), (low - 0.02, low), (0.0, deep + 0.03)), s.plain((-long / 2, long / 2), (low, low + 0.05), (deep + 0.02, deep + 0.03)))
 
 
 def till(s, x, made):
-    put(made, "trim_white", *s.box((x - 0.17, x + 0.17), (0.9, 1.0), (-0.2, 0.2)))
+    put(made, "shop_trim", *s.box((x - 0.17, x + 0.17), (0.9, 1.0), (-0.2, 0.2)))
     put(made, "sash_dark", s.plain((x - 0.02, x + 0.02), (1.0, 1.12), (-0.02, 0.02)))
     put(made, "shop_till", s.front((x - 0.16, x + 0.16), (1.09, 1.34), 0.07, back=-0.01))
-    put(made, "trim_white", hardware.block(s.at(x, 1.215, 0.012), (s.side, hardware.unit(UP * 0.25 - s.face * 0.08), hardware.unit(s.face * 0.25 + UP * 0.08)), (0.35, 0.28, 0.025)))
+    put(made, "shop_trim", hardware.block(s.at(x, 1.215, 0.012), (s.side, hardware.unit(UP * 0.25 - s.face * 0.08), hardware.unit(s.face * 0.25 + UP * 0.08)), (0.35, 0.28, 0.025)))
 
 
 def counter(f, made):
@@ -81,7 +81,7 @@ def counter(f, made):
     wall = f.long - 0.1
     s = fittings.Spot(f.at(wall - 1.65, FLOOR, middle), -f.way)
     put(made, "shop_wood", s.front((-long / 2, long / 2), (0.06, 0.86), 0.36, u=(0, long / 1.6)), *(end.front((-0.36, 0.36), (0.06, 0.86), 0.0, u=(0, 0.45)) for end in (fittings.Spot(f.at(wall - 1.65, FLOOR, middle + k * long / 2), f.out * k) for k in (-1, 1))))
-    put(made, "trim_white", s.plain((-long / 2 - 0.03, long / 2 + 0.03), (0.86, 0.9), (-0.4, 0.42)), s.plain((-long / 2 + 0.01, long / 2 - 0.01), (0.0, 0.86), (-0.36, 0.35)))
+    put(made, "shop_trim", s.plain((-long / 2 - 0.03, long / 2 + 0.03), (0.86, 0.9), (-0.4, 0.42)), s.plain((-long / 2 + 0.01, long / 2 - 0.01), (0.0, 0.86), (-0.36, 0.35)))
     put(made, "sash_dark", s.plain((-long / 2, long / 2), (0.0, 0.06), (-0.3, 0.355)))
     toward = np.sign(s.side @ f.out)
     for x in (0.55, -0.75):
@@ -94,7 +94,7 @@ def counter(f, made):
         put(made, "sash_dark", *s.box((at - 0.16, at + 0.16), (0.9, 1.66), (-0.24, 0.22)))
         put(made, "shop_cafe", s.front((at - 0.15, at + 0.15), (0.92, 1.64), 0.224))
     back = fittings.Spot(f.at(wall, FLOOR, middle), -f.way)
-    put(made, "trim_white", back.plain((-long / 2, long / 2), (0.0, 0.95), (0.0, 0.4)))
+    put(made, "shop_trim", back.plain((-long / 2, long / 2), (0.0, 0.95), (0.0, 0.4)))
     run(back, 3.2, (1.02, 2.1), 0.16, "shop_tobacco", made, 1.6)
     put(made, "sash_dark", back.plain((-1.63, 1.63), (2.1, 2.14), (0.0, 0.2)), *(back.plain((x - 0.02, x + 0.02), (0.95, 2.1), (0.0, 0.18)) for x in np.linspace(-1.61, 1.61, 5)))
     put(made, "shop_menu", back.front((-2.2, 2.2), (2.18, 2.62), 0.03, u=(0, 2)))
@@ -111,16 +111,16 @@ def blinds(f, edges, low, high, corner, made):
     top = high - 0.08
     for a, b in zip(edges[:-1] + 0.05, edges[1:] - 0.05):
         put(made, "shop_blind", *(f.pane((a, b), (low, top), -0.075 - 0.002 * (k < 0), face=k) for k in (1, -1)))
-        put(made, "trim_white", f.box((a, b), (low - 0.02, low + 0.01), (-0.088, -0.066)), f.box((a, b), (top - 0.07, top), (-0.13, -0.066)))
+        put(made, "shop_trim", f.box((a, b), (low - 0.02, low + 0.01), (-0.088, -0.066)), f.box((a, b), (top - 0.07, top), (-0.13, -0.066)))
     x = f.long - 0.075
     for a, b in ((-corner + 0.05, -corner / 2 - 0.05), (-corner / 2 + 0.05, -0.08)):
         put(made, "shop_blind", *(f.side(x - 0.002 * (k < 0), (low, top), (a, b), k, 1.0) for k in (1, -1)))
-        put(made, "trim_white", f.box((x - 0.012, x + 0.01), (low - 0.02, low + 0.01), (a, b)), f.box((x - 0.06, x + 0.01), (top - 0.07, top), (a, b)))
+        put(made, "shop_trim", f.box((x - 0.012, x + 0.01), (low - 0.02, low + 0.01), (a, b)), f.box((x - 0.06, x + 0.01), (top - 0.07, top), (a, b)))
 
 
 def sills(f, runs, high, corner, made):
-    put(made, "trim_white", *(f.pane(x, (0.0, high), -0.05, tile=(3.0, 3.0), face=-1) for x in runs))
-    put(made, "trim_white", f.side(f.long - 0.055, (0.0, high), (-corner, 0.0), -1, (3.0, 3.0)))
+    put(made, "shop_trim", *(f.pane(x, (0.0, high), -0.05, tile=(3.0, 3.0), face=-1) for x in runs))
+    put(made, "shop_trim", f.side(f.long - 0.055, (0.0, high), (-corner, 0.0), -1, (3.0, 3.0)))
 
 
 def furnished(f, start, back):
@@ -139,7 +139,7 @@ def furnished(f, start, back):
     baskets(f, SHELF[1] + 0.75, ROWS[0], made)
     for make, x, deep, face in ((fittings.bins, 15.6, 0.45, -f.out), (fittings.copier, 17.7, 0.55, -f.out), (fittings.teller, f.long - 0.5, DESK, -f.way)):
         for name, parts in make(f.at(x, FLOOR, -deep), face).items():
-            put(made, "trim_white" if name == "case_white" else name, *parts)
+            put(made, "shop_trim" if name == "case_white" else name, *parts)
     return made
 
 

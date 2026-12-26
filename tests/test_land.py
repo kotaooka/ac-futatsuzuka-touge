@@ -218,6 +218,25 @@ def test_a_gravel_lot_comes_out_as_its_own_pale_stony_surface():
     assert land.outline("gravel", ring[0][2], (0, 0)).shape == (4, 2)
 
 
+def test_concrete_yards_and_fields_come_out_as_their_own_surfaces():
+    ring = np.array([[0, 0], [12, 0], [12, 9], [0, 9]], float)
+    made = land.paved([("yard", "concrete", ring), ("farm", "field", ring + [20, 0])], Slope(), (0, 0), middles={}, reds={})
+    assert {"yard_concrete", "soil"} <= set(made) and "lane" not in made
+    assert land.outline("concrete", ring, (0, 0)).shape == land.outline("field", ring, (0, 0)).shape == (4, 2)
+    floor = drawn.Floor(land.lanes([("farm", "field", ring)], Slope(), (0, 0)), None, (0, 0))
+    assert np.isfinite(floor.sample(np.array([6.0]), np.array([4.0]))).all()
+
+
+def test_a_yard_over_ground_without_height_is_named_instead_of_built():
+    class Half(Slope):
+        def sample(self, east, north, order=1):
+            return np.where(np.asarray(east) < 6, super().sample(east, north), np.nan)
+
+    ring = np.array([[0, 0], [12, 0], [12, 9], [0, 9]], float)
+    with pytest.raises(ValueError, match="yard_7"):
+        land.paved([("yard_7", "lot", ring)], Half(), (0, 0), middles={}, reds={})
+
+
 def test_the_south_east_corner_is_paved_right_up_to_the_junction():
     from pathlib import Path
 
@@ -303,3 +322,22 @@ def test_a_lot_ends_in_a_clean_line_where_it_meets_the_road():
     line = 6.1 + (grid[:, 0] + 2.0) * (4.3 - 6.1) / 25.0
     assert (over[grid[:, 1] < line - 0.45] < -0.02).all()
     assert (over[grid[:, 1] > line + 0.05] > 0.005).all()
+
+
+def test_a_lid_covers_the_channel_and_leaves_the_rest():
+    array = np.full((40, 40), 10.0)
+    array[:, 18:22] = 8.0
+    raster = Raster(array, 0.0, 10.0, 0.25)
+    cover = np.array([[3.0, 2.0, 10.0], [7.0, 2.0, 10.4], [7.0, 5.0, 10.4], [3.0, 5.0, 10.0]])
+    made = land.lidded(raster, [cover], origin=np.zeros(2))
+    assert made.sample(np.array([5.0]), np.array([3.5]))[0] == pytest.approx(10.2, abs=0.02)
+    assert made.sample(np.array([5.0]), np.array([8.0]))[0] == pytest.approx(8.0)
+    assert (raster.array[:, 18:22] == 8.0).all()
+
+
+def test_the_bank_of_a_yard_does_not_reach_into_a_wall():
+    dem = Raster(np.full((40, 40), 5.0), 0.0, 10.0, 0.25)
+    face = np.array([[2.0, 2.0], [8.0, 2.0], [8.0, 4.0], [2.0, 4.0]])
+    points = np.array([[3.0, 3.0, 6.5], [3.0, 5.0, 6.5], [4.0, 3.0, 4.2]])
+    assert np.allclose(land.lowered(points, [face], dem)[:, 2], [5.0, 6.5, 4.2])
+    assert points[0, 2] == 6.5

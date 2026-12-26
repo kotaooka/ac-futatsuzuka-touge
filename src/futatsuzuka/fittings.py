@@ -75,7 +75,7 @@ def copier(foot, face):
     lid = hardware.unit(UP * 0.18 - s.face * 0.13)
     made["sash_dark"].append(hardware.block(s.at(-0.02, 1.035, 0.343), (s.side, lid, np.cross(s.side, lid)), (0.47, 0.25, 0.022)))
     paper = s.at(0.02, 0.762, 0.05)
-    made["trim_white"] = [hardware.block(paper, s.axes, (0.21, 0.012, 0.297))]
+    made["shop_trim"] = [hardware.block(paper, s.axes, (0.21, 0.012, 0.297))]
     return made
 
 

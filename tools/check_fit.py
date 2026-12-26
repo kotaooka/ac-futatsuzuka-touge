@@ -22,7 +22,7 @@ from futatsuzuka.mesh import inside_polygon
 
 PARTS = ("ground", "akigawa", "circuit")
 BUILDING = re.compile(r"OBJ_(wall_(?!concrete|block|rib|post|plank)|roof_|door_house|door_step|porch_|gas_wall|shop_|window_)")
-PAVED = {"1ROAD_J": "交差点・脇道", "1ROAD_SIDE": "脇道・敷地", "1ROAD_BRICK": "歩道", "1ROAD_PLAIN": "歩道", "1KERB_WALK": "縁石", "1ROAD_DECK": "橋の歩道", "1ROAD_GRAVEL": "砂利"}
+PAVED = {"1ROAD_J": "交差点・脇道", "1ROAD_SIDE": "脇道・敷地", "1ROAD_BRICK": "歩道", "1ROAD_PLAIN": "歩道", "1KERB_WALK": "縁石", "1ROAD_DECK": "橋の歩道", "1ROAD_GRAVEL": "砂利", "1ROAD_CONCRETE": "コンクリートの庭", "1ROAD_SOIL": "畑"}
 WALK = ("歩道", "縁石", "橋の歩道")
 SPACING = 0.15
 CLEAR = 4.5

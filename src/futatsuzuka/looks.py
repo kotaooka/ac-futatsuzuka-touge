@@ -11,6 +11,8 @@ from . import (
     fx,
     metalpaint,
     pavement,
+    plant,
+    premises,
     shop,
     signboards,
     station,
@@ -26,6 +28,9 @@ DETAILS = {
     "soil": ("forest_ground_04", 1.0, 0.36, (0.9, 0.92, 0.92)),
 }
 HEDGE = (0.52, 0.58, 0.5)
+
+
+AGED = 3.0
 
 
 def photo(folder, name, size=1024, part="Diffuse"):
@@ -188,6 +193,26 @@ def gravel(rng, size=512):
     return Image.fromarray(np.clip(grey[..., None] * tint, 0, 255).astype(np.uint8), "RGB")
 
 
+def soil(stock, rng, size=1024, rows=8):
+    clods = gaussian_filter(rng.normal(0, 1, (size, size)), 2.2, mode="wrap") + 0.9 * gaussian_filter(rng.normal(0, 1, (size, size)), 0.7, mode="wrap") * 0.4
+    clods /= clods.std()
+    wave = gaussian_filter(rng.normal(0, 1, (size, size)), 40, mode="wrap")
+    x = (np.arange(size)[None] / size * rows + 0.1 * wave / wave.std()) % 1
+    ridge = 0.5 + 0.5 * np.cos(2 * np.pi * x)
+    tone = np.clip(0.74 + 0.3 * ridge + 0.13 * clods, 0.3, 1.4)
+    green = ramp(cloud(rng, (size, size), 14) + 0.5 * (ridge < 0.35), 1.1, 2.2)
+    return picture(blend(np.array([92, 76, 58]) * tone[..., None], np.array([70, 82, 44]) * tone[..., None], 0.7 * green))
+
+
+def yard_concrete(stock, rng, size=1024):
+    grain = photo(stock, "asphalt_02", size).mean(-1, keepdims=True)
+    grain = 0.45 + 0.55 * grain / grain.mean()
+    y, x = np.mgrid[0:size, 0:size] / size
+    joint = np.where(np.minimum(np.abs(x - 0.5), np.abs(y - 0.5)) < 0.0025, 0.6, 1.0)[..., None]
+    stain = 0.4 * ramp(cloud(rng, (size, size), 70) + 0.4 * cloud(rng, (size, size), 9), 0.4, 2.2)
+    return picture(blend(np.array([134, 132, 124]) * grain, np.array([84, 80, 70]), stain) * joint)
+
+
 def gutters(grain, rng):
     y, x = np.mgrid[0:1024, 0:256] / np.array([1024, 256])[:, None, None]
     grain = grain[:, :256]
@@ -305,6 +330,7 @@ def walks(stock, size=1024):
     paint = surface(stock, "green_metal_rust", size=512, gain=1.4)
     return {
         "brick_walk": footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(81)),
+        "walk_brick": footpath.reddened(footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(83))),
         "kerb_walk": footpath.kerbstones(np.asarray(Image.open(Path(stock) / "brushed_concrete_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(82)),
         "kerb_plain": picture(np.array([92, 87, 78]) * stone),
         "planting": picture(surface(stock, "forest_leaves_04", keep=0.8) * [58, 48, 36]),
@@ -312,6 +338,7 @@ def walks(stock, size=1024):
         "pipe_green": picture(np.array([78, 146, 66]) * paint),
         "pipe_sage": picture(np.array([172, 184, 138]) * paint),
         "pipe_sky": picture(np.array([128, 178, 204]) * paint),
+        "pipe_navy": picture(np.array([38, 66, 138]) * paint),
         "pipe_teal": picture(np.array([82, 164, 146]) * paint),
         "pipe_mint": picture(np.array([160, 192, 172]) * paint),
         "net_birds": birds(),
@@ -352,10 +379,11 @@ def houses(stock, concrete, rng):
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
-    out |= shop.pictures(picture, grain) | station.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
+    out |= shop.pictures(picture, grain) | station.pictures(picture, grain) | premises.pictures(picture, grain) | plant.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
     out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
+    out["shop_trim"] = out["trim_white"]
     out["sash_dark"] = Image.new("RGB", (16, 16), (46, 38, 34))
     out["recess"] = picture(blend(np.array([74, 68, 58]) * grain, np.array([34, 30, 26]), ramp(stain, 0.2, 2.2) * 0.8)).crop((0, 0, 256, 1024)).resize((128, 512))
     turn, far = np.meshgrid(np.arange(512) / 512, np.arange(64) / 64)
@@ -511,6 +539,29 @@ def foliage_sheets(cache):
     return out
 
 
+def speckled(stock):
+    face = plain_road(stock).mean(-1, keepdims=True)
+    return face / face.mean()
+
+
+def tarred(speck, rng):
+    shape = speck.shape[:2]
+    face = np.array([66, 65, 61]) * (0.45 + 0.55 * speck) * (1 + 0.035 * np.clip(cloud(rng, shape, 60), -2, 2) + 0.03 * np.clip(cloud(rng, shape, 9), -2, 2))[..., None]
+    return picture(blend(face, np.array([74, 66, 48]), 0.2 * ramp(cloud(rng, shape, 5), 1.6, 2.6)))
+
+
+def rained(stock, rng, tint=(116, 113, 105), wet=1.0):
+    face = photo(stock, "concrete_wall_006")
+    shape, dull = face.shape[:2], face.mean(-1, keepdims=True)
+    face = (dull + (face - dull) * 0.45) / dull.mean() * np.array(tint)
+    down = (np.arange(shape[0])[:, None] + 0.5) / shape[0] * AGED
+    runs = np.clip(cloud(rng, shape, (150, 5)), -2, 2)
+    damp = np.exp(-down / 0.16) * 0.75 + np.exp(-down / 0.55) * 0.35 * np.clip(0.6 + 0.6 * runs, 0, 1.6)
+    face = blend(face, np.array([52, 50, 43]), wet * np.clip(damp, 0, 0.85)[..., None])
+    moss = np.exp(-down / 0.12) * np.clip(cloud(rng, shape, 28) + 0.8 * cloud(rng, shape, 5) + 0.1, 0, 1)
+    return picture(blend(face, np.array([72, 82, 40]), 0.75 * wet * moss[..., None]))
+
+
 def pictures(cache):
     cache = Path(cache)
     stock, branches = cache / "cc0", cache / "branches"
@@ -520,7 +571,9 @@ def pictures(cache):
     sound = plain_road(stock)
     warm = photo(stock, "asphalt_02").mean((0, 1))
     out["lane"] = picture(sound * (warm / warm.mean() * 0.3 + 0.7) * 0.16 * 255)
+    out["walk_tar"] = tarred(speckled(stock), np.random.default_rng(313))
     out["gravel"] = gravel(rng)
+    out["soil"], out["yard_concrete"] = soil(stock, np.random.default_rng(311)), yard_concrete(stock, np.random.default_rng(312))
     out["slat_brown"] = picture(np.clip(photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean() * 0.25 + 0.75, 0, 2) * [104, 72, 50])
     speck = photo(stock, "asphalt_02").mean(-1, keepdims=True) / photo(stock, "asphalt_02").mean()
     own = np.random.default_rng(71)
@@ -543,6 +596,9 @@ def pictures(cache):
     out["ground_nm"] = picture(photo(stock, "forest_leaves_04", 1024, "nor_dx"))
     out["far"] = detail(stock, "leafy_grass", 1.0, 0.2, (0.7, 0.92, 0.6))
     concrete = photo(stock, "concrete_wall_006")
+    out["wall_aged"] = rained(stock, np.random.default_rng(83))
+    out["face_salmon"] = rained(stock, np.random.default_rng(85), (196, 148, 126), 0.4)
+    out["face_white"] = rained(stock, np.random.default_rng(86), (204, 201, 193), 0.45)
     grey = concrete.mean(-1, keepdims=True)
     out |= houses(stock, concrete, rng)
     out["pole"] = picture((grey + (concrete - grey) * 0.2) / concrete.mean() * 128)
@@ -551,6 +607,7 @@ def pictures(cache):
     out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
     grain = 0.35 + 0.65 * grey / grey.mean()
     out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "face_cobble": river(stock), "manhole": cover(rng)}
+    out["face_dark"] = picture(np.asarray(stones(grain, np.random.default_rng(84), stock=stock)).astype(float) * [0.5, 0.49, 0.5])
     out["face_concrete"] = picture(blend(np.array([150, 148, 140]) * grain, np.array([96, 92, 70]), 0.35 * ramp(cloud(rng, (1024, 1024), 60), 0.4, 1.8)))
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))
     lumps = surface(stock, "mossy_rock", 2, 2, gain=1.1)

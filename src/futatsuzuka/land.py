@@ -225,6 +225,28 @@ def load(path):
         return [(r["name"], r["kind"], np.array([[float(v) for v in p.split(":")] for p in r["points"].split(";")])) for r in csv.DictReader(file)]
 
 
+YARDS = {"lot": "lane", "gravel": "gravel", "concrete": "yard_concrete", "field": "soil"}
+
+
+def lids(path):
+    if not Path(path).exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [np.array([[float(v) for v in p.split(":")] for p in row["points"].split(";")]) for row in csv.DictReader(f)]
+
+
+def lidded(raster, covers, origin=ORIGIN):
+    out = raster.array.copy()
+    for cover in covers:
+        row, col = raster.index(cover[:, 0] + origin[0], cover[:, 1] + origin[1])
+        y, x = np.mgrid[int(row.min()) : int(row.max()) + 2, int(col.min()) : int(col.max()) + 2].reshape(2, -1)
+        at = np.c_[raster.west + (x + 0.5) * raster.cell, raster.north - (y + 0.5) * raster.cell] - origin
+        slope = np.linalg.lstsq(np.c_[cover[:, :2] - cover[0, :2], np.ones(len(cover))], cover[:, 2], rcond=None)[0]
+        within = inside_polygon(at, cover[:, :2])
+        out[y[within], x[within]] = np.c_[at - cover[0, :2], np.ones(len(at))][within] @ slope
+    return type(raster)(out, raster.west, raster.north, raster.cell)
+
+
 def lined(knots, step=1.0):
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(knots[:, :2], axis=0).T))]
     t = np.linspace(0, along[-1], max(round(along[-1] / step), 2) + 1)
@@ -236,7 +258,7 @@ def lined(knots, step=1.0):
 
 
 def outline(kind, knots, origin=ORIGIN):
-    if kind in ("lot", "walkway", "brickwalk", "gravel") or kind.startswith("kerbwalk"):
+    if kind in (*YARDS, "walkway", "brickwalk") or kind.startswith("kerbwalk"):
         return knots[:, :2] + origin
     line, _ = lined(knots)
     side = sideways(line)
@@ -302,7 +324,7 @@ def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
     if floor:
         roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
-    lots = [lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths) for _, kind, k in rows if kind in ("lot", "gravel")]
+    lots = [lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths) for _, kind, k in rows if kind in YARDS]
     lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
 
@@ -386,8 +408,11 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     for name, kind, knots in rows:
         if kind == "plain":
             continue
-        if kind in ("lot", "gravel"):
-            made.setdefault("lane" if kind == "lot" else "gravel", []).append(lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes))
+        if kind in YARDS:
+            part = lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes)
+            if not np.isfinite(part[0]).all():
+                raise ValueError(f"{name}: the ground has no height under part of it")
+            made.setdefault(YARDS[kind], []).append(part)
             continue
         if kind.startswith("kerbwalk"):
             from . import pavement
@@ -415,7 +440,7 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
             out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
-    for key in ("lane", "gravel"):
+    for key in YARDS.values():
         if key in made:
             made[key] = tucked(made[key], shapes, origin)
     if "lane" in made:
@@ -521,6 +546,14 @@ def bedded(points, outlines, surface, shapes):
     out = points.copy()
     hem = np.flatnonzero(on_rim(points, shapes) & np.any([inside_polygon(points[:, :2], s) for s in outlines], axis=0))
     out[hem, 2] = np.minimum(out[hem, 2], sunk(points[hem], outlines, surface)[:, 2])
+    return out
+
+
+def lowered(points, faces, dem):
+    out = points.copy()
+    for face in faces:
+        spot = np.flatnonzero(inside_polygon(points[:, :2], face))
+        out[spot, 2] = np.fmin(out[spot, 2], dem.sample(points[spot, 0], points[spot, 1]))
     return out
 
 

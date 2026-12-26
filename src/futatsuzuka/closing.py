@@ -25,6 +25,7 @@ BESIDE_JUNCTION = 2.5
 CELL = 0.25
 YARD = 10000.0
 BRIDGE = 25.0
+OVERLOOK = 35.0
 BARRICADE = (1.2, 0.8, 0.5)
 
 
@@ -154,6 +155,7 @@ def enclosure(road, shapes, floor, origin, more=()):
     beside = level[cKDTree(centre).query(line)[1]]
     z = np.where(np.isfinite(z), z, beside)
     path = to_track(np.c_[line, z], origin)
-    high = np.maximum(beside - z, 0)[:, None] + WALL_HIGH
+    upper = np.array([level[near].max() if near else low for near, low in zip(cKDTree(centre).query_ball_point(line, OVERLOOK, workers=-1), beside, strict=True)])
+    high = np.maximum(np.maximum(beside, upper) - z, 0)[:, None] + WALL_HIGH
     cuts = np.cumsum([len(ring) for ring in rings])[:-1]
     return [part for run, tall in zip(np.split(path, cuts), np.split(high, cuts), strict=True) for part in curtain(run, WALL_DEEP, tall)]

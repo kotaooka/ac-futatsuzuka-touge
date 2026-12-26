@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from futatsuzuka import build, facade, looks, roadside, structures
+from futatsuzuka import build, circuit, facade, grid, land, looks, roadside, structures
+from futatsuzuka.grid import Raster
 from futatsuzuka.kn5 import Kn5, Material, Mesh, read_kn5, write_kn5
 from futatsuzuka.mesh import inside_polygon
 from futatsuzuka.structures import Thing
@@ -432,3 +433,97 @@ def test_a_house_under_a_hip_roof_keeps_the_windows_on_all_its_sides():
     made, _ = one("hip", [[0, 0, 7], [14, 0, 7], [14, 10, 7], [0, 10, 7]], high=10, style="window/grey")
     glass = np.array([part[2][0] for name in ("window_glow", "window_pane") for part in made.get(name, [])])
     assert len({tuple(np.round(n, 3)) for n in glass}) == 4
+
+
+class Terrace:
+    def sample(self, east, north, order=1):
+        return 3.0 * np.clip((np.asarray(north, float) - 1.0) / 1.5, 0, 1)
+
+
+def test_a_masonry_wall_covers_the_bank_behind_it_and_carries_its_fence():
+    path = np.array([[0.0, 1.0], [20.0, 1.0]])
+    made, foot = structures.masonry(path, 5.0, "dark+pickets", Terrace(), (0, 0))
+    face = made["face_dark"][0][0].reshape(-1, 5, 3)
+    assert np.allclose(face[:, 2, 1], 3.1, atol=0.15)
+    assert np.allclose(foot[:, 2], -1.0, atol=0.02)
+    for level in np.linspace(0.3, 2.7, 9):
+        share = (level - face[:, 1, 1]) / (face[:, 2, 1] - face[:, 1, 1])
+        north = -(face[:, 1, 2] + (face[:, 2, 2] - face[:, 1, 2]) * share)
+        assert (Terrace().sample(north, north) <= level + 0.12).all()
+    rail = np.concatenate([part[0] for part in made["sash_dark"]])
+    assert 0.9 < rail[:, 1].max() - 3.1 < 1.3
+
+
+def test_ivy_on_a_masonry_wall_hangs_from_its_top_and_stays_on_the_face():
+    made, _ = structures.masonry(np.array([[0.0, 1.0], [40.0, 1.0]]), 5.0, "stone+ivy", Terrace(), (0, 0))
+    leaf = np.concatenate([part[0] for name in ("spray_dark", "spray_fresh") for part in made[name]])
+    assert leaf[:, 1].max() < 4.0 and leaf[:, 1].min() > -0.3
+    assert (leaf[:, 1] > 2.0).mean() > 0.3
+    assert -leaf[:, 2].min() > 0.3
+
+
+def test_the_ground_is_cut_so_that_no_soil_comes_out_of_a_masonry_wall():
+    y, x = np.mgrid[0:80, 0:120]
+    north = 14.0 - (y + 0.5) * 0.25
+    bulge = 0.6 * np.exp(-((x * 0.25 - 14.0) ** 2) - (north - 2.0) ** 2)
+    raster = Raster(np.clip(north - 1.0, 0.0, 3.0) + bulge, 0.0, 14.0, 0.25)
+    thing = structures.Thing("masonry", np.array([[3.0, 1.0], [27.0, 1.0]]), base=5.0, style="dark")
+    other = structures.Thing("post", np.array([[5.0, 8.0]]))
+    cut, things = structures.terraced(raster, [thing, other], (0.0, 0.0))
+    slab = things[0].extra["slab"]
+    assert things[1] is other and "slab" not in thing.extra
+    assert np.allclose(raster.array, np.clip(north - 1.0, 0.0, 3.0) + bulge)
+    for share in np.linspace(0.0, 1.0, 9):
+        spot = slab.foot + (slab.crest - slab.foot) * share
+        assert (cut.sample(spot[:, 0], -spot[:, 2]) <= spot[:, 1] + 0.05).all()
+    behind = slab.crest + slab.back * 0.6
+    assert (np.abs(cut.sample(behind[:, 0], -behind[:, 2]) - slab.crest[:, 1]) < 0.5).all()
+
+
+def test_a_wall_with_given_heights_is_steep_and_the_bank_starts_behind_it():
+    y = np.mgrid[0:80, 0:120][0]
+    north = 14.0 - (y + 0.5) * 0.25
+    raster = Raster(np.clip(north - 1.0, 0.0, 3.0), 0.0, 14.0, 0.25)
+    thing = structures.Thing("masonry", np.array([[3.0, 1.0, 1.8], [27.0, 1.0, 1.0]]), base=2.0, style="cobble")
+    cut, things = structures.terraced(raster, [thing], (0.0, 0.0))
+    slab = things[0].extra["slab"]
+    high = slab.crest[:, 1] - slab.foot[:, 1]
+    assert np.allclose(high[[0, -1]], [1.8, 1.0], atol=0.02)
+    assert (np.linalg.norm((slab.crest - slab.foot)[:, [0, 2]], axis=1) < 0.3 * high).all()
+    pole = slab.crest[3:-3] + slab.back[3:-3] * 0.7
+    assert (np.abs(cut.sample(pole[:, 0], -pole[:, 2]) - slab.crest[3:-3, 1]) < 0.25).all()
+    made, _ = structures.masonry(thing.points, 2.0, "cobble", cut, (0, 0), slab)
+    points, _, normals, _ = made["face_cobble"][0]
+    assert normals[:, 2].mean() > 0.6
+    assert np.ptp(points[:, 2][np.abs(points[:, 1] - 0.5) < 0.05]) > 0.03
+
+
+def test_no_pole_stands_in_a_retaining_wall():
+    folder = Path(__file__).resolve().parents[1]
+    if not (folder / "cache" / "grd50").exists():
+        pytest.skip("cache")
+    dem = land.wide(folder / "cache", area=circuit.AREA)
+    things = structures.load(folder / "data" / "circuit" / "structures.csv")
+    poles = np.array([thing.points[0, :2] for thing in things if thing.kind in ("pole", "lamp", "signal")])
+    for wall in (thing for thing in things if thing.kind == "masonry"):
+        slab = structures.slabbed(wall.points, wall.base, dem, grid.ORIGIN)
+        assert not inside_polygon(poles + grid.ORIGIN, structures.strip(slab, 0.1, 0.1, grid.ORIGIN)).any()
+
+
+def test_a_pump_out_of_use_stands_on_the_ground_and_stops_cars():
+    made, hits = one("oldpump", [[0, 0]], base=0.85, style="farm", facing=180.0)
+    points = np.concatenate([part[0] for parts in made.values() for part in parts])
+    assert abs(points[:, 1].min()) < 0.03 and points[:, 1].max() > 2.0
+    assert hits
+
+
+def test_no_pole_stands_in_a_fence_or_a_garden_wall():
+    for area in ("circuit", "akigawa"):
+        things = structures.load(DATA / area / "structures.csv")
+        poles = np.array([thing.points[0, :2] for thing in things if thing.kind in ("pole", "lamp", "signal")])
+        for thing in things:
+            if thing.kind in ("garden", "pickets", "net", "pipes"):
+                a, b = thing.points[:-1, None, :2], thing.points[1:, None, :2]
+                share = np.clip(((poles - a) * (b - a)).sum(-1) / np.maximum(((b - a) ** 2).sum(-1), 1e-9), 0, 1)
+                gap = np.hypot(*np.moveaxis(a + (b - a) * share[..., None] - poles, -1, 0)).min()
+                assert gap > (0.3 if thing.kind == "garden" else 0.22), (area, thing.kind, thing.points[0], gap)

@@ -159,7 +159,7 @@ def store(corners, base, high):
     made = {
         "wall_shop": brick, "shop_side": siding, "sash_dark": frame, "shop_band": band, "shop_film": film,
         "shop_light": [f.level((BRICKS, long - 0.02), HEAD - 0.01, (-BACK, 0.0), -1, (2.4, 1.9))],
-        "trim_white": [f.pane((BRICKS, long - 0.1), (0, HEAD), -BACK, tile=METRE), f.side(BRICKS + 0.01, (0, HEAD), (-BACK, -0.05), 1, METRE), f.side(long - 0.1, (0, HEAD), (-BACK, -CORNER), -1, METRE), f.level((BRICKS, long + rim), HEAD, (0.0, OUT + rim), -1, METRE), f.level((long, long + rim), HEAD, (-CORNER, 0.0), -1, METRE), f.level((BRICKS, long + rim), FASCIA, (0.0, OUT + rim), 1, METRE), f.level((long, long + rim), FASCIA, (-CORNER, 0.0), 1, METRE)],
+        "shop_trim": [f.pane((BRICKS, long - 0.1), (0, HEAD), -BACK, tile=METRE), f.side(BRICKS + 0.01, (0, HEAD), (-BACK, -0.05), 1, METRE), f.side(long - 0.1, (0, HEAD), (-BACK, -CORNER), -1, METRE), f.level((BRICKS, long + rim), HEAD, (0.0, OUT + rim), -1, METRE), f.level((long, long + rim), HEAD, (-CORNER, 0.0), -1, METRE), f.level((BRICKS, long + rim), FASCIA, (0.0, OUT + rim), 1, METRE), f.level((long, long + rim), FASCIA, (-CORNER, 0.0), 1, METRE)],
         "shop_floor": [f.level((BRICKS, long - 0.02), 0.03, (-BACK, 0.0), 1, METRE)],
         "roof_flat": [f.level((0, long - BACKED), high + 0.105, (-deep, OUT - BACKED), 1, METRE)],
         "shop_eaves": eaves(f, long, high),

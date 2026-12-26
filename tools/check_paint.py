@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 from futatsuzuka.kn5 import read_kn5
 
 ROOT = Path(__file__).resolve().parents[1]
-PAINT = re.compile(r"LINE_(?!SIDE_grate|SIDE_kerb)|OBJ_(white|yellow|road_lemon|navi)_")
+PAINT = re.compile(r"LINE_(?!SIDE_grate|SIDE_kerb)|OBJ_(white|yellow|navi)_")
 LIDS = re.compile(r"OBJ_(gutter_\w+?|grate|manhole)_\d|LINE_SIDE_grate|1KERB_WALK|OBJ_kerb_(plain|stone|walk)")
 
 

@@ -367,6 +367,7 @@ def fresh(picture, grain):
     out["wall_aqua"] = picture(aged(np.array([128, 172, 190]) * shade * (0.92 + 0.08 * grain), 0.2))
     out["wall_zinc"] = picture(aged(np.array([112, 117, 122]) * (0.86 + 0.14 * grain), 0.24))
     out["wall_mortar_fresh"] = picture(aged(np.array([196, 189, 173]) * (0.82 + 0.18 * grain) * (1 + 0.03 * noise(rng, (size, size), 1.4))[..., None], 0.2))
+    out["wall_ochre"] = picture(aged(np.array([188, 134, 76]) * (0.86 + 0.14 * grain) * (1 + 0.03 * noise(rng, (size, size), 1.4))[..., None], 0.18))
     return out
 
 

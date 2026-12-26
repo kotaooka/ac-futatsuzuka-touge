@@ -94,7 +94,7 @@ def rail(road, row, origin):
     path = to_track(np.c_[at, z], origin)
     facing = np.c_[-n[:, 0], np.zeros(len(n)), n[:, 1]]
     made = hardware.rail(path, facing, 2.0)
-    return path, {"rail": made["rail"] + made["rail_post"]}
+    return path, {"beam_white" if row.style == "white" else "rail": made["rail"] + made["rail_post"]}
 
 
 def clamps(kit, foot, tops):
@@ -148,7 +148,7 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
             z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
         z = z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)
         if k in (0, len(shape) - 1):
-            z = np.maximum(np.minimum(z, level(dem, at, z) - 0.15), z - HANG)
+            z = np.maximum(np.minimum(z, level(dem, at, z) - 0.15), z - max(HANG, 1.6 * tall))
         points.append(to_track(np.c_[at, z], origin))
     p = np.stack(points, 1)
     along, across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1))], np.r_[0, np.cumsum(np.hypot(np.diff(shape[:, 0]) * wide, np.diff(shape[:, 1])))]

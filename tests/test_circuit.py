@@ -1,3 +1,4 @@
+import csv
 import json
 import pickle
 from itertools import pairwise
@@ -197,3 +198,39 @@ def test_no_white_line_lies_on_the_gutter_beside_a_sidewalk(folder):
         for shift in (-0.5, 0, 0.5):
             gap = front.query(line + side * shift * width)[0]
             assert (gap > footpath.GUTTER - 0.02).all(), (kind, points[0], round(float(gap.min()), 2))
+
+
+def test_no_street_tree_stands_on_the_paving_of_a_side_road():
+    rings = [np.array(ring, float)[:, :2] for ring in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).values()]
+    with open(DATA / "trees.csv", encoding="utf-8", newline="") as file:
+        spots = np.array([[float(row["east"]), float(row["north"])] for row in csv.DictReader(file)])
+    assert len(spots) > 100
+    assert not any(inside_polygon(spots, ring).any() for ring in rings)
+
+
+def test_no_wall_or_fence_closes_a_side_road():
+    rings = [np.array(ring, float)[:, :2] for name, ring in json.loads((DATA / "junctions.json").read_text(encoding="utf-8")).items() if name.startswith("side_")]
+    with open(DATA / "structures.csv", encoding="utf-8", newline="") as file:
+        rows = [row for row in csv.DictReader(file) if row["kind"] in ("garden", "pickets", "net", "pipes")]
+    assert len(rows) > 50
+    for row in rows:
+        path = np.array([[float(v) for v in spot.split(":")[:2]] for spot in row["points"].split(";")])
+        spots = structures.evened(path, 0.25)
+        for ring in rings:
+            assert inside_polygon(spots, ring).sum() * 0.25 <= 1.5, row["points"][:40]
+
+
+def test_no_yard_is_laid_over_a_bank_or_a_retaining_wall():
+    if not Path("cache/circuit.pkl").exists():
+        pytest.skip("needs the survey")
+    ground = land.wide(Path("cache"), area=circuit.AREA)
+    with open(DATA / "paved.csv", encoding="utf-8", newline="") as file:
+        rows = [row for row in csv.DictReader(file) if row["name"].startswith("yard_") and row["kind"] in ("lot", "concrete", "gravel")]
+    for row in rows:
+        ring = np.array([[float(v) for v in spot.split(":")[:2]] for spot in row["points"].split(";")])
+        east, north = np.meshgrid(*(np.arange(ring[:, k].min(), ring[:, k].max(), 0.5) for k in range(2)))
+        spots = np.c_[east.ravel(), north.ravel()]
+        spots = spots[inside_polygon(spots, ring)] + ORIGIN
+        rise = [ground.sample(*(spots + step).T) - ground.sample(*(spots - step).T) for step in ([0.4, 0], [0, 0.4])]
+        steep = np.nansum(np.hypot(*rise) / 0.8 > 0.8) * 0.25
+        assert steep <= max(6.0, 0.03 * len(spots) * 0.25), (row["name"], steep)

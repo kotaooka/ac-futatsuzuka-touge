@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import fittings, lumber, station
+from . import fittings, lumber, premises, station
 from .crossing import SHAPES, TIP
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
@@ -761,4 +761,4 @@ def boards(font):
         out[name] = plate(font, (256, 1024), WHITE, [(words, 128, 60, 172, BLUE)])
     out["push"] = plate(font, (128, 512), WHITE, [("押ボタン式", 64, 34, 84, BLUE)], BLUE)
     out["name"] = plate(font, (1024, 256), WHITE, [("二ツ塚峠", 512, 100, 150, BLUE, flat), ("Futatsuzuka Pass", 512, 212, 54, BLUE, flat)])
-    return out | station.signs(fitted, bold, black, kin(font, "narrow"))
+    return out | station.signs(fitted, bold, black, kin(font, "narrow")) | premises.boards(fitted, bold, black, kin(font, "narrow"), kin(font, "brush"))
