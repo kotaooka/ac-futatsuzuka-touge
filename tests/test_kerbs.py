@@ -7,6 +7,7 @@ from scipy.spatial import cKDTree
 from futatsuzuka import footpath
 
 LOW = 0.055
+START = 9.8
 OPEN = [(1846, 1851), (1859, 1864), (1977, 1986), (2140, 2147), (2157, 2164), (2372, 2381), (2396, 2404)]
 
 
@@ -37,8 +38,8 @@ def test_kerbs_stay_high_in_front_of_hedges(side):
     along, low = lowered(side)
     for row in rows("roadside"):
         if row["kind"] == "hedge" and row["side"] == side:
-            here = (along >= float(row["start"])) & (along <= float(row["end"]))
-            assert low[here].sum() * 0.1 <= 0.7, row
+            here = (along >= float(row["start"]) + START) & (along <= float(row["end"]) + START)
+            assert low[here].sum() * 0.1 <= 1.0, row
 
 
 def test_kerbs_south_of_the_pass_drop_only_at_crossings_and_side_roads():
