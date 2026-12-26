@@ -95,7 +95,7 @@
 | 路面と東京都の 0.25 m 標高の差 | 95 % の点で 0.03 m 以内 |
 | 路面と国土地理院の 1 m 標高の差 | 中央値 −0.01 m、95 % の点で 0.07 m 以内 |
 
-道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。秋川街道の分は `data/akigawa/`、永田橋通りの分は `data/circuit/` にあります。合わせて 2,525 件のうち、位置を確認した物が 640 件、推定した物が 1,885 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
+道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。秋川街道の分は `data/akigawa/`、永田橋通りの分は `data/circuit/` にあります。合わせて 2,526 件のうち、位置を確認した物が 641 件、推定した物が 1,885 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
 
 ## 入っているもの
 

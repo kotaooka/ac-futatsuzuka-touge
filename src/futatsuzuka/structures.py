@@ -922,6 +922,9 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "streetlight":
             got = crossing.streetlight(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.2))
+        elif thing.kind == "route":
+            got = crossing.route(foot[0], thing.high, face, thing.style)
+            hits.append(post(foot[0], 0.17))
         elif thing.kind == "gantry":
             got = crossing.gantry(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.25))

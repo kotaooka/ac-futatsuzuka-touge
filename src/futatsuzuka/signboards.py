@@ -533,6 +533,36 @@ def stops(font):
     return {key: image.resize([2 ** round(np.log2(side) + 0.1) for side in image.size], Image.LANCZOS) for key, image in out.items()}
 
 
+def badge(draw, x, y, radius, fill, edge=None):
+    turn = np.radians(np.arange(6) * 60)
+    draw.polygon([(x + radius * 1.12 * np.cos(v), y + radius * np.sin(v)) for v in turn], fill=fill, outline=edge, width=6)
+
+
+def ahead(bold, narrow, size=1024):
+    blue, green = (16, 92, 186), (0, 112, 78)
+    image = Image.new("RGB", (size, size), blue)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle([10, 10, size - 11, size - 11], 24, outline=WHITE, width=9)
+    fitted(image, bold, "福", 130, 160, 150, WHITE, 120)
+    fitted(image, bold, "生", 300, 160, 150, WHITE, 120)
+    fitted(image, narrow, "Fussa", 215, 282, 104, WHITE, 230)
+    draw.rounded_rectangle([414, 76, 984, 312], 16, fill=green, outline=WHITE, width=8)
+    draw.rounded_rectangle([444, 122, 580, 266], 14, outline=WHITE, width=8)
+    fitted(image, narrow, "C4", 512, 194, 96, WHITE, 104)
+    fitted(image, bold, "圏央道", 780, 146, 108, WHITE, 350)
+    fitted(image, narrow, "KEN-O EXP", 780, 254, 80, WHITE, 350)
+    fitted(image, bold, "八王子", 776, 494, 140, WHITE, 360)
+    fitted(image, narrow, "Hachioji", 776, 616, 104, WHITE, 300)
+    draw.polygon([(215, 346), (290, 470), (248, 470), (248, 960), (182, 960), (182, 470), (140, 470)], fill=WHITE)
+    draw.polygon([(248, 726), (770, 726), (770, 690), (900, 780), (770, 870), (770, 834), (248, 834)], fill=WHITE)
+    draw.line([(248, 726), (248, 834)], fill=blue, width=8)
+    fitted(image, bold, "山田通り", 460, 780, 76, blue, 330)
+    for x, y, number in ((215, 594, "184"), (706, 780, "185")):
+        badge(draw, x, y, 74, blue, WHITE)
+        fitted(image, narrow, number, x, y, 66, WHITE, 104)
+    return image
+
+
 def streets(font):
     flat, blue, out = {"upright": False}, (22, 92, 190), {}
     bold, narrow = (kin(font, style) for style in ("bold", "narrow"))
@@ -570,6 +600,7 @@ def streets(font):
             fitted(image, bold, letter, middle - wide / 2 + (k + 0.5) * wide / len(words), 92, 112, blue)
         fitted(image, narrow, roman, middle, 190, 76, blue, wide)
         out[f"guide_{key}"] = image
+    out["route_fussa"] = ahead(bold, narrow)
     hazard = Image.new("RGB", (64, 512), (232, 182, 26))
     for y in range(-128, 640, 128):
         ImageDraw.Draw(hazard).polygon([(0, y + 64), (64, y), (64, y + 64), (0, y + 128)], fill=INK)

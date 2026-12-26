@@ -68,6 +68,15 @@ def pointed(centre, face, style, back=False):
     return plate, hardware.wound(q.reshape(-1, 3), np.tile([[0, 0], [1, 0], [1, 1], [0, 1]], (len(p), 1)).astype(float), np.repeat(n, 4, 0), t)
 
 
+def route(foot, high, face, style, wide=1.46, tall=1.22, reach=1.5):
+    side, back = np.cross(UP, face), face * 0.13
+    out = {"steel": [hardware.lathe(foot, UP, [0.085, 0.085, 0.0], [-0.6, high - 0.14, high - 0.12], 18)]}
+    for drop in (0.4, 1.04):
+        level = foot + UP * (high - drop) + back
+        out["steel"] += [hardware.rod(level - side * 0.16, level + side * (reach + wide * 0.4), 0.03, 10), hardware.block(level - back * 0.5, (side, UP, face), (0.24, 0.09, 0.2))]
+    return merged(out, board(foot + side * reach + UP * (high - tall / 2) + face * 0.19, face, wide, tall, style))
+
+
 def striped(foot, high, width=0.12):
     return hardware.block(foot + UP * high / 2, (np.array([1.0, 0, 0]), UP, np.array([0, 0, 1.0])), (width, high, width))
 
