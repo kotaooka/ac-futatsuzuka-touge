@@ -529,6 +529,20 @@ def creepers(branches):
     return out
 
 
+def quiet(image, floor=26.0, keep=0.62, hue=(0.96, 1.24, 0.62)):
+    a = np.asarray(image.convert("RGBA"), float)
+    solid = (a[..., 3] > 100).astype(float)
+    share = np.maximum(gaussian_filter(solid, 1.6), 1e-3)[..., None]
+    even = gaussian_filter(a[..., :3] * solid[..., None], (1.6, 1.6, 0)) / share
+    calm = np.median([np.roll(a[..., :3], (y, x), (0, 1)) * np.roll(solid, (y, x), (0, 1))[..., None] + even * (1 - np.roll(solid, (y, x), (0, 1))[..., None]) for y in (-1, 0, 1) for x in (-1, 0, 1)], axis=0)
+    calm = 0.6 * calm + 0.4 * even
+    light = calm.mean(-1, keepdims=True)
+    own = even / np.maximum(even.mean(-1, keepdims=True), 1.0)
+    dark = np.clip(1 - light / 40, 0, 1)
+    colour = (own * (1 - dark) + np.array(hue) * dark) * (floor + keep * light)
+    return Image.fromarray(np.dstack([np.clip(colour, 0, 255), a[..., 3]]).astype(np.uint8), "RGBA")
+
+
 def foliage_sheets(cache):
     branches, stock = Path(cache) / "branches", Path(cache) / "cc0"
     needles, leaves = Image.new("RGBA", (2048, 1024)), Image.new("RGBA", (2048, 2048))
@@ -540,6 +554,25 @@ def foliage_sheets(cache):
     for name, source, tint in (("bark_conifer", "japanese_cedar_bark", (0.76, 0.86, 1.0)), ("bark_leafy", "jolcham_oak_bark_01", (0.78, 0.8, 0.84))):
         bark = Image.open(stock / source / "Diffuse.jpg").convert("RGB").resize((512, 1024), Image.LANCZOS)
         out[name] = toned(bark, tint)
+    return out
+
+
+def stand(conifers, leaves, size=(2048, 512), count=46, seed=61):
+    rng = np.random.default_rng(seed)
+    wide, high = size
+    out = Image.new("RGBA", size)
+    cell = conifers.width // 4
+    order = np.linspace(0, 1, count)
+    for k, near in enumerate(order):
+        sheet = conifers if rng.random() < 0.7 else leaves
+        pick = int(rng.integers(0, 4))
+        tree = sheet.crop((cell * pick, 0, cell * (pick + 1), sheet.height))
+        tall = int(high * rng.uniform(0.72, 0.98) * (1.0 - 0.22 * near))
+        tree = tree.resize((int(tall * (0.36 if sheet is conifers else 0.6)), int(tall * 1.35)), Image.LANCZOS).crop((0, 0, int(tall * (0.36 if sheet is conifers else 0.6)), tall))
+        tree = toned(tree, rng.uniform(0.86, 1.14) * (0.8 + 0.25 * near) * np.array([1.0, 1.0, 1.0]))
+        x = int((k * 0.618034 % 1) * wide)
+        for shift in (0, -wide):
+            out.alpha_composite(tree, (max(x + shift, 0), high - tall), (max(-(x + shift), 0), 0)) if x + shift + tree.width > 0 else None
     return out
 
 
@@ -647,6 +680,9 @@ def pictures(cache):
     out["shrub"], out["creeper"] = shrub_sheet(branches), creepers(branches)
     for name in ("far_conifer", "far_leafy"):
         out[name] = Image.open(branches / f"{name}.png").convert("RGBA")
+    out["far_conifer"] = quiet(out["far_conifer"])
+    out["far_leafy"] = quiet(out["far_leafy"], 18.0, 0.95, (0.98, 1.22, 0.7))
+    out["far_stand"] = stand(out["far_conifer"], out["far_leafy"])
     out["tuft"] = toned(Image.open(branches / "grass.png").convert("RGBA"), (0.7, 0.87, 0.58), 1.1)
     out["white"], out["yellow"] = paint_line((214, 214, 206), 3), paint_line((206, 124, 44), 4)
     out["yellow_deep"] = paint_line((206, 92, 30), 4)

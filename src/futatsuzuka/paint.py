@@ -175,9 +175,11 @@ def paint(field, key, pixels=2048, coarse=256):
     strip = smooth(gap, 0.85, 0.55)
     grass = np.clip(verge * (0.15 + 0.85 * weedy) * smooth(mid + 0.6 * small, -1.4, 0.4) + open_grass * (1 - strip), 0, 1) * (1 - steep)
     dirt2 = np.maximum(smooth(small + 0.6 * mid, 0.7, 1.8), 0.55 * strip * smooth(small + 0.4 * mid, -0.8, 0.6)) * (1 - steep) * (1 - grass)
-    ground_mask = np.stack([(1 - steep) * (1 - grass) * (1 - dirt2), grass, steep, dirt2], -1)
+    cover = smooth(mid + 0.5 * big + 0.3 * small, -0.7, 0.9)
+    ground_mask = np.stack([(1 - steep) * (1 - grass) * (1 - dirt2) + 0.2 * steep * (1 - cover), grass + 0.6 * steep * cover, 0.3 * steep, dirt2 + steep * (0.1 + 0.4 * (1 - cover))], -1)
     shade = 0.5 * (1 + 0.10 * big + 0.09 * mid + 0.05 * small)
     ground = np.stack([shade * 0.84, shade * 0.98, shade * 0.78], -1)
+    ground = ground * (1 + 0.45 * steep[..., None])
     green = (0.25 * smooth(mid + small * 0.5, 0.1, 1.5) * steep)[..., None]
     ground = ground * (1 - green) + np.array([0.36, 0.50, 0.24]) * green
 

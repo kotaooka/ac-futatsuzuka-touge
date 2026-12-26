@@ -119,6 +119,16 @@ def footing(face, toe):
     return face[:, :1] + flat / np.maximum(long, 1e-6) * reach - UP * FOOT
 
 
+def rested(face, high=0.4):
+    drop = np.linalg.norm(face - face[:, :1], axis=-1).mean(0)
+    k = int(np.clip(np.searchsorted(drop, high), 1, face.shape[1] - 3))
+    way = gaussian_filter1d(face[:, k] - face[:, k + 2], 2.0, axis=0, mode="nearest") / 2
+    out = face.copy()
+    for j in range(k):
+        out[:, j] = face[:, k] + way * (k - j)
+    return out
+
+
 def crest(p, dem, origin, deep=0.6):
     ground = dem.sample(p[:, -1, 0] + origin[0], origin[1] - p[:, -1, 2])
     top = p[:, -1:].copy()
@@ -128,6 +138,7 @@ def crest(p, dem, origin, deep=0.6):
 
 def wall(road, row, dem, origin):
     p, n, face = fronted(road, row, dem, origin)
+    face = rested(face) if row.style in LUMPS and face.shape[1] > 6 else face
     rim = crest(p, dem, origin)
     face = np.concatenate([footing(face, row.offsets[0]), face, rim], 1)
     normal = np.concatenate([n[:, :1], n, n[:, -1:]], 1)

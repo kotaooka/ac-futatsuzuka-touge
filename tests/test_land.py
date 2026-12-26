@@ -300,7 +300,7 @@ def test_a_wooded_hill_far_off_gets_a_bumpy_top_of_tree_crowns():
     points, tris = land.crowned(corners, quads)
     rise = points[:, 1] - 0.3 * points[:, 0]
     inner = (points[:, 0] > 60) & (points[:, 0] < 440) & (points[:, 2] < -60) & (points[:, 2] > -440)
-    assert 1.5 < rise[inner].std() < 5
+    assert 0.7 < rise[inner].std() < 2
     assert abs(rise[inner].mean()) < 1.5
     assert (np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])[:, 1] > 0).all()
 
@@ -341,3 +341,33 @@ def test_the_bank_of_a_yard_does_not_reach_into_a_wall():
     points = np.array([[3.0, 3.0, 6.5], [3.0, 5.0, 6.5], [4.0, 3.0, 4.2]])
     assert np.allclose(land.lowered(points, [face], dem)[:, 2], [5.0, 6.5, 4.2])
     assert points[0, 2] == 6.5
+
+
+def test_rows_of_trees_stand_only_on_wooded_hills():
+    g = np.arange(-400, 401, land.COARSE)
+    x, y = np.meshgrid(g, g)
+    high = np.maximum(x, 0) * 0.5
+    cells = np.arange((len(g) - 1) ** 2)
+    points, uv, normal, tris, owner = land.stands(x, y, high, cells, (x > 0).astype(float))
+    assert len(points) and points[:, 0].min() > -land.COARSE - land.STAND[0] / 2
+    ground = np.maximum(points[:, 0], 0) * 0.5
+    low = uv[:, 1] > 0.5
+    assert np.median(points[low, 1] - ground[low]) < 0 < np.median(points[~low, 1] - ground[~low])
+    assert len(owner) == len(tris) and tris.max() == len(points) - 1
+    assert (normal[:, 1] > 0).all()
+
+
+def test_the_canopy_photo_keeps_no_black_holes():
+    photo = np.full((64, 64, 3), 60.0)
+    photo[10:30, 10:30] = 6.0
+    made = land.evened(photo, 0.5)
+    assert made[20, 20].mean() > 2.5 * 6
+    assert made[40, 40].mean() > made[20, 20].mean()
+
+
+def test_no_row_of_trees_stands_where_the_near_ground_is():
+    g = np.arange(-400, 401, land.COARSE)
+    x, y = np.meshgrid(g, g)
+    cells = np.arange((len(g) - 1) ** 2)
+    points = land.stands(x, y, x * 0.5, cells, np.ones(x.shape), taken=lambda spots: spots[:, 0] < 0)[0]
+    assert len(points) and points[:, 0].min() > -2

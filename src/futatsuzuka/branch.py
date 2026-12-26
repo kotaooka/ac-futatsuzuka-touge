@@ -13,8 +13,10 @@ from . import (
     circuit,
     divide,
     drawn,
+    dwelling,
     floors,
     forest,
+    hardware,
     junction,
     kit,
     kn5,
@@ -42,7 +44,7 @@ class Extension:
         saved = pickle.loads((CACHE / f"{name}.pkl").read_bytes())
         d = np.load(CACHE / f"{name}_dem.npz")
         self.shapes = list(junction.load(folder / "junctions.json").values())
-        self.things = structures.load(folder / "structures.csv")
+        self.things = [dwelling.converted(thing, saved["road"].centre - ORIGIN) for thing in structures.load(folder / "structures.csv")]
         fine = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), [*self.shapes, *crossing])
         for thing in self.things:
             if thing.kind == "store":
@@ -55,6 +57,10 @@ class Extension:
         wide = land.wide(CACHE, area=self.plan.AREA)
         walks = [pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS]
         fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in (*land.YARDS, "plain") and kind not in pavement.KINDS])
+        middle = self.road.centre - ORIGIN
+        for thing in self.things:
+            if thing.kind == "house":
+                thing.extra["far"] = bool(np.hypot(*(middle - thing.points[:, :2].mean(0)).T).min() > dwelling.NEAR_ROAD)
         self.fine = fine
         self.ground = land.Layered(fine, wide)
         self.surface = roadside.load_surface(folder / "surface.csv")
@@ -111,6 +117,7 @@ class Extension:
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]
         meshes = parts.tiled(meshes)
+        meshes += seams(floor, getattr(plan, "SEAMS", ()))
         for mesh in meshes:
             mesh.name += f"_{self.name[:2]}"
         akigawa.repainted(materials)
@@ -118,6 +125,25 @@ class Extension:
         textures = parts.own_names(materials, textures, self.name[:2])
         used = {name for m in materials for name in m.textures.values()}
         return {name: data for name, data in textures.items() if name in used}, materials, meshes
+
+
+def facing_up(p, tris):
+    turn = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1].sum()
+    return tris if turn > 0 else tris[:, ::-1]
+
+
+def seams(floor, lines, wide=0.7, deep=0.035, origin=ORIGIN):
+    out = []
+    for number, line in enumerate(lines):
+        line = land.dense_edge(np.c_[np.array(line, float), np.zeros(len(line))], 0.3)[:, :2]
+        way = np.gradient(line, axis=0)
+        side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None]
+        spots = line[:, None] + side[:, None] * (np.linspace(-wide, wide, 9)[None, :, None])
+        level = floor.sample(spots[..., 0] + origin[0], spots[..., 1] + origin[1])
+        level = np.min([np.roll(level, k, 1)[:, 1:-1] for k in (-1, 0, 1)], axis=0) - deep
+        p = np.c_[spots[:, 1:-1, 0].ravel(), level.ravel(), -spots[:, 1:-1, 1].ravel()]
+        out.append(kn5.Mesh(f"SKIRT_SEAM_{number}", p, p[:, [0, 2]] / 4.0, facing_up(p, hardware.lattice(len(line), 7)), "lane", normal=np.tile([0.0, 1.0, 0.0], (len(p), 1)), shadows=False))
+    return out
 
 
 def hashed(hold, thing, known):

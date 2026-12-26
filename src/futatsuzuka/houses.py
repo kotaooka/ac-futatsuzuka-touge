@@ -1,6 +1,6 @@
 import numpy as np
 
-from . import facade, forecourt, hardware
+from . import dwelling, facade, forecourt, hardware
 from .mesh import to_track
 
 UP = hardware.UP
@@ -70,7 +70,7 @@ def gutter(a, b, drop, base, skin):
     return {skin: pipe}
 
 
-def wall_windows(a, b, base, top, wall, rng, front, seen):
+def wall_windows(a, b, base, top, wall, rng, front, seen, taken=None):
     flat = (b - a) * [1, 0, 1]
     long, way = np.linalg.norm(flat), hardware.unit(flat)
     n = np.cross(way, UP)
@@ -83,11 +83,12 @@ def wall_windows(a, b, base, top, wall, rng, front, seen):
         for k in range(bays):
             pick, lit, shift = rng.random(3)
             cells = rng.integers(0, facade.PANES, 2)
-            if long < 1.8 or pick < (0.12 if front else 0.34):
+            dress = rng.random()
+            if long < 1.8 or pick < (0.05 if front else 0.2):
                 continue
-            if level == 0 and front and pick > 0.55 and long / bays > 2.3:
+            if level == 0 and front and pick > 0.4 and long / bays > 2.3:
                 wide, high, sill = 1.72, 1.95, 0.42
-            elif pick < 0.55:
+            elif pick < (0.36 if front else 0.55):
                 wide, high, sill = 0.74, 0.86, 1.2
             else:
                 wide, high, sill = 1.66, 1.12, 0.92
@@ -97,11 +98,24 @@ def wall_windows(a, b, base, top, wall, rng, front, seen):
             at = a * [1, 0, 1] + way * long * (k + 0.5 + (shift - 0.5) * 0.24) / bays + UP * (foot + sill + high / 2)
             if seen and not seen(facade.pane(at, way, n, wide, high)[0]):
                 continue
-            merged(out, facade.sash(at, way, n, wide, high, 1 if wide < 1 else 2, lit < facade.LIT, cells, FRAMES.get(wall, "sash_dark"), 0.16 if wide > 1 and sill + high + 0.3 < rise else 0.0))
+            skin = FRAMES.get(wall, "sash_dark")
+            roomy = wide > 1 and sill + high + 0.34 < rise
+            boxed = roomy and dress < 0.62
+            merged(out, facade.sash(at, way, n, wide, high, 1 if wide < 1 else 2, lit < facade.LIT, cells, skin, 0.16 if roomy and not boxed else 0.0))
+            if taken is not None:
+                taken.add(at + UP * 0.15, wide * (2.1 if boxed else 1), high + 0.5)
+            if boxed:
+                left, right = ((at - a * [1, 0, 1]) @ way) - wide / 2, long - ((at - a * [1, 0, 1]) @ way) - wide / 2
+                spare = min(left, right, (long / bays - wide) / 2 - 0.36 * long / bays * 0.24)
+                merged(out, dwelling.shutters(at, way, n, wide, high, 1 if dress < 0.3 else 0, spare if dress < 0.3 else 0, skin))
+            elif wide < 1 and level == 0 and dress < 0.5:
+                merged(out, dwelling.grille(at, way, n, wide, high, "fine_white" if skin == "sash_white" else "fine_dark"))
+            elif wide > 1 and level and dress > 0.8:
+                merged(out, dwelling.guard(at, way, n, wide, high, "fine_white" if skin == "sash_white" else "fine_dark"))
     return out
 
 
-def body(ring, tops, base, wall, rng, seen):
+def body(ring, tops, base, wall, rng, seen, taken=None, lower=(None, None)):
     out, skin = {}, []
     middle = ring.mean(0)
     faces = []
@@ -113,7 +127,14 @@ def body(ring, tops, base, wall, rng, seen):
     long = [np.linalg.norm((b - a) * [1, 0, 1]) for a, b, _, _ in faces]
     for (a, b, n, crown), size in zip(faces, long, strict=True):
         low = [a * [1, 0, 1] + UP * (base + FOOT), b * [1, 0, 1] + UP * (base + FOOT)]
-        points = np.array([low[0], low[1], b, *([crown] if crown is not None else []), a])
+        under, split = lower
+        if under:
+            line = [p * [1, 0, 1] + UP * (base + split) for p in (a, b)]
+            out.setdefault(f"wall_{under}", []).append(upright(np.array([low[0], low[1], line[1], line[0]]), n, SHEET, base + split))
+            merged(out, dwelling.belt(a, b, n, base + split, "trim_white" if under not in ("timber", "navy") else "sash_dark", 0.04 if split > 2 else 0.014))
+        else:
+            line = low
+        points = np.array([line[0], line[1], b, *([crown] if crown is not None else []), a])
         out.setdefault(f"wall_{wall}", []).append(upright(points, n, SHEET, ring[:, 1].max()))
         foot = np.array([low[0] - UP * (FOOT + 1.2), low[1] - UP * (FOOT + 1.2), low[1], low[0]]) + n * 0.02
         out.setdefault("wall_concrete", []).append(upright(foot, n, SHEET, base + FOOT))
@@ -121,7 +142,7 @@ def body(ring, tops, base, wall, rng, seen):
         skin.append(upright(np.array([low[0] - UP * 1.6, low[1] - UP * 1.6, b, a]), n, SHEET, 0))
         order = (a, b) if np.cross(hardware.unit(b - a), UP) @ n > 0 else (b, a)
         if seen is not BLIND:
-            merged(out, wall_windows(*order, base, min(a[1], b[1]), wall, rng, size >= max(long) - 0.4, seen))
+            merged(out, wall_windows(*order, base, min(a[1], b[1]), wall, rng, size >= max(long) - 0.4, seen, taken))
         way = hardware.unit((order[1] - order[0]) * [1, 0, 1])
         for end in order:
             corner = end * [1, 0, 1] + UP * (base + FOOT + min(a[1], b[1])) / 2 + n * 0.012
@@ -259,6 +280,125 @@ def clear_of(doorway, base, seen):
     return look
 
 
+class Dressing:
+    def __init__(self):
+        self.taken, self.lower, self.seen, self.out = dwelling.Placed(), (None, None), None, {}
+        self.rich = False
+
+    def finished(self, faces, ridge, along, hipped, leaning):
+        out = self.out
+        if not self.rich:
+            return out
+        rng, base, thing = self.rng, self.base, self.thing
+        sides = [k for k in range(4) if k != self.look]
+        meter = max(sides, key=lambda k: np.linalg.norm(faces[k][1] - faces[k][0]))
+        for k, (a, b, n, crown) in enumerate(faces):
+            a, b = (a, b) if np.cross(hardware.unit((b - a) * [1, 0, 1]), UP) @ n > 0 else (b, a)
+            if k != self.look:
+                merged(out, dwelling.fittings(a, b, n, base, min(a[1], b[1]), self.taken, rng, k == meter))
+            merged(out, dwelling.underfloor(a, b, n, base))
+            if crown is not None and crown[1] - max(a[1], b[1]) > 1.15:
+                merged(out, dwelling.louver(crown - UP * 0.72, hardware.unit((b - a) * [1, 0, 1]), n))
+        level = thing.extra.get("steps", [None] * 4)[3]
+        if level is not None and base - 0.3 < level < base + 0.02 and not any(thing.extra.get("short", [])):
+            merged(out, dwelling.strip(np.array([a for a, *_ in faces]), base))
+        if self.bottle is not None:
+            merged(out, dwelling.bottles(*self.bottle))
+        eave = faces[0][0][1]
+        span = np.linalg.norm((faces[1][1] - faces[1][0]) * [1, 0, 1])
+        if not leaning and ridge - base > 4.5 and rng.random() < 0.62:
+            middle = np.mean([a for a, *_ in faces], 0) * [1, 0, 1] + UP * (ridge + THICK)
+            long = np.linalg.norm((faces[0][1] - faces[0][0]) * [1, 0, 1])
+            foot = middle + along * (0.0 if hipped else rng.uniform(-0.3, 0.3) * long)
+            across = np.cross(along, UP)
+            out.setdefault("antenna", []).append(dwelling.antenna(foot, rng))
+            out["antenna"].append(dwelling.stays(foot, along, across, (ridge - eave) / max(span / 2, 0.5)))
+        return out
+
+
+def dressing(thing, ring, base, wall, roof, extras, doorway, seen):
+    made = Dressing()
+    made.seen = seen
+    if seen is BLIND or "open" in extras or thing.extra.get("far"):
+        return made
+    made.rich, made.base, made.thing = True, base, thing
+    made.rng = rng = dwelling.seeded(ring[0], 3)
+    toward = facing(thing.facing)
+    middle = ring.mean(0)
+    sides = []
+    for a, b in zip(ring, np.roll(ring, -1, 0), strict=True):
+        n = hardware.unit(np.cross(b - a, UP) * [1, 0, 1])
+        sides.append((a, b, n if n @ (((a + b) / 2 - middle) * [1, 0, 1]) > 0 else -n))
+    made.look = int(np.argmax([n @ toward for _, _, n in sides]))
+    a, b, n = sides[made.look]
+    a, b = (a, b) if np.cross(hardware.unit((b - a) * [1, 0, 1]), UP) @ n > 0 else (b, a)
+    way, long, eave = hardware.unit((b - a) * [1, 0, 1]), np.linalg.norm((b - a) * [1, 0, 1]), min(a[1], b[1])
+    lowest = ring[:, 1].min() if "lean" not in extras else min(ring[:, 1])
+    storeys = max(int((lowest - base + 0.9) / STOREY), 1)
+    under, split = dwelling.lower_wall(wall, roof, lowest - base, rng)
+    if under and split is None:
+        split = (lowest - base) / storeys - 0.03
+    if under and (split < FOOT + 0.3 or split > lowest - base - 0.4):
+        under, split = None, None
+    made.lower = under, split
+    skin = FRAMES.get(wall, "sash_dark")
+    tight = any(thing.extra.get("short", []))
+    covered = False
+    rise = (eave - base) / max(int((eave - base + 0.9) / STOREY), 1)
+    double = eave - base >= dwelling.TALL
+    if double and long > 4.6 and not tight and "deck" not in extras and "awning" not in extras:
+        floor = base + rise
+        wide = min(long - 0.5, rng.uniform(3.2, 5.4))
+        at = a * [1, 0, 1] + way * (rng.uniform(wide / 2 + 0.2, long - wide / 2 - 0.2) if long > wide + 0.4 else long / 2)
+        outer = at + n * (dwelling.DEEP + 0.1)
+        quad = np.array([outer - way * wide / 2 + UP * (floor - 0.2), outer + way * wide / 2 + UP * (floor - 0.2), outer + way * wide / 2 + UP * (floor + 1.1), outer - way * wide / 2 + UP * (floor + 1.1)])
+        clear = seen is None or seen(quad)
+        if clear and rng.random() < (0.35 if roof.startswith("kawara") else 0.7):
+            posts = doorway is None or abs(np.dot(doorway[2] - at, way)) > wide / 2 + 0.6
+            merged(made.out, dwelling.balcony(at, way, n, wide, floor, base, skin, made.lower[0] if made.lower[0] and split > 2 else wall, rng, posts))
+            pane = at + UP * (floor + 1.12)
+            high = min(1.95, eave - floor - 0.35)
+            for shift in ((-0.95, 0.95) if wide > 4.3 else (0.0,)):
+                spot = pane * [1, 0, 1] + way * shift + UP * (floor + 0.12 + high / 2)
+                merged(made.out, facade.sash(spot, way, n, 1.7, high, 2, rng.random() < facade.LIT, rng.integers(0, facade.PANES, 2), skin))
+            covered = doorway is not None and not posts
+            before = seen
+
+            def look(quad, before=before):
+                centre, half = quad.mean(0), np.linalg.norm((quad[1] - quad[0]) * [1, 0, 1]) / 2
+                off = (centre - at) * [1, 0, 1]
+                blocked = abs(off @ way) < wide / 2 + half + 0.1 and abs(off @ n) < 0.5 and quad[:, 1].max() > floor - 0.15 and quad[:, 1].min() < floor + 2.4
+                return not blocked and (before is None or before(quad))
+
+            made.seen = look
+        elif clear and roof.startswith("kawara"):
+            pent = base + rise - 0.02
+            merged(made.out, awning(a * [1, 0, 1] + way * 0.3, b * [1, 0, 1] - way * 0.3, n, pent, 0.8, f"roof_{roof}"))
+            covered = True
+
+            def look(quad, before=seen):
+                off = (quad.mean(0) - a) @ n
+                blocked = abs(off) < 0.3 and quad[:, 1].max() > pent - 0.22 and quad[:, 1].min() < pent + 0.12
+                return not blocked and (before is None or before(quad))
+
+            made.seen = look
+    if doorway is not None:
+        made.taken.add(doorway[2] + UP * 1.0, 1.4, 2.2)
+        if not covered and not tight and base + 2.45 < eave:
+            merged(made.out, dwelling.canopy(doorway[2], way, n, base + 2.3, "sash_dark"))
+    level = thing.extra.get("steps", [None] * 4)[3]
+    made.bottle = None
+    if level is not None and level != TAKEN and not tight and long > 6 and rng.random() < 0.7:
+        bays = max(int(long / 3.0), 1)
+        for x in (*(long * k / bays for k in range(bays - 1, 0, -1)), long - 0.55, 0.55):
+            if 0.5 < x < long - 0.5 and abs(x - long * 0.32) > 1.0 and (doorway is None or abs(x - doorway[0]) > 1.5):
+                spot = a * [1, 0, 1] + way * x
+                made.bottle = spot, way, n, min(level + 0.02, base)
+                made.taken.add(spot + UP * (base + 0.7), 0.9, 1.6)
+                break
+    return made
+
+
 def house(thing, seen=None):
     (wall, roof), extras = thing.style.split("+")[0].split("/"), thing.style.split("+")[1:]
     seen = BLIND if BLIND in extras else seen
@@ -273,19 +413,22 @@ def house(thing, seen=None):
     name = f"roof_{roof}"
     doorway = None if seen is BLIND or "open" in extras else door_place(thing, base, seen)
     seen = clear_of(doorway, base, seen)
+    plan = dressing(thing, ring, base, wall, roof, extras, doorway, seen)
+    seen = plan.seen
+    taken, lower = plan.taken, plan.lower
     ends = [(ring[1] + ring[2]) / 2 * [1, 0, 1] + UP * ridge, (ring[3] + ring[0]) / 2 * [1, 0, 1] + UP * ridge]
     along = hardware.unit(ends[0] - ends[1])
     trim = "sash_dark" if roof != "white" else "trim_white"
     if "lean" in extras:
         ring = ring.copy()
         ring[[2, 3], 1] = ridge
-        out, skin, faces = body(ring, [None] * 4, base, wall, rng, seen)
+        out, skin, faces = body(ring, [None] * 4, base, wall, rng, seen, taken, lower)
         rise = hardware.unit(ring[3] - ring[0])
         corners = [ring[0] - along * GABLE - rise * SIDE, ring[1] + along * GABLE - rise * SIDE, ring[2] + along * GABLE + rise * SIDE, ring[3] - along * GABLE + rise * SIDE]
         merged(out, slope(np.array(corners) + UP * THICK, tile, name, trim))
         merged(out, gutter(corners[0] + UP * THICK, corners[1] + UP * THICK, -rise * [1, 0, 1], base, "sash_dark"))
     elif "hip" in extras:
-        out, skin, faces = body(ring, [None] * 4, base, wall, rng, seen)
+        out, skin, faces = body(ring, [None] * 4, base, wall, rng, seen, taken, lower)
         half = min(np.linalg.norm(ring[1] - ring[2]) / 2, np.linalg.norm(ends[0] - ends[1]) / 2 - 0.3)
         a, b = ends[1] + along * half, ends[0] - along * half
         lean = (ridge - ring[0, 1]) / max(np.linalg.norm(ring[1] - ring[2]) / 2, 0.1)
@@ -300,15 +443,20 @@ def house(thing, seen=None):
         for p, q, side in ((grown[0], grown[1], -across), (grown[2], grown[3], across)):
             merged(out, gutter(p, q, side, base, "sash_dark"))
     else:
-        out, skin, faces = body(ring, [None, ends[0], None, ends[1]], base, wall, rng, seen)
+        out, skin, faces = body(ring, [None, ends[0], None, ends[1]], base, wall, rng, seen, taken, lower)
         for k, (p, q) in enumerate(((ring[0], ring[1]), (ring[2], ring[3]))):
             top_p, top_q = (ends[1], ends[0]) if k == 0 else (ends[0], ends[1])
             fall = hardware.unit(p - top_p)
             way = hardware.unit(q - p)
             corners = np.array([p - way * GABLE + fall * SIDE, q + way * GABLE + fall * SIDE, top_q + way * GABLE, top_p - way * GABLE]) + UP * THICK
             merged(out, slope(corners, tile, name, trim))
+            normal = hardware.unit(np.cross(corners[1] - corners[0], corners[3] - corners[0]))
+            normal = normal if normal[1] > 0 else -normal
+            if plan.rich and normal[2] > 0.2 and plan.rng.random() < 0.22:
+                merged(out, dwelling.solar(corners, normal))
             merged(out, gutter(corners[0], corners[1], fall * [1, 0, 1], base, "sash_dark"))
         out.setdefault("ridge_cap", []).append(hardware.rod(ends[0] + along * GABLE + UP * (THICK + 0.03), ends[1] - along * GABLE + UP * (THICK + 0.03), 0.09, 8))
+    merged(out, plan.finished(faces, ridge, along, "hip" in extras, "lean" in extras))
     toward = facing(thing.facing)
     look = int(np.argmax([n @ toward for _, _, n, _ in faces]))
     a, b, n, _ = faces[look]
@@ -436,4 +584,4 @@ def pictures(picture, grain, bricks):
     door[60:430, 104:160] = (128, 140, 144)
     door[230:310, 206:216] = (170, 168, 160)
     out["door_house"] = picture(door)
-    return out | fresh(picture, grain)
+    return out | fresh(picture, grain) | dwelling.pictures(picture, grain)

@@ -599,3 +599,11 @@ def test_the_diamonds_have_whole_corners():
             assert all(np.hypot(*(group[j][2] - group[(j + 1) % 4][3])) < 0.03 for j in range(4))
             checked += 1
     assert checked >= 23
+
+
+def test_the_foot_of_a_stone_wall_runs_straight_into_the_ground():
+    rows = np.linspace(0, 3, 16)
+    face = np.stack([np.stack([np.full(16, float(k)), rows, np.where(rows < 0.3, 0.4, -0.2 * rows)], -1) for k in range(8)])
+    made = verge.rested(face)
+    assert np.abs(np.diff(made[:, :, 2], axis=1)).max() < 0.1
+    assert np.allclose(made[:, 6:], face[:, 6:])

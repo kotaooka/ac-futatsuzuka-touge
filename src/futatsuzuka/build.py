@@ -189,6 +189,12 @@ def by_tile(points, tris):
         yield tuple(int(v) for v in kinds[g]), used, t
 
 
+def raised(normal, share=0.9):
+    lean = 1 - np.clip((normal[:, 1:2] - 0.35) / 0.45, 0, 1)
+    out = normal + lean * share * np.array([0.0, 1.0, 0.0])
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+
+
 def lit(spot, tris, mine):
     return Mesh("x", spot, spot[:, [0, 2]], tris[mine], "x").normals()
 
@@ -220,7 +226,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
     hidden = under_joint(points[:, :2][tris], outlines, shapes)
     near = (cKDTree(road.centre).query(middle)[0] < NEAR) & ~hidden
     spot, soil_spot = to_track(points, origin), to_track(bed, origin)
-    top, soft = lit(spot, tris, paved), lit(soil_spot, tris, ~paved)
+    top, soft = lit(spot, tris, paved), raised(lit(soil_spot, tris, ~paved))
     jobs, meshes = {}, []
     for mesh in road_meshes(road, origin, length=100):
         world = np.c_[mesh.points[:, 0] + origin[0], origin[1] - mesh.points[:, 2], mesh.points[:, 1]]
@@ -269,18 +275,18 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "net": 0.35, "net_white": 0.35, "net_black": 0.35, "net_birds": 0.45, "navi": 0.4, "spray_gold": 0.45, "spray_dark": 0.45, "spray": 0.45, "spray_azalea": 0.45, "spray_fresh": 0.45, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 110.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "far_stand": 0.45, "net": 0.35, "net_white": 0.35, "net_black": 0.35, "net_birds": 0.45, "navi": 0.4, "spray_gold": 0.45, "spray_dark": 0.45, "spray": 0.45, "spray_azalea": 0.45, "spray_fresh": 0.45, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 110.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0, "fine_dark": 90.0, "fine_white": 90.0, "fine_steel": 90.0, "antenna": 160.0, "bottle": 140.0}
 FROM = {"arm": 110.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
-SAME = {"arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
+SAME = {"fine_dark": "sash_dark", "fine_white": "trim_white", "fine_steel": "steel", "antenna": "steel", "arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
 FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "planting")
 PAINT = ("white", "yellow")
 
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "conifer", "leafy", "far_conifer", "far_leafy"):
+    if name in ("spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "conifer", "leafy", "far_conifer", "far_leafy", "far_stand"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name in ("net", "net_white", "net_black", "net_birds", "navi"):
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
@@ -367,7 +373,7 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
 
 HELD = {"wall": 1.2, "frame": 0.6, "sheet": 1.2}
 BARE = 3.3
-CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450, 1390]], float)
+CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450, 1390], [300, 1500], [-400, 1600]], float)
 
 
 def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False, laid=None):
@@ -379,7 +385,7 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
     for name, parts in land.paved(side_roads, laid or dem, origin, floor, shapes).items():
         solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "greytop": ("1ROAD_GREYTOP", "walk_grey"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
-    meshes += land.outer(cache, origin, ground=beyond, close=CLOSE) if far else []
+    meshes += land.outer(cache, origin, ground=beyond, close=CLOSE, wood=True) if far else []
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
     meshes += merge("1WALL_TREE", "bark_leafy", walls, renderable=False, shadows=False)
     names = {m.material for m in meshes} - set(PAINT)
@@ -398,7 +404,7 @@ def aerial(cache, area=land.HOME):
     return pickle.loads(path.read_bytes())
 
 
-PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, looks.premises, looks.plant, texture)
+PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.dwellings.dwelling, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, looks.premises, looks.plant, texture)
 
 
 def textures(cache):

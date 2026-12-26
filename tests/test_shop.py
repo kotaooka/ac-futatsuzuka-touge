@@ -293,7 +293,8 @@ def test_a_house_has_a_roof_wider_than_its_walls_and_windows_on_the_walls(extra)
 
     ring = np.array([[0.0, 0.0, 106.0], [9.0, 0.0, 106.0], [9.0, 6.0, 106.0], [0.0, 6.0, 106.0]])
     made, skin = houses.house(structures.Thing("house", ring, 100.0, 108.0, "light/slate" + extra, 180.0))
-    roof, wall = (np.concatenate([part[0] for part in made[name]]) for name in ("roof_slate", "wall_light"))
+    roof = np.concatenate([part[0] for part in made["roof_slate"]])
+    wall = np.concatenate([part[0] for part in made["wall_light"] + [part for name in ("wall_navy", "wall_umber", "wall_brickface", "wall_zinc") for part in made.get(name, []) if len(part[0]) == 4]])
     assert (roof.min(0)[[0, 2]] < wall.min(0)[[0, 2]] - 0.3).all() and (roof.max(0)[[0, 2]] > wall.max(0)[[0, 2]] + 0.3).all()
     assert wall[:, 1].max() <= 108.01 and wall[:, 1].min() < 100.5
     panes = np.concatenate([part[0] for name in ("window_pane", "window_glow") for part in made.get(name, [])])

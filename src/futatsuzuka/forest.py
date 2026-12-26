@@ -290,7 +290,7 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     rng = np.random.default_rng(seed)
     lo, hi = road.centre.min(0) - reach, road.centre.max(0) + reach
     spots = jittered(*lo, *hi, step, rng)
-    spots = beside(road, shapes, spots, 0.9, 12)
+    spots = beside(road, shapes, spots, 0.4, 12)
     east, west, north, south = (ground.sample(spots[:, 0] + dx, spots[:, 1] + dy) for dx, dy in ((0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)))
     rise = np.c_[east - west, north - south] / 0.8
     slope = np.hypot(*rise.T)
@@ -298,10 +298,17 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     flat = np.c_[spots, np.zeros(len(spots))]
     steep &= (above(road, held, flat, rng) == flat).all(1)
     spots, rise = spots[steep], rise[steep]
+    face = np.hypot(1.0, np.hypot(*rise.T))
+    many = np.floor(np.minimum(face, 3.5) * 1.6 + rng.random(len(spots))).astype(int)
+    spots, rise = np.repeat(spots, many, 0), np.repeat(rise, many, 0)
+    spots = spots + rng.uniform(-step / 2, step / 2, spots.shape)
     kept = off(np.c_[spots, np.arange(len(spots))], blocks)[:, 2].astype(int)
     spots, rise = spots[kept], rise[kept]
     if not len(spots):
         return []
+    gap = cKDTree(np.concatenate(rims(road, shapes))).query(spots)[0]
+    paved = on_paving(road, shapes, spots)
+    spots, rise, gap = spots[~paved & (gap > 0.3)], rise[~paved & (gap > 0.3)], gap[~paved & (gap > 0.3)]
     out = unit(np.c_[-rise[:, 0], np.ones(len(rise)), rise[:, 1]])
     foot = to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin) + out * rng.uniform(0.08, 0.22, len(spots))[:, None]
     leaf = unit(out + rng.uniform(-TILT, TILT, out.shape))
@@ -309,7 +316,7 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     down = np.cross(along, leaf)
     turn = rng.uniform(0, 2 * np.pi, len(spots))[:, None]
     a, b = along * np.cos(turn) + down * np.sin(turn), down * np.cos(turn) - along * np.sin(turn)
-    half = size * rng.uniform(0.7, 1.25, len(spots))[:, None] / 2
+    half = np.minimum(size * rng.uniform(0.7, 1.25, len(spots)) / 2, 0.72 * gap)[:, None]
     p = np.stack([foot - a * half - b * half, foot + a * half - b * half, foot + a * half + b * half, foot - a * half + b * half], 1)
     u0, v0, u1, v1 = trees.LEAF_CELLS[rng.integers(0, len(trees.LEAF_CELLS), len(spots))].T
     uv = np.stack([np.c_[u0, v1], np.c_[u1, v1], np.c_[u1, v0], np.c_[u0, v0]], 1)

@@ -7,7 +7,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from pyproj import Transformer
-from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
+from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import (
+    gaussian_filter,
+    gaussian_filter1d,
+    grey_closing,
+    map_coordinates,
+    minimum_filter,
+)
 from scipy.spatial import Delaunay, cKDTree
 
 from .drawn import Floor
@@ -24,8 +31,12 @@ ZOOM = 14
 REACH = 4000.0
 COARSE = 50.0
 CANOPY = 17.0
-FINE = 9
-CROWN = 2.3
+FINE = 6
+CROWN = 1.1
+STAND = 46.0, 11.5
+ROWS = 13.0
+STANDING = 3400.0
+HILL = 20.0, 12.0
 NEARBY = 1800.0
 BLOCK = 700.0
 SHEET = 400
@@ -125,13 +136,55 @@ def crowned(corners, quads, fine=FINE, crown=CROWN, seed=4):
     return merged, same.ravel()[tris]
 
 
-def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None):
+def stands(x, y, high, cells, wooded, seed=9, steps=2, land=None, taken=None):
+    rng = np.random.default_rng(seed)
+    long, tall = STAND
+    land = high if land is None else land
+    level, lift = (RegularGridInterpolator((y[:, 0], x[0]), a, bounds_error=False, fill_value=None) for a in (gaussian_filter(np.maximum(high, land), 0.6), np.maximum(high - land, 0)))
+    low = np.stack([x[:-1, :-1].ravel()[cells], y[:-1, :-1].ravel()[cells]], -1)
+    many = max(round(COARSE / ROWS * COARSE / long * 1.15), 1)
+    spot = np.repeat(low, many, 0) + rng.random((len(low) * many, 2)) * COARSE
+    owner = np.repeat(np.arange(len(low)), many)
+    grown = RegularGridInterpolator((y[:, 0], x[0]), wooded, bounds_error=False, fill_value=0.0)
+    around = spot[:, None] + np.array([[0, 0], [long / 2, 0], [-long / 2, 0], [0, long / 2], [0, -long / 2]])
+    held = grown(around[..., ::-1].reshape(-1, 2)).reshape(-1, 5)
+    held = (held[:, 0] > 0.6) & (held.min(1) > 0.3)
+    if taken is not None:
+        held &= ~taken(around.reshape(-1, 2)).reshape(-1, 5).any(1)
+    spot, owner = spot[held], owner[held]
+    east, north = (level(spot[:, ::-1] + d) - level(spot[:, ::-1] - d) for d in ([0, 20.0], [20.0, 0]))
+    rise = np.c_[east, north] / 40.0
+    steep = np.hypot(*rise.T)
+    turn = np.where(steep > 0.12, np.arctan2(rise[:, 0], -rise[:, 1]) + rng.normal(0, 0.3, len(spot)), rng.uniform(0, np.pi, len(spot)))
+    way = np.c_[np.cos(turn), np.sin(turn)]
+    f = np.linspace(-0.5, 0.5, steps + 1)
+    size = rng.uniform(0.85, 1.2, len(spot))
+    at = spot[:, None] + way[:, None] * (f[None] * long * size[:, None])[..., None]
+    foot = level(at[..., ::-1].reshape(-1, 2)).reshape(at.shape[:2]) - 2.5
+    top = foot + (tall * size + 0.35 * np.clip(CANOPY - lift(spot[:, ::-1]), 0, CANOPY) * (0 if land is high else 1))[:, None]
+    p = np.stack([np.c_[at.reshape(-1, 2), z.ravel()] for z in (foot, top)], 1).reshape(-1, 3)
+    shift = rng.random(len(spot))[:, None]
+    u = np.repeat((f[None] + 0.5 + shift).ravel(), 2)
+    uv = np.c_[u, np.tile([1.0, 0.01], len(u) // 2)]
+    out = np.c_[-rise, np.ones(len(rise)) * 1.3]
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    normal = to_track(np.repeat(out, 2 * (steps + 1), 0), (0, 0))
+    k = np.arange(steps) * 2
+    one = np.concatenate([np.c_[k, k + 2, k + 3], np.c_[k, k + 3, k + 1]])
+    one = np.concatenate([one, one[:, ::-1]])
+    tris = (one[None] + np.arange(len(spot))[:, None, None] * 2 * (steps + 1)).reshape(-1, 3)
+    return to_track(p, (0, 0)), uv, normal, tris, np.repeat(owner, len(one))
+
+
+def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None, wood=False):
     sample = around(cache, origin)
     g = np.arange(-REACH, REACH + 1, COARSE)
     x, y = np.meshgrid(g, g)
     z = sample((x + origin[0]).ravel(), (y + origin[1]).ravel()).reshape(x.shape)
     slope = np.hypot(*np.gradient(gaussian_filter(z, 1.0), COARSE))
     wooded = np.clip((slope - 0.1) / 0.12, 0, 1)
+    hill = np.maximum(grey_closing(wooded, 5), np.clip((z - minimum_filter(z, 11) - HILL[0]) / HILL[1], 0, 1))
+    wooded = np.maximum(wooded, hill)
     rng = np.random.default_rng(3)
     inside = (x > WEST + inset) & (x < EAST - inset) & (y > SOUTH + inset) & (y < NORTH - inset)
     beside = (x > WEST - COARSE) & (x < EAST + COARSE) & (y > SOUTH - COARSE) & (y < NORTH + COARSE)
@@ -141,7 +194,8 @@ def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None):
     p = to_track(np.stack([x, y, high], -1).reshape(-1, 3), (0, 0))
     i = np.arange(x.size).reshape(x.shape)
     quad = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
-    quad = quad[~inside.ravel()[quad].all(1)]
+    cells = np.flatnonzero(~inside.ravel()[quad].all(1))
+    quad = quad[cells]
     near = np.zeros(len(quad), bool)
     if close is not None:
         near = (cKDTree(close).query(p[quad].mean(1)[:, [0, 2]])[0] < NEARBY) & (wooded.ravel()[quad].mean(1) > 0.5)
@@ -155,6 +209,20 @@ def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None):
         for k in range(block.max() + 1):
             used, tri = np.unique(fine[block == k], return_inverse=True)
             meshes.append(Mesh(f"FAR_canopy_near_{k:02d}", points[used], points[used][:, [0, 2]] / 160.0, tri.reshape(-1, 3), "canopy", normal=smooth[used], shadows=False))
+        if wood:
+
+            def taken(spots):
+                if ground is None:
+                    return (spots[:, 0] > WEST) & (spots[:, 0] < EAST) & (spots[:, 1] > SOUTH) & (spots[:, 1] < NORTH)
+                return np.isfinite(ground.sample(spots[:, 0] + origin[0], spots[:, 1] + origin[1]))
+
+            seen = (cKDTree(close).query(p[quad].mean(1)[:, [0, 2]])[0] < STANDING) & (wooded.ravel()[quad].mean(1) > 0.5)
+            spots, uv, normal, tris, owner = stands(x, y, high, cells[seen], wooded, land=z, taken=taken)
+            block = np.floor(p[quad[seen]].mean(1)[:, [0, 2]] / BLOCK).astype(int)
+            block = np.unique(block, axis=0, return_inverse=True)[1].ravel()[owner]
+            for k in range(block.max() + 1):
+                used, tri = np.unique(tris[block == k], return_inverse=True)
+                meshes.append(Mesh(f"FAR_stand_{k:02d}", spots[used], uv[used], tri.reshape(-1, 3), "far_stand", normal=normal[used], shadows=False))
         quad = quad[~near]
     tris = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
     whole = Mesh("x", p, p[:, [0, 2]] / 160.0, tris, "x")
@@ -191,8 +259,14 @@ def pictures(photo, origin=ORIGIN, area=HOME):
     for name, spot in (("canopy", (150, 330)), ("meadow", (290, -470 + 390))):
         c = (np.arange(1024) + 0.5) / 1024 * 160
         x, y = np.meshgrid(spot[0] + c + origin[0], spot[1] + 160 - c + origin[1])
-        out[name] = Image.fromarray(tiled(summer(photo.sample(x, y))).astype(np.uint8))
+        out[name] = Image.fromarray(tiled(evened(summer(photo.sample(x, y)), 0.5 if name == "canopy" else 1.0)).astype(np.uint8))
     return out
+
+
+def evened(a, keep):
+    light = np.maximum(np.asarray(a, float).mean(-1, keepdims=True), 4.0)
+    middle = light.mean() * 1.12
+    return np.clip(a, 1.5, 255) * (light / middle) ** (keep - 1)
 
 
 def tiled(a, share=0.18):

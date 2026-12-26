@@ -78,3 +78,15 @@ def test_a_tree_on_the_felled_list_is_kept_out_of_the_woods():
     middle = rings[0].mean(0)
     left = forest.off(np.array([[*middle, 6.0], [*(middle + [0.9, -0.6]), 6.0], [*(middle + [9.0, 0.0]), 6.0]]), rings)
     assert left[:, 0].tolist() == [middle[0] + 9.0]
+
+
+def test_a_strip_lies_under_the_joint_of_two_roads():
+    class Step:
+        def sample(self, east, north, order=1):
+            return np.where(np.asarray(north) > 0, 5.0, 5.02)
+
+    made = branch.seams(Step(), [((-3, 0), (3, 0))], origin=(0, 0))[0]
+    assert made.points[:, 1].max() < 5.0
+    turn = np.cross(made.points[made.triangles[:, 1]] - made.points[made.triangles[:, 0]], made.points[made.triangles[:, 2]] - made.points[made.triangles[:, 0]])
+    assert (turn[:, 1] > 0).all()
+    assert made.points[:, 2].min() < -0.3 and made.points[:, 2].max() > 0.3

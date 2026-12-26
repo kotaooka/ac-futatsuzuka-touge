@@ -89,3 +89,10 @@ def test_paving_that_ends_at_sunken_ground_is_lit_as_flat_up_to_its_rim():
 def test_every_plain_road_surface_shines_no_more_than_the_painted_road():
     shine = {name: build.material(name).values["ksSpecular"] for name in ("lane", "road_red", "road_worn", "road_green", "road_pale", "road_lemon")}
     assert set(shine.values()) == {0}
+
+
+def test_a_steep_bank_is_lit_from_the_sky_and_a_level_lot_is_left_alone():
+    made = build.raised(np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]))
+    assert made[0, 1] > 0.6
+    assert np.allclose(made[1], [0, 1, 0])
+    assert np.allclose(np.linalg.norm(made, axis=1), 1)

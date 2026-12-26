@@ -162,7 +162,7 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
         ring, n = p[i], hardware.unit(way.mean(0) * [1, 0, 1])
         k = np.arange(1, len(ring) - 1)
         ends.append(hardware.wound(ring, np.c_[across, ring[:, 1]], np.tile(n, (len(ring), 1)), np.c_[np.zeros(len(k), int), k, k + 1]))
-    made = {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng)]}
+    made = {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng, 0 if tall > TALL else 1)]}
     return made | ({"shrub": [overgrown(p, normal, rng)]} if tall > TALL else {})
 
 
@@ -173,9 +173,9 @@ def overgrown(p, normal, rng):
     return trees.shoots(root[k] - way[k] * 0.12, level, rng, 0.6, 1.15)
 
 
-def leaves(p, normal, rng):
-    quads = np.stack([p[:-1, 1:-2], p[:-1, 2:-1], p[1:, 2:-1], p[1:, 1:-2]], 2).reshape(-1, 4, 3)
-    facing = normal[:-1, 1:-2].reshape(-1, 3)
+def leaves(p, normal, rng, low=1):
+    quads = np.stack([p[:-1, low:-2], p[:-1, low + 1 : -1], p[1:, low + 1 : -1], p[1:, low:-2]], 2).reshape(-1, 4, 3)
+    facing = normal[:-1, low:-2].reshape(-1, 3)
     area = np.linalg.norm(np.cross(quads[:, 1] - quads[:, 0], quads[:, 3] - quads[:, 0]), axis=1)
     k = rng.choice(len(quads), int(area.sum() * SPRAYS), p=area / area.sum())
     f, g = rng.random((2, len(k), 1))
