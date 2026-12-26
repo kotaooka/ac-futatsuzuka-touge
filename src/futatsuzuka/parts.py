@@ -47,8 +47,9 @@ def tiled(meshes, size=CELL, few=FEW):
     out = []
     for mesh in meshes:
         flat = np.asarray(mesh.points, float)[:, [0, 2]]
-        long = len(flat) and np.ptp(flat, axis=0).max() > 2 * size
-        if not long or not mesh.renderable or not mesh.name.startswith(("OBJ_", "LINE_")) or (len(mesh.triangles) < few and not mesh.lod_out):
+        if not len(flat):
+            continue
+        if np.ptp(flat, axis=0).max() <= 2 * size or not mesh.renderable or not mesh.name.startswith(("OBJ_", "LINE_")) or (len(mesh.triangles) < few and not mesh.lod_out):
             out.append(mesh)
             continue
         tris = np.asarray(mesh.triangles, int)

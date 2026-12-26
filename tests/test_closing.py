@@ -30,7 +30,7 @@ def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground()
     assert steel[:, 1].min() < Flat().sample(0, 0) + 0.01
 
 
-@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 5)])
+@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 4), (DATA / "circuit", 6)])
 def test_every_way_out_is_closed_outside_the_turning_room(folder, count):
     shapes = junction.load(folder / "junctions.json", (0, 0))
     ways = [t for t in structures.load(folder / "structures.csv") if t.kind == "closure"]
@@ -58,7 +58,7 @@ def test_the_way_to_the_new_road_is_open():
 
 def test_the_outer_wall_goes_round_the_whole_road():
     road = straight()
-    line = closing.outline(road, [np.array([[-6.0, -6], [6, -6], [6, 6], [-6, 6]])])
+    line, = closing.outlines(road, [np.array([[-6.0, -6], [6, -6], [6, 6], [-6, 6]])])
     assert (line[0] == line[-1]).all()
     assert inside_polygon(np.concatenate([road.left, road.right]), line).all()
     gap = np.hypot(*(road.left[len(road.left) // 2] - line).T).min()
@@ -92,3 +92,17 @@ def test_a_barricade_stands_on_its_legs_with_the_stripes_toward_the_road():
     legs = np.concatenate([q[0] for q in made["barricade_leg"]])
     assert legs[:, 1].min() == pytest.approx(0.0, abs=0.01)
     assert np.ptp(legs[:, 0]) > 0.4 and np.ptp(legs[:, 2]) > closing.BARRICADE[0] - 0.1
+
+
+def test_the_outer_wall_beside_a_bridge_rises_from_the_road_and_not_from_the_river():
+    class River:
+        def sample(self, x, y):
+            return np.where(np.abs(np.asarray(y) + 100) < 15, -7.0, 0.0)
+
+    road = straight()
+    crossing = np.array([[-9.0, -109], [9, -109], [9, -91], [-9, -91]])
+    walls = np.concatenate([part[0] for part in closing.enclosure(road, [crossing], River(), np.zeros(2))])
+    spots, which = np.unique(walls[:, [0, 2]].round(2), axis=0, return_inverse=True)
+    tops = np.full(len(spots), -np.inf)
+    np.maximum.at(tops, which.ravel(), walls[:, 1])
+    assert tops.min() >= closing.WALL_HIGH - 0.01

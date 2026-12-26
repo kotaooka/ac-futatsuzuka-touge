@@ -81,3 +81,13 @@ def test_round_reflectors_face_both_ways_on_thin_posts():
 def test_curve_boards_point_opposite_ways_and_have_legs():
     for style in ("bend_left", "bend_right", "rockfall"):
         assert structures.NOTICES[style][2]
+
+
+def test_a_deck_puts_a_raised_walk_beside_the_road_and_closes_its_face():
+    for wide in (-1.8, 2.4):
+        made = span.deck(PATH, wide, 1.1)
+        walk = spots(made["walk_plain"])
+        assert np.allclose(walk[:, 1], 10.15) and np.ptp(walk[:, 2]) == pytest.approx(abs(wide))
+        assert np.sign(walk[:, 2].mean()) == np.sign(wide)
+        assert spots(made["wall_concrete"])[:, 1].min() == pytest.approx(8.9)
+        assert all((outward(part) > 0).all() for group in made.values() for part in group)

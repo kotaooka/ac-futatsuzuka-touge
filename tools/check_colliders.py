@@ -30,19 +30,21 @@ def land_across(thing, half=None):
     return thing.points[0, :2] + np.linspace(-wide, wide, 60)[:, None] * [np.cos(a), -np.sin(a)]
 
 
+def clipped(road, use):
+    return SimpleNamespace(**{name: getattr(road, name)[use] for name in ("centre", "left", "right", "heights", "s")})
+
+
 def main():
-    parts = [(read_kn5(next((ROOT / "build").glob(f"*/*_{name}.kn5"))), pickle.loads((ROOT / "cache" / f"{kept}.pkl").read_bytes())["road"], junction.load(ROOT / folder / "junctions.json").values()) for name, kept, folder in (("ground", "road", "data"), ("akigawa", "akigawa", "data/akigawa"))]
-    akigawa_road = parts[1][1]
-    use = (akigawa_road.s > 40) & (akigawa_road.s < akigawa.END)
+    parts = [(read_kn5(next((ROOT / "build").glob(f"*/*_{name}.kn5"))), pickle.loads((ROOT / "cache" / f"{kept}.pkl").read_bytes())["road"], junction.load(ROOT / folder / "junctions.json").values()) for name, kept, folder in (("ground", "road", "data"), ("akigawa", "akigawa", "data/akigawa"), ("circuit", "circuit", "data/circuit"))]
+    branches = [clipped(part[1], (part[1].s > low) & (part[1].s < high)) for part, low, high in zip(parts[1:], (40, 20), (akigawa.END, parts[2][1].s[-1] - 30), strict=True)]
     model = SimpleNamespace(meshes=[m for part, _, _ in parts for m in part.meshes])
     solid = [m for m in model.meshes if m.name.startswith("1")]
     walls = [m for m in solid if m.name.startswith("1WALL")]
     road = parts[0][1]
     shapes = [shape for _, _, some in parts for shape in some]
-    whole = SimpleNamespace(**{name: np.concatenate([getattr(road, name), getattr(akigawa_road, name)[use]]) for name in ("centre", "left", "right")}, s=np.r_[road.s, akigawa_road.s[use] + 10000])
-    more = SimpleNamespace(**{name: getattr(akigawa_road, name)[use] for name in ("centre", "left", "right", "heights")})
+    whole = SimpleNamespace(**{name: np.concatenate([getattr(road, name), *(getattr(branch, name) for branch in branches)]) for name in ("centre", "left", "right")}, s=np.concatenate([road.s, *(branch.s + 10000 * k for k, branch in enumerate(branches, 1))]))
     report = Report(whole, 8)
-    print("（10000 を足した距離は、秋川街道の a）")
+    print("（10000 を足した距離は秋川街道の a、20000 は 1 周の道の c）")
     floor, rim = scene([m for m in solid if not m.name.startswith("1WALL")]), scene([m for m in walls if m.name.startswith("1WALL_RIM")])
 
     def level(p):
@@ -73,13 +75,14 @@ def main():
     plan = np.c_[p[:, 0] + ORIGIN[0], ORIGIN[1] - p[:, 2]]
     close = np.flatnonzero(cKDTree(np.concatenate([whole.centre, *shapes])).query(plan)[0] < 25)
     p, plan = p[close], plan[close]
-    over = inside_road(road, plan) | inside_road(more, plan) | np.any([inside_polygon(plan, s) for s in shapes], axis=0)
+    over = np.any([inside_road(one, plan) for one in (road, *branches)], axis=0) | np.any([inside_polygon(plan, s) for s in shapes], axis=0)
     high = p[:, 1] - level(p[:, [0, 2]])
+    far = [thing for name in ("akigawa", "circuit") for thing in structures.load(ROOT / "data" / name / "structures.csv")]
     gates = [structures.evened(t.points, 0.05) + ORIGIN for t in structures.load(ROOT / "data" / "structures.csv") if t.kind == "gate"]
-    gates += [structures.evened(t.points, 0.05) + ORIGIN if len(t.points) > 1 else t.points[:, :2] + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind in ("pipes", "pickets", "garden", "mound", "tower", "signal", "walk", "pole", "guide", "discs", "streetlight", "gantry", "stand", "screen")]
-    gates += [land_across(t) + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "notice"]
-    gates += [land_across(t, 1.15) + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "guard"]
-    inner = [t.points[:, :2] + ORIGIN for t in structures.load(ROOT / "data" / "akigawa" / "structures.csv") if t.kind == "store"]
+    gates += [structures.evened(t.points, 0.05) + ORIGIN if len(t.points) > 1 else t.points[:, :2] + ORIGIN for t in far if t.kind in ("pipes", "pickets", "garden", "mound", "tower", "signal", "walk", "pole", "guide", "discs", "streetlight", "gantry", "stand", "screen")]
+    gates += [land_across(t) + ORIGIN for t in far if t.kind == "notice"]
+    gates += [land_across(t, 1.15) + ORIGIN for t in far if t.kind == "guard"]
+    inner = [t.points[:, :2] + ORIGIN for t in far if t.kind == "store"]
     over &= ~np.any([inside_polygon((plan - ring.mean(0)) * 0.7 + ring.mean(0), ring) for ring in inner], axis=0)
     hung = cKDTree(np.concatenate(gates)).query(plan)[0] < 0.35
     print("      門の扉と札の所：", int((over & hung).sum()))

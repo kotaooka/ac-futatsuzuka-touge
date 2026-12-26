@@ -37,3 +37,8 @@ def test_pictures_of_a_place_get_their_own_names_because_the_game_shares_picture
     pictures = parts.own_names(made, dict.fromkeys(("road_3_-4.dds", "road_mask_3_-4.dds", "asphalt.dds", "land_0_12.dds", "ground_nm.dds"), b""), "ak")
     assert set(pictures) == {"ak_road_3_-4.dds", "ak_road_mask_3_-4.dds", "asphalt.dds", "ak_land_0_12.dds", "ground_nm.dds"}
     assert {name for one in made for name in one.textures.values()} == set(pictures)
+
+
+def test_a_mesh_without_faces_is_left_out():
+    empty = Mesh("OBJ_empty", np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), int), "rail")
+    assert parts.tiled([empty]) == []

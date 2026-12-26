@@ -298,7 +298,7 @@ def test_a_straight_and_left_arrow_has_the_same_flat_head_on_a_slanted_neck_near
     assert o[:, 0].min() == pytest.approx(-0.55)
 
 
-@pytest.mark.parametrize("kind", ["arrow", "arrow_right", "arrow_straight_left"])
+@pytest.mark.parametrize("kind", ["arrow", "arrow_right", "arrow_straight_left", "arrow_straight_right"])
 def test_an_arrow_is_painted_as_its_whole_outline_facing_up(kind):
     assert painted_area(kind) == pytest.approx(flat_area(verge.outline(kind[6:])), rel=1e-6)
 
@@ -567,3 +567,9 @@ def test_every_painted_area_of_the_extension_can_be_filled():
     assert len(areas) > 20
     for points in areas:
         verge.ears(points)
+
+
+def test_the_arrow_for_straight_and_right_mirrors_the_one_for_left():
+    left, right = verge.outline("straight_left"), verge.outline("straight_right")
+    assert left[:, 0].min() < -0.5 < 0.5 < right[:, 0].max()
+    assert np.allclose(np.sort(left[:, 0]), np.sort(-right[:, 0]))

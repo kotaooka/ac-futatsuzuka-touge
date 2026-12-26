@@ -115,7 +115,7 @@ def shop_tour():
     saved, d = pickle.loads((CACHE / "road.pkl").read_bytes()), np.load(CACHE / "dem.npz")
     shapes = list(junction.load(CACHE.parent / "data" / "junctions.json").values())
     dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
-    road, more = junction.joined(saved["road"], dem), make.Extension(dem, shapes)
+    road, more = junction.joined(saved["road"], dem), make.Extension("akigawa", shapes)
     linked = more.road, more.lines["centre"]
     return {name: lane.tour((road, saved["paint"]), linked, layout, more.ground) for name, layout in track.LAYOUTS.items()}, road, more.road
 

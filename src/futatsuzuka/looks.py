@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, maximum_filter
 
 from . import boulders, footpath, forecourt, fx, metalpaint, pavement, shop, signboards
@@ -249,6 +249,45 @@ def surface(stock, name, across=1, down=1, size=1024, keep=0.0, gain=1.0):
     return a[(picked[1] * size).astype(int)][:, (picked[0] * size).astype(int)]
 
 
+def birds(size=1024):
+    ink = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(ink)
+    at = lambda points: [(x * size, y * size) for x, y in points]
+
+    def branch(points, thick):
+        points = np.array(points, float)
+        t = np.linspace(0, 1, 160)[:, None]
+        a, b, c = points
+        path = (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t**2 * c
+        for (x, y), r in zip(path, np.linspace(thick, thick * 0.6, len(path))):
+            draw.ellipse(at([(x - r, y - r), (x + r, y + r)]), fill=255)
+
+    def bloom(x, y, r=0.034):
+        for k in range(5):
+            a = 2 * np.pi * k / 5 - np.pi / 2
+            u, v = x + r * np.cos(a), y + r * np.sin(a)
+            draw.ellipse(at([(u - r * 0.8, v - r * 0.8), (u + r * 0.8, v + r * 0.8)]), fill=255)
+
+    def bird(x, y, turn, long=0.3):
+        body = np.array([(-0.5, -0.16), (-0.42, -0.2), (-0.34, -0.23), (-0.24, -0.2), (-0.1, -0.13), (0.1, -0.08), (0.3, -0.05), (0.55, -0.02), (0.55, 0.05), (0.28, 0.06), (0.12, 0.12), (-0.06, 0.15), (-0.22, 0.08), (-0.31, -0.04), (-0.38, -0.12)])
+        draw.polygon(at([(x + turn * u * long, y + v * long) for u, v in body]), fill=255)
+
+    for points, thick in (
+        ([(0.06, 1.0), (0.12, 0.6), (0.42, 0.28)], 0.02), ([(0.14, 0.72), (0.05, 0.45), (0.12, 0.1)], 0.014), ([(0.26, 0.44), (0.3, 0.2), (0.24, 0.0)], 0.013),
+        ([(0.42, 0.28), (0.6, 0.16), (0.9, 0.2)], 0.013), ([(0.5, 1.0), (0.52, 0.72), (0.96, 0.5)], 0.02), ([(0.6, 0.72), (0.72, 0.42), (0.68, 0.18)], 0.013),
+        ([(0.16, 0.62), (0.36, 0.66), (0.54, 0.74)], 0.013), ([(0.74, 0.62), (0.86, 0.8), (1.0, 0.84)], 0.013), ([(0.06, 0.9), (0.24, 0.84), (0.36, 1.0)], 0.012), ([(0.9, 0.2), (0.95, 0.1), (1.0, 0.06)], 0.011),
+    ):
+        branch(points, thick)
+    for spot in ((0.12, 0.12), (0.24, 0.05), (0.06, 0.4), (0.42, 0.26), (0.62, 0.17), (0.9, 0.2), (0.96, 0.5), (0.34, 0.66), (0.9, 0.82), (0.3, 0.88), (0.5, 0.9), (0.05, 0.66)):
+        bloom(*spot)
+    bird(0.34, 0.5, 1)
+    bird(0.74, 0.36, -1, 0.27)
+    seen = np.asarray(ink.filter(ImageFilter.GaussianBlur(0.8)), float)
+    edge = np.asarray(ink.filter(ImageFilter.GaussianBlur(5)), float) / 255
+    tone = (0.78 + 0.26 * edge)[..., None] * [82, 164, 146]
+    return Image.fromarray(np.dstack([tone, seen]).clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def walks(stock, size=1024):
     stone = surface(stock, "brushed_concrete_04", gain=1.0)
     y = np.arange(size)[:, None, None] / size
@@ -262,6 +301,10 @@ def walks(stock, size=1024):
         "kerb_stone": picture(np.where(joint, 52.0, np.array([128, 126, 118]) * stone)),
         "pipe_green": picture(np.array([78, 146, 66]) * paint),
         "pipe_sage": picture(np.array([172, 184, 138]) * paint),
+        "pipe_sky": picture(np.array([128, 178, 204]) * paint),
+        "pipe_teal": picture(np.array([82, 164, 146]) * paint),
+        "pipe_mint": picture(np.array([160, 192, 172]) * paint),
+        "net_birds": birds(),
         "pipe_forest": picture(np.array([30, 78, 54]) * paint),
         "pipe_white": picture(np.array([204, 206, 202]) * paint),
     }

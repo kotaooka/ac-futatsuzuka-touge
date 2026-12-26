@@ -23,6 +23,8 @@ WALL_DEEP = 1.5
 BESIDE_ROAD = 4.0
 BESIDE_JUNCTION = 2.5
 CELL = 0.25
+YARD = 10000.0
+BRIDGE = 25.0
 BARRICADE = (1.2, 0.8, 0.5)
 
 
@@ -94,7 +96,7 @@ def curtain(line, low, high):
     return [hardware.slab(line - UP * low, line + UP * high)]
 
 
-def outline(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTION, more=()):
+def outlines(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTION, more=()):
     roads = [np.r_[one.left, one.right[::-1]] for one in (road, *more)]
     rings = [*roads, *shapes]
     lo, hi = np.min([r.min(0) for r in rings], 0) - 12, np.max([r.max(0) for r in rings], 0) + 12
@@ -108,12 +110,17 @@ def outline(road, shapes, beside_road=BESIDE_ROAD, beside_junction=BESIDE_JUNCTI
         high = ((ring.max(0) - lo) / CELL).astype(int) + reach + 3
         window = slice(low[1], high[1]), slice(low[0], high[0])
         whole[window] |= distance_transform_edt(~np.asarray(image)[window]) <= reach
-    whole = binary_fill_holes(whole)
     parts, count = label(whole)
     whole = parts == 1 + np.argmax(np.bincount(parts.ravel())[1 : count + 1])
-    line = traced(whole)
+    filled = binary_fill_holes(whole)
+    holes, count = label(filled & ~whole)
+    wide = 1 + np.flatnonzero(np.bincount(holes.ravel())[1 : count + 1] * CELL**2 > YARD)
+    return [softened(traced(mask)) * CELL + lo for mask in (filled, *(holes == k for k in wide))]
+
+
+def softened(line):
     line = gaussian_filter1d(line, 3.0, axis=0, mode="wrap")[::4]
-    return np.r_[line, line[:1]] * CELL + lo
+    return np.r_[line, line[:1]]
 
 
 def traced(mask):
@@ -132,15 +139,21 @@ def traced(mask):
 
 
 def enclosure(road, shapes, floor, origin, more=()):
-    line = outline(road, shapes, more=more)
+    rings = outlines(road, shapes, more=more)
+    line = np.concatenate(rings)
     z = floor.sample(line[:, 0], line[:, 1])
     centre, level = (np.concatenate(parts) for parts in zip(*((one.centre, one.heights.mean(1)) for one in (road, *more)), strict=True))
     rims = [np.concatenate([np.linspace(a, b, max(int(np.hypot(*(b - a))), 2)) for a, b in zip(shape, np.roll(shape, -1, 0))]) for shape in shapes]
     if rims:
         rims = np.concatenate(rims)
-        centre, level = np.r_[centre, rims], np.r_[level, floor.sample(rims[:, 0], rims[:, 1])]
+        away, at = cKDTree(centre).query(rims)
+        ground = floor.sample(rims[:, 0], rims[:, 1])
+        ground = np.where(away < BRIDGE, np.fmax(ground, level[at]), ground)
+        centre, level = np.r_[centre, rims], np.r_[level, ground]
         centre, level = centre[np.isfinite(level)], level[np.isfinite(level)]
     beside = level[cKDTree(centre).query(line)[1]]
     z = np.where(np.isfinite(z), z, beside)
     path = to_track(np.c_[line, z], origin)
-    return curtain(path, WALL_DEEP, np.maximum(beside - z, 0)[:, None] + WALL_HIGH)
+    high = np.maximum(beside - z, 0)[:, None] + WALL_HIGH
+    cuts = np.cumsum([len(ring) for ring in rings])[:-1]
+    return [part for run, tall in zip(np.split(path, cuts), np.split(high, cuts), strict=True) for part in curtain(run, WALL_DEEP, tall)]

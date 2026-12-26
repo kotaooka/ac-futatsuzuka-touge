@@ -14,6 +14,7 @@ from futatsuzuka import (
     akigawa,
     assets,
     build,
+    circuit,
     distance,
     divide,
     drawn,
@@ -36,6 +37,7 @@ from futatsuzuka import (
 from futatsuzuka.grid import ORIGIN, Raster
 
 CACHE = ROOT / "cache"
+BRANCHES = {"akigawa": akigawa, "circuit": circuit}
 
 
 def shape_road():
@@ -43,18 +45,20 @@ def shape_road():
     with open(CACHE / "road.pkl", "wb") as file:
         pickle.dump({"road": road, "paint": lines["centre"], "lines": lines}, file)
     np.savez(CACHE / "dem.npz", a=dem.array, west=dem.west, north=dem.north)
-    more, more_lines, more_dem = akigawa.measured(CACHE, ROOT / "data" / "akigawa" / "lanes.csv")
-    with open(CACHE / "akigawa.pkl", "wb") as file:
-        pickle.dump({"road": more, "lines": more_lines}, file)
-    np.savez(CACHE / "akigawa_dem.npz", a=more_dem.array, west=more_dem.west, north=more_dem.north)
+    for name, plan in BRANCHES.items():
+        more, more_lines, more_dem = plan.measured(CACHE, ROOT / "data" / name / "lanes.csv")
+        with open(CACHE / f"{name}.pkl", "wb") as file:
+            pickle.dump({"road": more, "lines": more_lines}, file)
+        np.savez(CACHE / f"{name}_dem.npz", a=more_dem.array, west=more_dem.west, north=more_dem.north)
     print(f"長さ {road.s[-1]:.0f} m、標高 {road.heights[0].mean():.1f} → {road.heights[-1].mean():.1f} m、幅の中央値 {np.median(road.width):.2f} m")
 
 
 class Extension:
-    def __init__(self, home, crossing):
-        folder = ROOT / "data" / "akigawa"
-        saved = pickle.loads((CACHE / "akigawa.pkl").read_bytes())
-        d = np.load(CACHE / "akigawa_dem.npz")
+    def __init__(self, name, crossing, ends=()):
+        self.name, self.plan = name, BRANCHES[name]
+        folder = ROOT / "data" / name
+        saved = pickle.loads((CACHE / f"{name}.pkl").read_bytes())
+        d = np.load(CACHE / f"{name}_dem.npz")
         self.shapes = list(junction.load(folder / "junctions.json").values())
         self.things = structures.load(folder / "structures.csv")
         fine = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), [*self.shapes, *crossing])
@@ -63,39 +67,42 @@ class Extension:
                 fine = shop.levelled(fine, thing.points[:, :2] + ORIGIN, thing.base)
         self.paths = land.load(folder / "paved.csv")
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
-        self.road, self.lines = akigawa.fitted(saved["road"], fine), saved["lines"]
+        self.road, self.lines = self.plan.fitted(saved["road"], *(ends or [fine])), saved["lines"]
         self.fine = fine
-        self.ground = land.Layered(fine, land.wide(CACHE, area=akigawa.AREA))
+        self.ground = land.Layered(fine, land.wide(CACHE, area=self.plan.AREA))
         self.surface = roadside.load_surface(folder / "surface.csv")
         self.rows = roadside.load(folder / "roadside.csv")
         self.marks = verge.load_marks(folder / "marks.csv")
         self.dividers = build.load_dividers(folder / "centreline.csv")
 
     def trees(self, everywhere):
+        table = ROOT / "data" / self.name / "trees.csv"
+        if not table.exists():
+            return None
         far = drawn.Floor(land.outer(CACHE, ground=land.Layered(everywhere, self.ground)))
-        return forest.reached(forest.load(ROOT / "data" / "akigawa" / "trees.csv"), self.ground, far, land.around(CACHE))
+        return forest.reached(forest.load(table), self.ground, far, land.around(CACHE))
 
     def built(self, home, everywhere):
-        side = akigawa.side(True)
+        plan, side = self.plan, self.plan.side(True)
         road, shapes, rows, things = self.road, self.shapes, self.rows, self.things
         buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house", "store")]
-        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings, others=[row for row in self.paths if row[1] in ("lot", "gravel")], side=side, everywhere=True, area=akigawa.AREA)
+        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings, others=[row for row in self.paths if row[1] in ("lot", "gravel")], side=side, everywhere=True, area=plan.AREA)
         beneath = land.Layered(home, self.ground)
         solid = [m for m in meshes if m.name.startswith("1")]
         yards = [row for row in self.paths if row[1] in ("lot", "gravel")]
         floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
         rings = buildings + structures.views(things, road, rows, ORIGIN)
-        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(akigawa.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=akigawa.SHEETS, area=akigawa.AREA, far=False, trees=self.trees(everywhere), seen=True)
+        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), seen=True)
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]
         meshes = parts.tiled(meshes)
         for mesh in meshes:
-            mesh.name += "_ak"
+            mesh.name += f"_{self.name[:2]}"
         akigawa.repainted(materials)
-        textures |= build.textures(CACHE) | build.aerial(CACHE, akigawa.AREA)
-        textures = parts.own_names(materials, textures, "ak")
+        textures |= build.textures(CACHE) | build.aerial(CACHE, plan.AREA)
+        textures = parts.own_names(materials, textures, self.name[:2])
         used = {name for m in materials for name in m.textures.values()}
         return {name: data for name, data in textures.items() if name in used}, materials, meshes
 
@@ -115,20 +122,23 @@ def make_track(out):
             dem = yard.mended(dem, thing.points, thing.high, ORIGIN)
     dem = verge.benched(road, rows, dem)
     everywhere = land.Layered(dem, land.wide(CACHE))
-    extension = Extension(dem, shapes)
+    akigawa_part = Extension("akigawa", shapes)
+    branches = [akigawa_part, Extension("circuit", [*shapes, *akigawa_part.shapes], (akigawa_part.ground, everywhere))]
+    grounds = [branch.ground for branch in branches]
+    rest = divide.Rest(*(plan.BORDER for plan in BRANCHES.values()))
     buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house")]
-    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings, ditches=[(thing.points, thing.high) for thing in things if thing.kind == "ditch"], side=akigawa.side(False))
+    materials, meshes, textures = build.ground(road, saved["lines"], build.load_dividers(ROOT / "data" / "centreline.csv"), dem, shapes, surface, CACHE, whole_dem=everywhere, others=side_roads, rings=buildings, ditches=[(thing.points, thing.high) for thing in things if thing.kind == "ditch"], side=rest)
     base = drawn.Floor([m for m in meshes if m.name.startswith("1")], everywhere)
     floor = drawn.Floor([m for m in meshes if m.name.startswith("1")] + land.lanes(side_roads, everywhere, shapes=shapes, floor=base), everywhere)
-    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface, linked=[(extension.road, extension.shapes)], rim=land.Layered(floor, extension.ground))
+    furniture = build.furnished(road, rows, things, verge.load_marks(ROOT / "data" / "marks.csv"), floor, shapes, kit=kit.load(CACHE), surface=surface, linked=[(branch.road, branch.shapes) for branch in branches], rim=land.Layered(floor, *grounds))
     ditches = [yard.outline(thing.points, thing.high, 0.5) + ORIGIN for thing in things if thing.kind == "ditch"]
     rings = buildings + structures.views(things, road, rows, ORIGIN) + ditches
-    around = build.scenery(road, divide.Held(everywhere, akigawa.side(False)), shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings + ditches, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), beyond=land.Layered(everywhere, extension.ground))
+    around = build.scenery(road, divide.Held(everywhere, rest), shapes, side_roads, rings, CACHE, rows, floor=floor, buildings=buildings + ditches, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), beyond=land.Layered(everywhere, *grounds))
     for extra in (furniture, around):
         materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
         meshes += extra[1]
     textures |= build.textures(CACHE) | build.aerial(CACHE)
-    folder = track.write_track(out, road, paint, materials, parts.tiled(meshes), textures, fx.config(fx.mists(road, floor), structures.lamps(extension.things, extension.ground, ORIGIN)), more={"akigawa": extension.built(floor, everywhere)}, linked=extension.road, ground=extension.ground, linked_paint=extension.lines["centre"])
+    folder = track.write_track(out, road, paint, materials, parts.tiled(meshes), textures, fx.config(fx.mists(road, floor), [lamp for branch in branches for lamp in structures.lamps(branch.things, branch.ground, ORIGIN)]), more={branch.name: branch.built(floor, everywhere) for branch in branches}, linked=akigawa_part.road, ground=akigawa_part.ground, linked_paint=akigawa_part.lines["centre"], beside=[circuit.path(branches[1].road)])
     subprocess.run([sys.executable, str(ROOT / "tools" / "vao.py"), str(folder)], check=True)
     return folder
 

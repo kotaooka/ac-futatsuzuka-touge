@@ -40,6 +40,43 @@ def railing(foot, high=0.8):
     return {"pipe_forest": steel, "wall_concrete": collars}
 
 
+def ornate(foot, high, wide=0.26):
+    out = {"grave": [], "pipe_teal": [], "net_birds": []}
+    for at, way in zip(foot, hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1])):
+        axes = (way, UP, np.cross(way, UP))
+        out["grave"].append(hardware.block(at + UP * (high - 0.3) / 2, axes, (wide, high + 0.3, wide * 0.8), uv=PLAIN, spread=0.4))
+        out["grave"].append(hardware.lathe(at, UP, [0.095, 0.092, 0.075, 0.045, 0.0], [high - 0.01, high + 0.03, high + 0.07, high + 0.095, high + 0.105], 18))
+    top, low = high - 0.07, 0.14
+    for a, b in itertools.pairwise(foot):
+        long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+        axes = (way, UP, hardware.unit(np.cross(way, UP)))
+        reach = long / 2 - wide / 2
+        middle = (a + b) / 2
+        out["pipe_teal"] += [hardware.block(middle + UP * y, axes, (2 * reach, deep, 0.06)) for y, deep in ((top, 0.1), (low, 0.08))]
+        out["pipe_teal"] += [hardware.block(middle + way * x + UP * (top + low) / 2, axes, (0.035, top - low, 0.05)) for x in (-reach + 0.03, 0.0, reach - 0.03)]
+        for x0, x1 in ((-reach, 0.0), (0.0, reach)):
+            corners = [middle + way * x + UP * y for x, y in ((x0, low), (x1, low), (x1, top), (x0, top))]
+            for face in (axes[2], -axes[2]):
+                n = np.tile(face, (4, 1))
+                out["net_birds"].append(hardware.wound(np.array(corners) + face * 0.004, np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), n, np.array([[0, 1, 2], [0, 2, 3]])))
+    return out
+
+
+def slim(foot, high):
+    steel = [hardware.lathe(at, UP, [0.038, 0.038, 0.026, 0.0], [-0.3, high, high + 0.015, high + 0.02], 14) for at in foot]
+    steel += [hardware.rod(a + UP * high * y, b + UP * high * y, 0.021, 10) for a, b in itertools.pairwise(foot) for y in (0.93, 0.6, 0.27)]
+    return {"steel": steel}
+
+
+def beams(foot, high):
+    steel = []
+    for at, way in zip(foot, hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1])):
+        steel.append(hardware.block(at + UP * (high - 0.4) / 2, (way, UP, np.cross(way, UP)), (0.13, high + 0.2, 0.09)))
+    for a, b in itertools.pairwise(foot):
+        steel += [hardware.rod(a + UP * y, b + UP * y, thick, 14) for y, thick in ((high - 0.07, 0.07), (high * 0.5, 0.057))]
+    return {"pipe_mint": steel}
+
+
 def wall(foot, high, style):
     if style == "cobble":
         return bank(foot, high)

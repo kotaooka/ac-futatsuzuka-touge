@@ -373,7 +373,7 @@ def seams(meshes, report):
 def rooms(groups, things, report):
     found = []
     for name in ("TREE_leafy", "TREE_conifer", "TREE_bark_leafy", "TREE_bark_conifer", "BUSH"):
-        parts = [m.points for key in (name, f"{name}_ak") for m in groups.get(key, [])]
+        parts = [m.points for key in (name, f"{name}_ak", f"{name}_ci") for m in groups.get(key, [])]
         if not parts:
             continue
         p = np.concatenate(parts)
@@ -395,13 +395,13 @@ def timed(name, began):
 def main():
     parser = argparse.ArgumentParser(description="浮き・埋まり・はみ出しを、書き出したコースの全部の物で調べる")
     parser.add_argument("--show", type=int, default=6)
-    parser.add_argument("--part", choices=["ground", "akigawa"], default="ground", help="ground：二ツ塚峠、akigawa：秋川街道")
+    parser.add_argument("--part", choices=["ground", "akigawa", "circuit"], default="ground", help="ground：二ツ塚峠、akigawa：秋川街道、circuit：1 周の道")
     args = parser.parse_args()
     from futatsuzuka import structures
 
-    kept, folder, other = {"ground": ("road", "data", "akigawa"), "akigawa": ("akigawa", "data/akigawa", "ground")}[args.part]
+    kept, folder = {"ground": ("road", "data")}.get(args.part, (args.part, f"data/{args.part}"))
     model = read_kn5(next((ROOT / "build").glob(f"*/*_{args.part}.kn5")))
-    beside = [m for m in read_kn5(next((ROOT / "build").glob(f"*/*_{other}.kn5"))).meshes if m.renderable and m.name.startswith((*FLOOR, "FAR_canopy", "FAR_meadow"))]
+    beside = [m for other in {"ground", "akigawa", "circuit"} - {args.part} for m in read_kn5(next((ROOT / "build").glob(f"*/*_{other}.kn5"))).meshes if m.renderable and m.name.startswith((*FLOOR, "FAR_canopy", "FAR_meadow"))]
     shown = [m for m in model.meshes if m.renderable]
     groups = {}
     for m in shown:

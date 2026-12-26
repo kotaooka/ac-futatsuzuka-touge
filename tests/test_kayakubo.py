@@ -10,6 +10,7 @@ from test_verge import straight
 from futatsuzuka import (
     akigawa,
     build,
+    circuit,
     crossing,
     divide,
     forecourt,
@@ -219,14 +220,13 @@ def test_a_sidewalk_goes_on_past_every_drive_and_comes_down_where_it_ends():
     assert min(gaps) > 4.0
 
 
-def test_the_road_goes_on_past_the_bend_and_is_closed_out_of_sight():
+def test_the_road_goes_on_past_the_bend_and_joins_the_round_road():
     store = np.array(junction.load(DATA / "akigawa" / "junctions.json")["store"])[:, :2] - ORIGIN
     middle = np.array([[-1388.9, -1473.7], [-1365.9, -1493.4], [-1333.8, -1520.0], [-1308.3, -1535.8], [-1294.0, -1542.4]])
     assert inside_polygon(middle, store).all()
-    shut = [thing for thing in structures.load(DATA / "akigawa" / "structures.csv") if thing.kind == "closure"]
-    ends = min((thing.points[:, :2] for thing in shut), key=lambda p: np.hypot(*(p.mean(0) - middle[-1])))
-    assert 125 < np.hypot(*(ends.mean(0) - [-1405.0, -1450.0])) < 160
-    assert np.ptp(ends @ np.array([0.43, 0.9])) > 9
+    assert np.hypot(*(np.mean(circuit.BEGIN, 0) - middle[-1])) < 3
+    shut = [thing for folder in ("akigawa", "circuit") for thing in structures.load(DATA / folder / "structures.csv") if thing.kind == "closure"]
+    assert min(np.hypot(*(thing.points[:, :2].mean(0) - middle[-1])) for thing in shut) > 100
 
 
 def test_the_steel_fence_stands_right_behind_the_sidewalk():

@@ -465,6 +465,8 @@ def quarter(centre, r, start, end, steps=8):
 
 def outline(turn="", long=5.0):
     h = SHAFT
+    if turn == "straight_right":
+        return (outline("straight_left", long) * [-1, 1])[::-1]
     shift = long - 5.0
     if turn == "right":
         base, front, rear, middle, barb = HEAD

@@ -65,6 +65,10 @@ def grounded(points, dem, origin):
     return to_track(np.c_[at, dem.sample(at[:, 0], at[:, 1])], origin)
 
 
+def standing(points, step, dem, origin):
+    return span.spaced(to_track(points, (0, 0)), step) if points.shape[1] == 3 else grounded(evened(points, step), dem, origin)
+
+
 def sheet(corners, tile, up=True):
     corners = np.asarray(corners, float)
     n = hardware.unit(np.cross(corners[1:-1] - corners[0], corners[2:] - corners[0]).sum(0))
@@ -663,6 +667,16 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "tower":
             got = shop.tower(foot[0], thing.high, face, heading(thing.base))
             hits.append(post(foot[0], 0.3))
+        elif thing.kind == "deck":
+            got = span.deck(to_track(thing.points, (0, 0)), thing.base, thing.high, thing.style)
+        elif thing.kind == "parapet":
+            foot = standing(thing.points, 2.35, dem, origin)
+            got = garden.ornate(foot, thing.high)
+            hits.append(roadside.barrier(foot, high=thing.high))
+        elif thing.kind == "beams":
+            foot = standing(thing.points, 2.0 if thing.style == "slim" else 4.0, dem, origin)
+            got = garden.slim(foot, thing.high) if thing.style == "slim" else garden.beams(foot, thing.high)
+            hits.append(roadside.barrier(foot))
         elif thing.kind == "pipes":
             foot = grounded(evened(thing.points, 2.0), dem, origin)
             got = garden.railing(foot, thing.high) if thing.style == "green" else shop.pipes(foot, thing.high, thing.style)
@@ -697,10 +711,10 @@ def gathered(things, dem, origin, kit=None):
             got = garden.garage(foot, thing.high, face)
             hits.append(roadside.barrier(foot, high=thing.high))
         elif thing.kind == "pickets":
-            foot = grounded(evened(thing.points, 2.0), dem, origin)
+            foot = standing(thing.points, 2.0, dem, origin)
             got = pavement.pickets(foot, thing.high)
-            if thing.style == "black":
-                got = {"sash_dark": got["pipe_white"]}
+            if thing.style in ("black", "sky"):
+                got = {{"black": "sash_dark", "sky": "pipe_sky"}[thing.style]: got["pipe_white"]}
             hits.append(roadside.barrier(foot))
         elif thing.kind == "guide":
             got = crossing.guide(foot[0], thing.high, face, heading(thing.base), thing.style)

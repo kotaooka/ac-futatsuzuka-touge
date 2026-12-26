@@ -194,9 +194,13 @@ def card(lines, timed, start, size=CARD, margin=14, fine=6):
     return big.resize(size, Image.LANCZOS)
 
 
-def draw_map(roads, folder, origin, margin=20, size=1600):
-    lines = middles(roads, origin)
-    both = np.concatenate([to_track(np.c_[e, np.zeros(len(e))], origin)[:, [0, 2]] for road in roads for e in (road.left, road.right)])
+def drawn_flat(paths, origin):
+    return [to_track(np.c_[path, np.zeros(len(path))], origin)[:, [0, 2]] for path in paths]
+
+
+def draw_map(roads, folder, origin, beside=(), margin=20, size=1600):
+    lines = [*middles(roads, origin), *drawn_flat(beside, origin)]
+    both = np.concatenate([to_track(np.c_[e, np.zeros(len(e))], origin)[:, [0, 2]] for road in roads for e in (road.left, road.right)] + drawn_flat(beside, origin))
     lo, hi = both.min(0) - margin, both.max(0) + margin
     scale = max((hi - lo).max() / size, 0.1)
     w, h = np.ceil((hi - lo) / scale).astype(int)
@@ -232,7 +236,7 @@ def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_pai
         write_cameras(out / name / "data", lane, scene, marks)
 
 
-def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None):
+def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=()):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
@@ -256,14 +260,14 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
         (data / "groove.ini").write_text("[HEADER]\nGROOVES_NUMBER=0\n", encoding="ascii")
         (data / "crew.ini").write_text("[HEADER]\nVERSION=1\n", encoding="ascii")
         roads = [road] if linked is None else [linked, road]
-        draw_map(roads, out / name, origin)
+        draw_map(roads, out / name, origin, beside)
         length = abs(layout["finish"] - layout["start"])
         ui = out / "ui" / name
         ui.mkdir(parents=True)
         lines, own_nodes = middles(roads, origin), layout_nodes(road, paint, layout, origin, ground)
         first, last = sorted((layout["start"], layout["finish"]))
         timed = lines[-1][(road.s >= first) & (road.s <= last)]
-        card(lines, timed, own_nodes[0].matrix[3][[0, 2]]).save(ui / "outline.png")
+        card([*lines, *drawn_flat(beside, origin)], timed, own_nodes[0].matrix[3][[0, 2]]).save(ui / "outline.png")
         preview(name).save(ui / "preview.png")
         info = {
             "name": layout["title"],

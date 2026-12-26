@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from test_verge import Bank, row, straight
 
-from futatsuzuka import garden, roadside, structures, verge
+from futatsuzuka import garden, looks, roadside, structures, verge
 
 
 def spots(parts):
@@ -128,3 +128,14 @@ def test_every_face_of_a_big_rock_looks_outward_whichever_way_it_is_turned():
         out = (np.cross(b - a, c - a) * ((a + b + c) / 3 - middle)).sum(1)
         assert out[np.abs(out) > 1e-6].min() > -0.02 and (out > 0).mean() > 0.97
         assert ((normal * (points - middle)).sum(1) > 0).mean() > 0.95
+
+
+def test_the_parapet_of_the_bridge_has_stone_posts_and_a_pierced_panel():
+    foot = np.array([[0.0, 0, 0], [2.35, 0, 0], [4.7, 0, 0]])
+    made = garden.ornate(foot, 1.1)
+    assert len(made["grave"]) == 6 and len(made["net_birds"]) == 8
+    points = np.concatenate([part[0] for part in made["net_birds"]])
+    assert points[:, 1].min() > 0.1 and points[:, 1].max() < 1.1
+    ink = np.asarray(looks.birds())[..., 3] > 115
+    assert all(side & (side - 1) == 0 for side in ink.shape)
+    assert 0.2 < ink.mean() < 0.5

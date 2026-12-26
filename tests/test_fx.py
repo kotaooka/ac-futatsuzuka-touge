@@ -39,7 +39,7 @@ def test_mist_starts_beside_the_road_and_above_the_ground():
 
 @pytest.mark.data
 def test_every_material_named_is_on_the_track():
-    made = [*(ROOT / "build").glob("*/*_ground.kn5"), *(ROOT / "build").glob("*/*_akigawa.kn5")]
+    made = [*(ROOT / "build").glob("*/*_ground.kn5"), *(ROOT / "build").glob("*/*_akigawa.kn5"), *(ROOT / "build").glob("*/*_circuit.kn5")]
     if len(made) < 2:
         pytest.skip("needs a built track")
     from futatsuzuka.kn5 import read_kn5

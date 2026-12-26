@@ -3,6 +3,7 @@ import numpy as np
 from . import hardware, pavement
 from .crossing import DISC
 from .garden import tube
+from .mesh import to_track
 
 UP = hardware.UP
 KERB = 3.35
@@ -51,6 +52,20 @@ def spaced(path, step):
     run = framed(path)[1]
     at = np.linspace(0, run[-1], max(round(run[-1] / step), 1) + 1)
     return np.stack([np.interp(at, run, path[:, k]) for k in range(3)], -1)
+
+
+def deck(path, wide, deep, style=""):
+    if style == "under":
+        return {"wall_concrete": extruded(path, box(0, -0.2 - deep / 2, wide, deep))}
+    a, b = sorted((0.0, wide))
+    body = extruded(path, [[a, -deep], [b, -deep], [b, 0.15], [a, 0.15]])
+    top = max(range(4), key=lambda k: body[k][2][0, 1])
+    return {"brick_walk" if style == "brick" else "walk_plain": [body.pop(top)], "wall_concrete": body}
+
+
+def floors(things):
+    walks = [deck(to_track(thing.points, (0, 0)), thing.base, thing.high, thing.style) for thing in things if thing.kind == "deck" and thing.style != "under"]
+    return [part for made in walks for name in ("walk_plain", "brick_walk") for part in made.get(name, [])]
 
 
 def bridge(path):
