@@ -573,6 +573,10 @@ def yards(things, origin):
     return out + [thing.points[:, :2] + origin for thing in things if thing.kind == "office"]
 
 
+def forecourts(things):
+    return [yard.outline(thing.points[:, :2], thing.high) for thing in things if thing.kind == "apron" and thing.style == "gas_slab"]
+
+
 def views(things, road, rows, origin, crown=4.0):
     wide = {"monument": 3.4, "column": 1.2}
     signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + (crown if t.style.startswith("ad_") else 1.0), 10.0 if t.style.startswith("ad_") else 7.0) for t in things if t.kind in ("notice", *wide)]

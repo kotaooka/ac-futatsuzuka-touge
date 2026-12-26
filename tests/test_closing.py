@@ -128,3 +128,10 @@ def test_the_outer_wall_goes_round_a_deep_yard_and_does_not_cross_it():
 
 def test_every_kind_of_paved_yard_but_a_field_is_open_to_cars():
     assert set(land.PARKED) == set(land.YARDS) - {"field"}
+
+
+def test_both_fuel_stations_are_open_from_edge_to_edge():
+    spots = structures.forecourts(structures.load(DATA / "circuit" / "structures.csv"))
+    pumps = np.array([thing.points[0, :2] for thing in structures.load(DATA / "circuit" / "structures.csv") if thing.kind == "pump"])
+    assert len(pumps) >= 4
+    assert np.any([inside_polygon(pumps, spot) for spot in spots], axis=0).all()

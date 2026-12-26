@@ -79,7 +79,8 @@ class Extension:
 
     @property
     def open(self):
-        return [*self.shapes, *(knots[:, :2] + ORIGIN for _, kind, knots in self.paths if kind in land.PARKED)]
+        yards = [knots[:, :2] for _, kind, knots in self.paths if kind in land.PARKED]
+        return [*self.shapes, *(yard + ORIGIN for yard in yards + structures.forecourts(self.things))]
 
     @property
     def plan(self):
