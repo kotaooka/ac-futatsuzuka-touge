@@ -328,7 +328,10 @@ def walks(stock, size=1024):
     y = np.arange(size)[:, None, None] / size
     joint = np.abs((y * 6 + 0.5) % 1 - 0.5) < 0.012
     paint = surface(stock, "green_metal_rust", size=512, gain=1.4)
+    grey = np.asarray(footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(85)), float).mean(-1, keepdims=True)
     return {
+        "gas_slab": picture(station.slab(surface(stock, "brushed_concrete_04", 4, 4, size=2048, gain=1.1), np.random.default_rng(733))),
+        "walk_grey": picture(grey / grey.mean() * np.array([112, 107, 98])),
         "brick_walk": footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(81)),
         "walk_brick": footpath.reddened(footpath.pavers(np.asarray(Image.open(Path(stock) / "brick_pavement_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(83))),
         "kerb_walk": footpath.kerbstones(np.asarray(Image.open(Path(stock) / "brushed_concrete_04" / "Diffuse.jpg").convert("RGB")), np.random.default_rng(82)),
@@ -379,6 +382,7 @@ def houses(stock, concrete, rng):
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
+    out["face_brick"] = picture(surface(stock, "red_brick_03", 2, 2, keep=0.55) * [104, 74, 62])
     out |= shop.pictures(picture, grain) | station.pictures(picture, grain) | premises.pictures(picture, grain) | plant.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))

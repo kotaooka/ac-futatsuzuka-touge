@@ -145,6 +145,9 @@ def test_signs_beside_the_round_road_face_the_cars_that_keep_left():
         left = way[i, 0] * away[i, 1] - way[i, 1] * away[i, 0] > 0
         travel = way[i] / np.hypot(*way[i]) * (1 if left else -1)
         look = np.array([np.sin(np.radians(thing.facing)), np.cos(np.radians(thing.facing))])
+        if thing.style == "halt":
+            assert look @ away[i] > 0, (thing.style, thing.points[0])
+            continue
         assert look @ travel < -0.85, (thing.style, thing.points[0])
         seen += 1
     assert seen >= 4

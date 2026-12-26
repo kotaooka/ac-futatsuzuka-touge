@@ -11,7 +11,7 @@ from .hardware import UP
 from .land import LIFT
 from .verge import cyclist
 
-TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop"}
+TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop", "kerbwalk_grey": "greytop"}
 KINDS = ("kerbwalk", "kerbwalk_orange", *TOPS)
 STEP = 0.5
 ABOVE = 0.012

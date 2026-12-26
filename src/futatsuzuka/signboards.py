@@ -128,6 +128,26 @@ def arrow(image, x, y, long):
     return image
 
 
+def entrance(font):
+    flat = {"upright": False}
+    image = Image.new("RGB", (640, 1120), WHITE)
+    draw = ImageDraw.Draw(image)
+    for (top, bottom), ground in (((0, 330), (28, 126, 80)), ((330, 372), WHITE), ((372, 700), (238, 238, 232)), ((700, 850), (34, 104, 178)), ((850, 1000), (24, 74, 58)), ((1000, 1120), (34, 104, 178))):
+        draw.rectangle([0, top, 639, bottom], fill=ground)
+    for text, y, high, ink, wide in (
+        ("記念碑入口", 100, 128, WHITE, 560), ("The Peace Monument", 220, 54, WHITE, 540), ("ひのき野町", 290, 44, WHITE, 300), ("ENTER", 352, 40, CRIMSON, 200),
+        ("特別養護老人ホーム", 430, 42, INK, 400), ("ひのきの里", 508, 84, (24, 110, 100), 430), ("在宅サービスセンター", 590, 38, INK, 400), ("ひのき野 ひだまり", 650, 52, (24, 110, 100), 440),
+        ("ひのき野町立", 738, 36, WHITE, 240), ("ひのき野中学校", 800, 74, WHITE, 580), ("想い出を語る杜", 882, 34, (200, 206, 170), 300), (HALL, 942, 82, (240, 238, 210), 420)):
+        write(image, font, text, 320, y, high, ink, **flat, width=wide)
+    write(image, font, "入 口", 430, 1060, 82, WHITE, **flat)
+    draw.rounded_rectangle([12, 382, 627, 690], 26, outline=(226, 120, 60), width=8)
+    draw.ellipse([92, 1012, 188, 1108], fill=WHITE)
+    draw.polygon([(104, 1048), (138, 1048), (138, 1026), (178, 1060), (138, 1094), (138, 1072), (104, 1072)], fill=CRIMSON)
+    for y in (330, 372, 700, 850, 1000):
+        draw.line([(0, y), (639, y)], fill=(210, 212, 210), width=4)
+    return image.resize((512, 1024), Image.LANCZOS)
+
+
 def facilities(font):
     flat = {"upright": False}
     out = {}
@@ -156,6 +176,19 @@ def facilities(font):
     write(ahead, font, "通り抜けの車は徐行", 128, 880, 30, INK, upright=False, width=230)
     write(ahead, font, "日の出町", 128, 950, 40, INK, upright=False)
     out["yard_ahead"] = ahead
+    out["way_in"] = entrance(font)
+    home = plate(font, (1024, 805), (240, 240, 236), [
+        ("社会福祉法人 ひのき会", 512, 74, 62, WHITE, flat), ("特別養護老人ホーム", 512, 214, 66, INK, flat), ("ひのきの里", 512, 350, 140, (24, 110, 100), flat),
+        ("デイサービスセンター ひだまり", 512, 510, 58, INK, {**flat, "width": 860}), ("居宅介護支援・訪問介護", 512, 604, 50, INK, flat), ("ご面会の方は受付へお越しください", 512, 716, 46, (90, 90, 90), {**flat, "width": 860})])
+    under = Image.new("RGB", (1024, 805), (214, 92, 52))
+    under.paste(home.crop((0, 140, 1024, 805)), (0, 140))
+    write(under, font, "社会福祉法人 ひのき会", 512, 72, 62, WHITE, upright=False)
+    out["care_home"] = under.resize((1024, 1024), Image.LANCZOS)
+    hill = plate(font, (1024, 688), (30, 128, 84), [
+        ("ひのき野の丘に広がる", 512, 90, 62, WHITE, flat), (CEMETERY, 512, 240, 168, (240, 236, 200), {**flat, "width": 880}), ("ご案内所はこの先 700m", 512, 420, 66, WHITE, flat),
+        ("見学受付中", 512, 560, 96, (246, 226, 90), {**flat, "width": 700})])
+    ImageDraw.Draw(hill).rectangle([10, 10, 1013, 677], outline=WHITE, width=10)
+    out["hill_green"] = hill.resize((1024, 512), Image.LANCZOS)
     out["yard_pale"] = plate(font, (512, 1024), (222, 224, 160), [
         ("ここから", 256, 80, 84, INK, flat), ("構内道路のため", 256, 180, 66, INK, {**flat, "width": 460}), ("夜間は", 256, 320, 60, RED, flat),
         ("通り抜けできない", 256, 420, 60, RED, {**flat, "width": 460}), ("ことがあります", 256, 510, 60, RED, {**flat, "width": 460}),
@@ -549,6 +582,10 @@ def streets(font):
     draw.text((256, 250), "40", font=ImageFont.truetype(str(font), 270), fill=BLUE, anchor="mm")
     out["within"] = Image.new("RGB", (512, 128), WHITE)
     ImageDraw.Draw(out["within"]).polygon([(24, 64), (96, 14), (96, 46), (416, 46), (416, 14), (488, 64), (416, 114), (416, 82), (96, 82), (96, 114)], fill=RED)
+    halt = Image.new("RGB", (512, 512), WHITE)
+    ImageDraw.Draw(halt).polygon([(40, 18), (472, 18), (256, 462)], fill=RED)
+    write(halt, font, "止まれ", 256, 120, 108, WHITE, upright=False)
+    out["halt"] = halt
     out["crosswalk"] = Image.new("RGB", (512, 512), WHITE)
     draw = ImageDraw.Draw(out["crosswalk"])
     draw.polygon([(256, 16), (496, 214), (496, 496), (16, 496), (16, 214)], fill=(24, 80, 170))

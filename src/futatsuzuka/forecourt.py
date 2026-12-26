@@ -251,12 +251,12 @@ def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25):
     return hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))
 
 
-APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "mouth": (2.0, 2.0), "evfloor": (0.0, 0.0), "gas_in": (0.0, 0.0), "gas_slab": (4.0, 4.0)}
+APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "mouth": (2.0, 2.0), "evfloor": (0.0, 0.0), "gas_in": (0.0, 0.0), "gas_slab": (8.0, 8.0)}
 
 
 def apron(line, wide, style, dem, origin):
     name = {"strip": "kerb_plain", "plain": "walk_plain", "mouth": "walk_mouth", "evfloor": "sign_shop_evfloor", "gas_in": "sign_gas_in"}.get(style, style)
-    return {name: [draped(line, wide, dem, origin, APRON[style], {"grate": 0.045, "strip": 0.045, "gas_in": 0.06}.get(style, 0.036), across=max(5, round(wide / 0.5) + 1))]}
+    return {name: [draped(line, wide, dem, origin, APRON[style], {"grate": 0.045, "strip": 0.045, "gas_in": 0.06, "paver_red": 0.055}.get(style, 0.036), across=max(5, round(wide / 0.5) + 1))]}
 
 
 def sill(line, high, dem, origin):

@@ -2,19 +2,26 @@
 
 English | [日本語](README.ja.md)
 
-**Futatsuzuka Pass in Hinode, Tokyo, as an Assetto Corsa track built from Tokyo's public point cloud data.**
+**Futatsuzuka Pass in Hinode, Tokyo, and the roads around it, as an Assetto Corsa track built from Tokyo's public point cloud data.**
 
-The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The track runs from the T-junction at the top to the Y-junction at the bottom, and is driven either way, downhill or uphill, in the left lane.
+The road shape, gradient, width and the terrain around it come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The 1.4 km pass is joined to the main road (Akigawa-kaido) and to Nagatabashi-dori, so you can drive a 7.6 km loop. You can pull into the convenience store, the fuel stations and the car parks along the way.
 
 The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,139.2535)
 
 ![A bend below a stone retaining wall](docs/images/course-stone-wall.jpg)
 
 - Track name: Futatsuzuka Pass (folder `ko_futatsuzuka_pass`)
-- Road: about 1.4 km, falling 54 m, two lanes, 7.6 to 10.2 m wide for most of its length
-- Layouts: Downhill and Uphill, 1.26 km timed. The AI cars and the ideal line keep to the left lane
-- Up to 4 cars
+- Roads: the pass, about 1.4 km (falling 54 m, 7.6 to 10.2 m wide for most of its length); the main road, about 3.1 km; Nagatabashi-dori and the climb back to the pass, about 3.0 km
 - Summer scenery
+
+| Layout | How it runs | Timed | Cars |
+|---|---|---|---|
+| Downhill | From the T-junction to the Y-junction in the left lane | 1.26 km | 4 |
+| Uphill | From the Y-junction to the T-junction in the left lane | 1.26 km | 4 |
+| Convenience Store Start | Free roam from the car park of the convenience store, made for online meets | The downhill of the pass only | 17 |
+| Full Lap | Laps of the main road, the pass downhill and Nagatabashi-dori, using the whole width of the road | 7.6 km a lap | 12 |
+
+Every road can be driven in every layout.
 
 ## Install
 
@@ -53,7 +60,7 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 
 | Data | Used for |
 |---|---|
-| Tokyo Digital Twin Project point cloud data for the Tama area (0.25 m and 0.5 m elevation and aerial photos, 12 sheets each; point cloud, 6 sheets; surveyed July 2022 to January 2023) | Road heights, road edges, terrain, positions and heights of trees and buildings, colour of the ground away from the road |
+| Tokyo Digital Twin Project point cloud data for the Tama area (elevation, aerial photos and point cloud, surveyed July 2022 to January 2023) | Road heights, road edges, terrain, positions and heights of trees and buildings, colour of the ground away from the road |
 | OpenStreetMap | The line used to start looking for the road |
 | GSI elevation tiles (Geospatial Information Authority of Japan) | Distant hills. The 1 m mesh is also used to check the road heights |
 
@@ -65,7 +72,7 @@ The road is not widened. This figure lays the road surface of the track over cro
 
 ![Cross-sections at 320 m, 840 m and 1250 m](docs/images/cross-sections.png)
 
-Height and gradient from the T-junction to the Y-junction. The bottom panel is the difference from a separate survey, the GSI 1 m elevation.
+The figures and table below cover the pass. First, the height and gradient from the T-junction to the Y-junction. The bottom panel is the difference from a separate survey, the GSI 1 m elevation.
 
 ![Elevation, gradient over 20 m and the difference from the GSI elevation](docs/images/elevation-profile.png)
 
@@ -86,14 +93,15 @@ The laser points seen from above, coloured by height above the ground.
 | Road surface against Tokyo's 0.25 m grid | Within 0.03 m at 95 % of points |
 | Road surface against the GSI 1 m elevation | −0.01 m at the median, within 0.07 m at 95 % of points |
 
-Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). Of the 286 rows, 178 have a confirmed position and 108 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
+Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). The rows for the main road are in `data/akigawa/` and those for Nagatabashi-dori in `data/circuit/`. Of the 2,523 rows, 639 have a confirmed position and 1,884 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
 
 ## What is in the track
 
 - Road: yellow and white lines, red paving, chevrons, arrows, manholes and joints that you can feel
 - Collisions: guardrails, fences, walls, slopes, buildings and poles
 - Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
-- AI: a driving line and an ideal line for both layouts
+- Shops: a convenience store with its inside and marked bays, fuel stations, a pharmacy, a farm shop and more. The names and signs of the shops and other places are made up
+- AI: a driving line and an ideal line for all four layouts
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
 

@@ -1,4 +1,5 @@
 import ast
+import csv
 import hashlib
 import os
 import pickle
@@ -30,6 +31,7 @@ from .grid import ORIGIN, Raster
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "cache"
 BRANCHES = {"akigawa": akigawa, "circuit": circuit}
+FELLED = 1.5
 MADE = ("tiles", "areas", "handoff")
 
 
@@ -67,6 +69,15 @@ class Extension:
         return lines | {name: pavement.kept(lines[name] - ORIGIN, np.concatenate(fronts)) + ORIGIN for name in ("left", "right")}
 
     @property
+    def felled(self):
+        table = ROOT / "data" / self.name / "felled.csv"
+        if not table.exists():
+            return []
+        with table.open(encoding="utf-8") as file:
+            spots = [(float(row["east"]), float(row["north"])) for row in csv.DictReader(file)]
+        return [np.array(spot) + ORIGIN + FELLED * np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) for spot in spots]
+
+    @property
     def plan(self):
         return BRANCHES[self.name]
 
@@ -89,7 +100,7 @@ class Extension:
         yards = [row for row in self.paths if row[1] in land.YARDS]
         floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
-        rings = buildings + faces + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)
+        rings = buildings + faces + self.felled + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)
         around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), laid=self.ground, seen=True)
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]

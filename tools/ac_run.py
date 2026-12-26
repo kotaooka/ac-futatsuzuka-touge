@@ -47,7 +47,9 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
     if b"acs.exe" in running:
         raise SystemExit("Assetto Corsa is already running. Nothing was started or changed")
     race = Path(docs) / "cfg" / "race.ini"
-    keep = race.read_bytes()
+    saved = race.with_name("race.ini.before_test")
+    keep = saved.read_bytes() if saved.exists() else race.read_bytes()
+    saved.write_bytes(keep)
     assists = Path(docs) / "cfg" / "assists.ini"
     aids = assists.read_bytes() if ideal else None
     app = GAME / "apps" / "lua" / "futatsuzuka_dev"
@@ -77,6 +79,7 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
             shutil.copy(f, out / f.name)
     finally:
         race.write_bytes(keep)
+        saved.unlink(missing_ok=True)
         if ideal:
             assists.write_bytes(aids)
         if app.exists():

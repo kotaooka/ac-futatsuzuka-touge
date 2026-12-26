@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import lane as lanes
+from . import lap as laps
 from .ailine import beyond, hints, ideal_line
 from .aispline import write_ai
 from .cameras import Scene, scene_of, sights, write_cameras
@@ -61,6 +62,14 @@ LAYOUTS = {
         "tour": [
             ("yard", EXIT), ("far", -1, 2978.0, 34.0), ("home", 1, 16.0, 1345.0), *ROUND, ("home", -1, 1352.0, 16.0), ("far", 1, 34.0, 3050.0), ("far", -1, 3050.0, 2990.0),
         ],
+    },
+    "full_lap": {
+        "title": "Futatsuzuka Pass - Full Lap",
+        "text": "秋川街道から二ツ塚峠を下り、永田橋通りを通って戻る 1 周 7.6 km。道幅をいっぱいに使う周回レース向け。",
+        "english": "A 7.6 km lap for circuit racing: up the main road, down the pass and back along Nagatabashi-dori, using the whole width of the road.",
+        "line": ("far", 2760.0), "sign": -1, "grid": 2768.0, "gap": 7.0, "pits": 12, "hotlap": 2910.0,
+        "sectors": [("home", 40.0, 1), ("home", 1300.0, 1)],
+        "lap": [("home", 1, 16.0, 1330.0), ("mouth", (29.5, -566.0), (33.6, -573.5)), ("loop", -1, 3030.0, 10.0), ("yard", TOWN_IN, TOWN_OUT), ("far", -1, 2965.0, 45.0)],
     },
 }
 ROOT = Path(__file__).resolve().parents[2]
@@ -138,6 +147,19 @@ def parked(layout, ground, origin=ORIGIN):
 def spots_of(ground, origin=ORIGIN):
     spots = np.array(SIGHTS, float) + origin
     return to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin)
+
+
+def lap_nodes(roads, layout, origin=ORIGIN):
+    name, at = layout["line"]
+    road, sign = roads[name][0], layout["sign"]
+    out = []
+    for i in range(layout["pits"]):
+        spot = frame(*place(road, layout["grid"] - sign * i * layout["gap"], 0.5, origin, 0.5, sign))
+        out += [Node(f"AC_PIT_{i}", spot), Node(f"AC_START_{i}", spot)]
+    out.append(Node("AC_HOTLAP_START_0", frame(*place(road, layout["hotlap"], 0.5, origin, 0.5, sign))))
+    for i, (where, s, way) in enumerate([(name, at, sign), *layout["sectors"]]):
+        out += gate(f"AC_TIME_{i}", roads[where][0], s, way, origin)
+    return out
 
 
 def layout_nodes(road, paint, layout, origin=ORIGIN, ground=None):
@@ -224,11 +246,16 @@ def draw_map(roads, folder, origin, beside=(), margin=20, size=1600):
 def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_paint=None, ground=None, looped=None):
     touring = linked is not None
     made = {}
-    for name, layout in LAYOUTS.items():
+    for name, layout in offered(looped).items():
         data = out / name / "data"
-        lane = lanes.tour((road, paint), (linked, linked_paint), looped, layout, ground, origin) if touring else lanes.fast_lane(road, paint, layout, origin)
+        if "lap" in layout:
+            lane = laps.fast_lap({"home": (road, paint), "far": (linked, linked_paint), "loop": looped}, layout, ground, origin, laps.barriers(meshes))
+        elif touring:
+            lane = lanes.tour((road, paint), (linked, linked_paint), looped, layout, ground, origin)
+        else:
+            lane = lanes.fast_lane(road, paint, layout, origin)
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
-        write_ai(data / "ideal_line.ai", ideal_line(lane, None if touring else beyond(road, layout, lane, origin)))
+        write_ai(data / "ideal_line.ai", laps.ideal(lane) if "lap" in layout else ideal_line(lane, None if touring else beyond(road, layout, lane, origin)))
         (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
         made[name] = lane
     if touring:
@@ -238,6 +265,10 @@ def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_pai
         marks, scene = sights(road, origin), scene_of(road, meshes, origin)
     with ThreadPoolExecutor(len(made)) as pool:
         list(pool.map(lambda name: write_cameras(out / name / "data", made[name], scene, marks), made))
+
+
+def offered(looped):
+    return {name: layout for name, layout in LAYOUTS.items() if looped or "lap" not in layout}
 
 
 def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=(), shaped=None, looped=None, level=None):
@@ -250,11 +281,14 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
     for tag, (written, _) in (more or {}).items():
         models.append(f"{TRACK_ID}_{tag}.kn5")
         shutil.copyfile(written, out / models[-1])
-    for name, layout in LAYOUTS.items():
+    lined = level or ground
+    for name, layout in offered(looped).items():
+        ring = laps.fast_lap({"home": (road, paint), "far": (linked, linked_paint), "loop": looped}, layout, lined, origin, laps.barriers([*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)])) if "lap" in layout else None
+        nodes = lap_nodes({"home": (road, paint), "far": (linked, linked_paint)}, layout, origin) if ring else layout_nodes(road, paint, layout, origin, ground)
         data = out / name / "data"
         data.mkdir(parents=True)
         own = f"{TRACK_ID}_{name}.kn5"
-        write_kn5(out / own, Kn5({}, [], [], layout_nodes(road, paint, layout, origin, ground)))
+        write_kn5(out / own, Kn5({}, [], [], nodes))
         (out / f"models_{name}.ini").write_text(
             "\n".join(f"[MODEL_{i}]\nFILE={f}\nPOSITION=0,0,0\nROTATION=0,0,0\n" for i, f in enumerate([*models, own])),
             encoding="ascii",
@@ -265,13 +299,15 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
         (data / "crew.ini").write_text("[HEADER]\nVERSION=1\n", encoding="ascii")
         roads = [road] if linked is None else [linked, road]
         draw_map(roads, out / name, origin, beside)
-        length = abs(layout["finish"] - layout["start"])
         ui = out / "ui" / name
         ui.mkdir(parents=True)
-        lines, own_nodes = middles(roads, origin), layout_nodes(road, paint, layout, origin, ground)
-        first, last = sorted((layout["start"], layout["finish"]))
-        timed = lines[-1][(road.s >= first) & (road.s <= last)]
-        card([*lines, *drawn_flat(beside, origin)], timed, own_nodes[0].matrix[3][[0, 2]]).save(ui / "outline.png")
+        lines = middles(roads, origin)
+        if ring:
+            timed, length = laps.ring(ring), float(ring.points["length"][-1])
+        else:
+            first, last = sorted((layout["start"], layout["finish"]))
+            timed, length = lines[-1][(road.s >= first) & (road.s <= last)], last - first
+        card([*lines, *drawn_flat(beside, origin)], timed, nodes[0].matrix[3][[0, 2]]).save(ui / "outline.png")
         preview(name).save(ui / "preview.png")
         info = {
             "name": layout["title"],
@@ -286,8 +322,8 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
             "year": YEAR,
             "length": f"{length:.0f}",
             "width": f"{np.percentile(road.width, 5):.1f}-{np.percentile(road.width, 95):.1f}",
-            "pitboxes": str(len(layout.get("spots", range(PITS)))),
-            "run": "a to b",
+            "pitboxes": str(len(layout.get("spots", range(layout.get("pits", PITS))))),
+            "run": "circuit" if ring else "a to b",
             "author": "kotaooka",
             "version": version(),
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",

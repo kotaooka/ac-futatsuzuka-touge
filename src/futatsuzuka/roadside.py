@@ -274,7 +274,16 @@ def fittings(foot, across, high, kit, style):
     return join(out)
 
 
+WRAPS = {"band": ("sign_hazard", 0.55, 1.15, (0.0, 1.25)), "red": ("band_orange", 0.05, 1.3, (0.0, 1.0))}
+
+
 def mast(foot, inward, level_at, high, style, kit=None):
+    wrap = next((name for name in WRAPS if name in style), None)
+    if wrap:
+        made = mast(foot, inward, level_at, high, style.replace(wrap, "").strip("+"), kit)
+        look, low, tall, u = WRAPS[wrap]
+        made.setdefault(look, []).append(hardware.lathe(foot + UP * low, UP, [0.17, 0.181, 0.181, 0.17], [0.0, 0.004, tall - 0.004, tall], 18, u=u, v=[1.0, 0.99, 0.01, 0.0]))
+        return made
     out = {"pole": [hardware.lathe(foot, UP, [0.17, 0.17, 0.1, 0.0], [-1.0, 0.0, high, high + 0.03], 14, u=(0.0, 1.0), v=[-0.5, 0.0, 5.0, 5.05])]}
     if style != "plain":
         side = np.cross(UP, inward)

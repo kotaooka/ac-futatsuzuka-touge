@@ -377,7 +377,7 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees, seen)
     for name, parts in land.paved(side_roads, laid or dem, origin, floor, shapes).items():
-        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
+        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "greytop": ("1ROAD_GREYTOP", "walk_grey"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
         meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
     meshes += land.outer(cache, origin, ground=beyond, close=CLOSE) if far else []
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]

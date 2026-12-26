@@ -210,3 +210,13 @@ def test_no_barrier_is_two_faces_in_the_same_place():
     line = np.c_[np.arange(0.0, 9.0), np.zeros(9), np.zeros(9)]
     for p, _, _, t in (roadside.barrier(line), *closing.curtain(line, 1.0, 4.0)):
         assert not hardware.doubled(p, t).any()
+
+
+def test_a_wrapped_pole_is_the_plain_pole_with_a_band_round_it():
+    foot, inward = np.array([1.0, 2.0, 3.0]), np.array([1.0, 0.0, 0.0])
+    bare = roadside.mast(foot, inward, 2.0, 11.0, "lamp")
+    wrapped = roadside.mast(foot, inward, 2.0, 11.0, "lamp+band")
+    assert set(wrapped) - set(bare) == {"sign_hazard"}
+    points = wrapped["sign_hazard"][0][0]
+    assert 2.5 < points[:, 1].min() and points[:, 1].max() < 4.0
+    assert set(roadside.mast(foot, inward, 2.0, 8.0, "plain+band")) == {"pole", "sign_hazard"}

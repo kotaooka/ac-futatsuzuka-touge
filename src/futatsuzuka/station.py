@@ -9,7 +9,7 @@ from .metalpaint import cloud, ramp
 
 UP = hardware.UP
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
-KINDS = ("canopy", "office", "pump", "island", "sign", "boundary", "washer", "rack", "price")
+KINDS = ("canopy", "office", "pump", "island", "sign", "boundary", "washer", "rack", "price", "kit")
 SUNK = 0.5
 FASCIA = {"amber": 0.52, "farm": 0.86}
 BAND = {"amber": "gas_band_amber", "farm": "gas_band_farm"}
@@ -120,28 +120,126 @@ def island(foot, face, long=2.1, wide=0.95, style="amber"):
     return {name: s.box((-long / 2, long / 2), (-0.3, 0.16), (-wide / 2, wide / 2), 0.03)}
 
 
-def hose(s, x, d, low, high, swing):
-    points = np.array([s.at(x, high, d - 0.06), s.at(x + swing * 0.02, high - 0.14, d + 0.02), s.at(x + swing * 0.07, (low + high) / 2, d + 0.11), s.at(x + swing * 0.05, low, d + 0.14), s.at(x, low + 0.29, d + 0.12)])
-    return shop.swept(shop.bent(points, 0.06), 0.016, 8)
+def nozzle(t, x, ink, reach):
+    made = {"sash_dark": [*t.box((x - 0.062, x + 0.062), (1.0, 1.3), (reach - 0.13, reach - 0.1), 0.008), *t.box((x - 0.05, x + 0.05), (1.0, 1.05), (reach - 0.12, reach + 0.03), 0.01)]}
+    grip, butt = t.at(x, 1.19, reach + 0.035), t.at(x, 1.3, reach + 0.075)
+    put(made, ink, shop.swept(shop.bent(np.array([t.at(x, 1.09, reach + 0.0), grip, butt]), 0.02), 0.026, 12), hardware.dish(butt, hardware.unit(butt - grip), 0.026, 0.01, 12, 2), *t.box((x - 0.03, x + 0.03), (1.07, 1.17), (reach - 0.03, reach + 0.05), 0.012))
+    put(made, "steel", hardware.rod(t.at(x, 1.09, reach + 0.0), t.at(x, 0.93, reach - 0.045), 0.0105, 10), shop.swept(shop.bent(np.array([t.at(x, 1.1, reach + 0.05), t.at(x, 1.13, reach + 0.105), t.at(x, 1.24, reach + 0.115), t.at(x, 1.285, reach + 0.08)]), 0.015), 0.005, 6))
+    return made
+
+
+def hose(t, x, reach, out, low):
+    points = np.array([t.at(x, 1.3, reach + 0.075), t.at(x, 1.37, reach + 0.12), t.at(x + 0.03 * out, 1.2, reach + 0.21), t.at(x + 0.06 * out, 0.75, reach + 0.2), t.at(x + 0.09 * out, low, reach + 0.13), t.at(x + 0.12 * out, 0.8, reach + 0.1), t.at(x + 0.09 * out, 1.6, reach + 0.05), t.at(x + 0.05 * out, 2.18, reach - 0.06)])
+    return shop.swept(shop.bent(points, 0.035), 0.0125, 10)
+
+
+INKS = ("flag", "gas_yellow", "pipe_green")
 
 
 def pump(foot, face, wide, style):
     s = fittings.Spot(foot + UP * 0.16, face)
-    half, deep = wide / 2, 0.26
-    made = {"case_white" if style == "amber" else "gas_red": s.box((-half, half), (0.0, 0.98), (-deep, deep), 0.02)}
-    put(made, "sash_dark", *s.box((-half + 0.03, half - 0.03), (0.98, 1.1), (-0.2, 0.2), 0.01))
-    put(made, "case_white" if style == "amber" else "sash_dark", *s.box((-half, half), (1.1, 1.62), (-0.24, 0.24), 0.02), *s.box((-half, half), (2.02, 2.2), (-0.2, 0.2), 0.02))
-    for x in (-half + 0.05, half - 0.05):
-        put(made, "case_white" if style == "amber" else "sash_dark", s.plain((x - 0.045, x + 0.045), (0.0, 2.1), (-0.12, 0.12)))
+    half, deep = wide / 2, 0.25
+    shell, dark = ("case_white", "sash_dark") if style == "amber" else ("gas_red", "sash_dark")
+    post = shell if style == "amber" else dark
+    made = {shell: s.box((-half + 0.03, half - 0.03), (0.07, 0.93), (-deep, deep), 0.025), dark: [s.plain((-half + 0.06, half - 0.06), (0.0, 0.07), (-deep + 0.04, deep - 0.04)), s.plain((-half + 0.05, half - 0.05), (0.93, 1.36), (-0.12, 0.12))]}
+    put(made, post, *s.box((-half, half), (2.14, 2.3), (-0.2, 0.2), 0.035), *s.box((-half + 0.02, half - 0.02), (0.92, 0.97), (-deep - 0.02, deep + 0.02), 0.012))
+    for x in (-half + 0.045, half - 0.045):
+        put(made, post, *s.box((x - 0.045, x + 0.045), (0.0, 2.2), (-0.13, 0.13), 0.02))
+    put(made, "steel", s.plain((-half + 0.09, half - 0.09), (1.76, 1.78), (-0.17, 0.17)), hardware.block(s.at(0, 0.02, 0), s.axes, (wide + 0.06, 0.04, 2 * deep + 0.06)))
+    crop = 0.5 * min(1.0, wide / 1.2)
     for turn in (1, -1):
         t = fittings.Spot(s.foot, face * turn)
-        put(made, f"sign_gas_pump_{style}", t.front((-half + 0.012, half - 0.012), (0.03, 0.96), deep + 0.004, v=(0.36, 1.0)), t.front((-half + 0.012, half - 0.012), (1.12, 1.6), 0.244, v=(0.0, 0.34)))
-        for x, ink in zip(np.linspace(-half + 0.2, half - 0.2, 3), ("flag", "orange", "pipe_green"), strict=True):
-            put(made, "sash_dark", *t.box((x - 0.05, x + 0.05), (0.72, 0.99), (deep, deep + 0.05), 0.01))
-            put(made, ink, *t.box((x - 0.032, x + 0.032), (0.8, 0.98), (deep + 0.04, deep + 0.12), 0.012))
-            put(made, "steel", hardware.rod(t.at(x, 0.8, deep + 0.09), t.at(x, 0.69, deep + 0.07), 0.011, 8))
-            put(made, "wire", hose(t, x, 0.2, 0.42, 2.03, 1 if x > 0 else -1))
+        lean = 0.045
+        ends = [[t.at(x, y, d) for y, d in ((1.36, 0.0), (1.36, 0.225), (1.76, 0.225 - lean), (1.76, 0.0))] for x in (-half + 0.09, half - 0.09)]
+        for corner, way in zip(ends, (-1, 1), strict=True):
+            put(made, post, fittings.sheet(corner, t.side * way))
+        put(made, post, fittings.sheet([ends[0][0], ends[1][0], ends[1][1], ends[0][1]], -UP))
+        put(made, f"sign_gas_pump_{style}", t.front((-half + 0.09, half - 0.09), (1.36, 1.76), 0.225, v=(0.0, 0.36), back=0.225 - lean), t.front((-half + 0.05, half - 0.05), (0.1, 0.9), deep + 0.004, u=(0.5 - crop, 0.5 + crop), v=(0.38, 1.0)))
+        put(made, "steel", *(hardware.block(t.at(0, y, deep + 0.005), t.axes, (wide - 0.1, 0.006, 0.006)) for y in (0.1, 0.9)), hardware.lathe(t.at(half - 0.12, 0.84, deep), t.face, [0.014, 0.014, 0.0], [0.0, 0.012, 0.013], 12))
+        for x, ink in zip(np.linspace(-half + 0.21, half - 0.21, 3), INKS, strict=True):
+            for name, parts in nozzle(t, x, ink, deep).items():
+                put(made, name, *parts)
+            put(made, "wire", hose(t, x, deep, 1 if x > 0 else -1, 0.34 + 0.05 * abs(x)))
+            put(made, dark, hardware.lathe(t.at(x + 0.05 * (1 if x > 0 else -1), 2.18, deep - 0.06), UP, [0.022, 0.022, 0.0], [-0.03, 0.03, 0.031], 10))
     return made, [hardware.block(foot + UP * 1.0, s.axes, (wide, 2.4, 0.56))]
+
+
+def bolted(s, x, high, wide=0.045):
+    return {"steel": [shop.swept(shop.bent(np.array([s.at(x, -0.1, -0.3), s.at(x, high * 0.8, -0.3), s.at(x, high, -0.22), s.at(x, high, 0.22), s.at(x, high * 0.8, 0.3), s.at(x, -0.1, 0.3)]), 0.03), wide / 2, 12)]}
+
+
+def tin(s, x, d, ink, high=0.34):
+    return {ink: s.box((x - 0.12, x + 0.12), (0.0, high), (d - 0.085, d + 0.085), 0.02) + s.box((x - 0.08, x + 0.08), (high + 0.035, high + 0.055), (d - 0.012, d + 0.012), 0.004) + [s.plain((x + k - 0.01, x + k + 0.01), (high, high + 0.04), (d - 0.012, d + 0.012)) for k in (-0.07, 0.07)], "sash_dark": [hardware.lathe(s.at(x + 0.07, high, d + 0.045), UP, [0.022, 0.022, 0.0], [0.0, 0.03, 0.031], 12)]}
+
+
+def kit(foot, face, style):
+    s = fittings.Spot(foot, face)
+    solid = lambda x, y, d: [hardware.block(s.at(sum(x) / 2, sum(y) / 2, sum(d) / 2), s.axes, (x[1] - x[0], y[1] - y[0], d[1] - d[0]))]
+    if style == "hoop":
+        return bolted(s, 0.0, 0.62, 0.07), solid((-0.06, 0.06), (0, 0.9), (-0.32, 0.32))
+    if style == "tyres":
+        made = {"gas_tyre": [tyre(s.at(x, 0.11 + 0.205 * k, 0.012 * (-1) ** k), UP, 0.31, 0.2) for x, count in ((-0.36, 4), (0.36, 3)) for k in range(count)]}
+        lean = hardware.unit(s.face + UP * 0.16)
+        put(made, "gas_tyre", tyre(s.at(0.36, 0.31, 0.46), lean, 0.31, 0.2))
+        put(made, "steel", hardware.lathe(s.at(0.36, 0.31, 0.46), lean, [0.0, 0.05, 0.13, 0.17, 0.18], [0.03, 0.035, 0.0, 0.03, 0.05], 20))
+        return made, solid((-0.7, 0.7), (0, 0.9), (-0.32, 0.6))
+    if style == "caps":
+        made = {}
+        for k, ink in enumerate(("flag", "gas_yellow", "pipe_green")):
+            at = s.at(-0.75 + 0.75 * k, 0.036)
+            put(made, "steel", hardware.lathe(at, UP, [0.29, 0.29, 0.25, 0.25], [-0.02, 0.012, 0.012, 0.008], 28))
+            put(made, ink, hardware.lathe(at, UP, [0.25, 0.05, 0.05, 0.0], [0.008, 0.01, 0.016, 0.016], 28))
+        return made, []
+    if style == "vents":
+        made = {"steel": [s.plain((-0.62, 0.62), (y - 0.02, y + 0.02), (-0.05, -0.02)) for y in (1.0, 2.6)]}
+        for k in range(3):
+            at = s.at(-0.45 + 0.45 * k, 0.0, 0.02)
+            put(made, "case_white", hardware.lathe(at, UP, [0.03, 0.03], [-0.2, 4.2], 14))
+            put(made, "steel", hardware.lathe(at + UP * 4.2, UP, [0.03, 0.075, 0.075, 0.0], [0.0, 0.03, 0.09, 0.14], 14), hardware.lathe(at, UP, [0.036, 0.036], [2.0, 2.06], 14))
+            put(made, INKS[k], hardware.lathe(at, UP, [0.0315, 0.0315], [1.3, 1.7], 14))
+        return made, solid((-0.6, 0.6), (0, 3.0), (-0.1, 0.1))
+    if style == "extinguisher":
+        made = {"gas_red": s.box((-0.2, 0.2), (0.12, 0.86), (-0.14, 0.12), 0.015)}
+        put(made, "steel", *(s.plain((x - 0.015, x + 0.015), (-0.1, 0.12), (-0.02, 0.01)) for x in (-0.16, 0.16)), s.plain((0.13, 0.145), (0.45, 0.56), (0.12, 0.14)))
+        put(made, "sign_gas_fire", s.front((-0.17, 0.17), (0.16, 0.82), 0.124))
+        return made, solid((-0.2, 0.2), (0, 0.9), (-0.14, 0.14))
+    if style == "air":
+        made = {"gas_red": [hardware.lathe(s.at(-0.42, 0.52, 0), s.side, [0.0, 0.13, 0.2, 0.21, 0.21, 0.2, 0.13, 0.0], [0.0, 0.015, 0.07, 0.12, 0.72, 0.77, 0.825, 0.84], 24)]}
+        put(made, "sash_dark", *(hardware.lathe(s.at(x, 0.09, d), s.side, [0.0, 0.09, 0.09, 0.0], [-0.025, -0.024, 0.024, 0.025], 18) for x in (-0.3, 0.3) for d in (-0.2, 0.2)), *s.box((-0.2, 0.12), (0.76, 1.0), (-0.12, 0.12), 0.03))
+        put(made, "steel", *(hardware.rod(s.at(x, 0.09, d), s.at(x, 0.4, d * 0.55), 0.014, 8) for x in (-0.3, 0.3) for d in (-0.2, 0.2)), hardware.lathe(s.at(0.26, 0.83, 0.05), s.face, [0.0, 0.05, 0.055, 0.0], [-0.02, -0.02, 0.012, 0.014], 18), hardware.rod(s.at(0.26, 0.72, 0.03), s.at(0.26, 0.8, 0.03), 0.01, 8), shop.swept(shop.bent(np.array([s.at(-0.42, 0.62, 0), s.at(-0.62, 0.86, 0), s.at(-0.62, 0.95, 0.12), s.at(-0.62, 0.95, -0.12), s.at(-0.42, 0.62, -0.02)]), 0.04), 0.014, 8))
+        turns = np.linspace(0, 10 * np.pi, 160)
+        put(made, "gas_yellow", shop.swept(np.array([s.at(0.62 + 0.2 * np.cos(a), 0.03 + 0.0035 * a, 0.18 + 0.2 * np.sin(a)) for a in turns]), 0.009, 6))
+        return made, solid((-0.6, 0.8), (0, 1.0), (-0.25, 0.3))
+    if style == "trolley":
+        made = {"steel": [s.plain((-0.36, 0.36), (y, y + 0.02), (-0.2, 0.2)) for y in (0.18, 0.56, 0.92)] + [hardware.rod(s.at(x, 0.06, d), s.at(x, 1.0, d), 0.012, 8) for x in (-0.35, 0.35) for d in (-0.19, 0.19)]}
+        put(made, "sash_dark", *(hardware.lathe(s.at(x, 0.045, d), s.side, [0.0, 0.045, 0.045, 0.0], [-0.015, -0.014, 0.014, 0.015], 14) for x in (-0.35, 0.35) for d in (-0.19, 0.19)), hardware.rod(s.at(0.18, 1.0, 0.05), s.at(0.3, 1.5, 0.02), 0.011, 8), s.plain((0.06, 0.34), (0.99, 1.015), (0.02, 0.07)))
+        put(made, "pipe_sky", hardware.lathe(s.at(0.18, 0.94, 0.02), UP, [0.1, 0.13, 0.14, 0.12], [0.0, 0.2, 0.22, 0.05], 18), *s.box((-0.32, -0.08), (0.94, 1.0), (-0.14, 0.14), 0.02))
+        put(made, "case_white", *s.box((-0.31, -0.09), (1.0, 1.05), (-0.13, 0.13), 0.02))
+        put(made, "gas_yellow", *(part for x in (-0.24, -0.1, 0.04) for part in s.box((x - 0.05, x + 0.05), (0.58, 0.82), (-0.1, 0.02), 0.012)))
+        for x, ink in ((-0.2, "gas_tank"), (0.12, "gas_tank")):
+            for name, parts in tin(fittings.Spot(s.at(0, 0.2), face), x, 0.0, ink, 0.24).items():
+                put(made, name, *parts)
+        return made, solid((-0.36, 0.36), (0, 1.1), (-0.2, 0.2))
+    if style == "tins":
+        made = {}
+        for x, d, ink in ((-0.3, 0, "gas_tank"), (0.0, 0.03, "gas_tank"), (0.3, -0.02, "gas_tank"), (0.62, 0.02, "pipe_sky")):
+            for name, parts in tin(s, x, d, ink).items():
+                put(made, name, *parts)
+        return made, solid((-0.42, 0.74), (0, 0.4), (-0.12, 0.12))
+    if style == "ladder":
+        made = {"steel": []}
+        for d, turn in ((0.0, 1), (0.42, -1)):
+            feet = [s.at(x, 0.0, d + 0.0) for x in (-0.24, 0.24)]
+            tops = [s.at(x, 1.7, 0.21 - 0.02 * turn) for x in (-0.18, 0.18)]
+            put(made, "steel", *(hardware.block((a + b) / 2, (hardware.unit(b - a), hardware.unit(np.cross(s.side, b - a)), s.side), (np.linalg.norm(b - a), 0.05, 0.02)) for a, b in zip(feet, tops, strict=True)))
+            for k in np.linspace(0.17, 0.95, 6):
+                put(made, "steel", hardware.block((feet[0] + feet[1]) / 2 * (1 - k) + (tops[0] + tops[1]) / 2 * k, s.axes, (0.46 - 0.12 * k, 0.02, 0.05)))
+        return made, solid((-0.24, 0.24), (0, 1.5), (0.0, 0.42))
+    made = {}
+    put(made, "sash_dark", s.plain((-0.17, 0.17), (0.0, 0.03), (-0.17, 0.17)))
+    put(made, "orange", hardware.lathe(foot, UP, [0.13, 0.1], [0.03, 0.24], 18), hardware.lathe(foot, UP, [0.068, 0.025, 0.0], [0.46, 0.7, 0.71], 18))
+    put(made, "case_white", hardware.lathe(foot, UP, [0.1, 0.068], [0.24, 0.46], 18))
+    return made, solid((-0.1, 0.1), (0, 0.6), (-0.1, 0.1))
 
 
 def skinned(f, x, y, d, high, name, made, tile=2.4):
@@ -158,9 +256,24 @@ def around(f, high, name, made, tile=2.4):
         put(made, "steel", hardware.block((a + b) / 2 + UP * (high + 0.02), (way, UP, out), (np.linalg.norm(b - a) + 0.1, 0.08, 0.14)))
 
 
-def glazed(f, x, high, made, count, room, knee=0.32, door=None):
-    put(made, room, f.pane(x, (0.0, high), -0.75, uv=[[0, 1], [1, 1], [1, 0], [0, 0]]))
-    put(made, "shop_trim", *(f.side(k, (0.0, high), (-0.75, 0.0), turn, (3.0, 3.0)) for k, turn in ((x[0], 1), (x[1], -1))), f.level(x, high, (-0.75, 0.0), -1, (3.0, 3.0)), f.level(x, 0.02, (-0.75, 0.0), 1, (3.0, 3.0)))
+def interior(f, x, high, made, room, deep):
+    a, b = x
+    put(made, room, f.pane(x, (0.0, high), -deep, uv=[[0, 1], [1, 1], [1, 0], [0, 0]]))
+    put(made, "shop_trim", *(f.side(k, (0.0, high), (-deep, 0.0), turn, (3.0, 3.0)) for k, turn in ((a, 1), (b, -1))))
+    put(made, "gas_ceiling", f.level(x, high, (-deep, 0.0), -1, (2.4, 2.4)))
+    put(made, "gas_floor", f.level(x, 0.02, (-deep, 0.0), 1, (1.8, 1.8)))
+    wide = b - a
+    put(made, "case_white", f.box((a + wide * 0.56, b - 0.25), (0.02, 0.96), (-1.75, -1.2)))
+    put(made, "sash_dark", f.box((a + wide * 0.56 - 0.04, b - 0.21), (0.96, 1.0), (-1.8, -1.12)), f.box((a + wide * 0.72, a + wide * 0.72 + 0.36), (1.0, 1.3), (-1.62, -1.36)))
+    put(made, "sign_gas_goods", f.pane((a + wide * 0.58, b - 0.27), (0.12, 0.9), -1.195, uv=[[0, 0.48], [1, 0.48], [1, 0], [0, 0]]))
+    put(made, "case_white", *(f.box((a + 0.12, a + wide * 0.36), (y, y + 0.03), (-1.0, -0.55)) for y in (0.12, 0.55, 0.98, 1.41)), *(f.box((k - 0.02, k + 0.02), (0.02, 1.62), (-1.0, -0.96)) for k in (a + 0.14, a + wide * 0.36 - 0.02)))
+    put(made, "sign_gas_goods", f.pane((a + 0.14, a + wide * 0.36 - 0.02), (0.15, 1.72), -0.62, uv=[[0, 1], [0.8, 1], [0.8, 0.5], [0, 0.5]]))
+    for k in (0.25, 0.75):
+        put(made, "gas_light", hardware.block(f.at(a + wide * k, high - 0.03, -deep * 0.5), (f.way, UP, f.out), (0.9, 0.05, 0.22)))
+
+
+def glazed(f, x, high, made, count, room, knee=0.32, door=None, deep=2.6):
+    interior(f, x, high, made, room, deep)
     edges = np.linspace(*x, count + 1)
     put(made, "sash_dark" if room.endswith("farm") else "steel", *(f.box((k - 0.035, k + 0.035), (0, high), (-0.05, 0.05)) for k in edges), *(f.box(x, (y - 0.04, y + 0.03), (-0.045, 0.045)) for y in (0.05, 2.08, high)))
     door = count // 2 if door is None else door
@@ -318,6 +431,8 @@ def built(thing, foot, face):
         return sign(foot[0], thing.high, face, style)
     if kind == "boundary":
         return boundary(foot, thing.high, style)
+    if kind == "kit":
+        return kit(foot[0], face, style)
     return {"washer": lambda: washer(foot[0], face), "rack": lambda: rack(foot[0], face), "price": lambda: price(foot[0], face, style)}[kind]()
 
 
@@ -338,9 +453,6 @@ def pictures(picture, grain):
     rough = grain[:512, :512]
     lath = np.where(x * 16 % 1 < 0.08, 0.6, np.where(x * 16 % 1 < 0.16, 1.05, 1.0))[..., None]
     out["gas_ceiling"] = picture(np.array([202, 200, 190]) * lath * (0.88 + 0.12 * rough))
-    joints = np.where((x * 2 % 1 < 0.006) | (y * 2 % 1 < 0.006), 0.62, 1.0)[..., None]
-    stain = 0.36 * ramp(cloud(rng, (512, 512), 34) + 0.4 * cloud(rng, (512, 512), 5), 0.6, 2.2)
-    out["gas_slab"] = picture((np.array([118, 114, 104]) * (1 - stain) + np.array([66, 62, 56]) * stain) * joints * (0.8 + 0.2 * rough))
     streak = 0.3 * ramp(cloud(rng, (512, 512), (60, 5)), 0.7, 2.4)
     for name, base in (("plain", (176, 176, 170)), ("amber", (152, 154, 150)), ("farm", (216, 214, 206))):
         wall = np.broadcast_to(np.array(base, float), (512, 512, 3)).copy()
@@ -353,47 +465,76 @@ def pictures(picture, grain):
         seams = np.where(x * 4 % 1 < 0.008, 0.82, 1.0)[..., None]
         out[f"gas_wall_{name}"] = picture((wall * (1 - worn) + np.array([92, 90, 80]) * worn) * seams * (0.9 + 0.1 * rough))
     small = 0.88 + 0.12 * rough[:256, :256]
-    for name, ink in (("gas_red", (178, 32, 40)), ("gas_post", (150, 152, 152)), ("gas_tank", (204, 34, 30)), ("gas_tyre", (30, 30, 32))):
+    for name, ink in (("gas_red", (178, 32, 40)), ("gas_post", (150, 152, 152)), ("gas_tank", (204, 34, 30)), ("gas_tyre", (30, 30, 32)), ("gas_yellow", (222, 176, 44))):
         out[name] = picture(np.array(ink) * small)
     hair = np.random.default_rng(5).uniform(0.6, 1.2, (256, 256, 1))
     out["gas_brush"] = picture(np.array([62, 78, 116]) * hair)
     out["gas_light"] = Image.new("RGB", (16, 16), (240, 240, 232))
     out["gas_room_amber"], out["gas_room_farm"] = room(rng, (196, 190, 176)), room(rng, (164, 160, 150))
     out["gas_garage"] = workshop(rng)
+    y, x = np.mgrid[0:512, 0:512] / 512
+    square = ((x * 4).astype(int) + (y * 4).astype(int)) % 2
+    line = np.where((x * 4 % 1 < 0.012) | (y * 4 % 1 < 0.012), 0.7, 1.0)[..., None]
+    out["gas_floor"] = picture(np.where(square[..., None], 1.0, 0.94) * np.array([150, 146, 136]) * line * (0.88 + 0.12 * rough))
     return out
 
 
+def slab(concrete, rng):
+    size = len(concrete)
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
+    shape = (size, size)
+
+    def mist(sigma):
+        return cloud(rng, shape, sigma)
+
+    base = np.array([136, 131, 121]) * concrete * (1 + 0.05 * mist(90))[..., None]
+    panel = rng.normal(1.0, 0.035, (2, 2))[(y * 2).astype(int), (x * 2).astype(int)]
+    dark = 0.5 * ramp(mist(60) + 0.5 * mist(14), 0.4, 2.6)[..., 0]
+    track = sum(np.exp(-(((x - at + 0.004 * np.sin(y * 2 * np.pi + at * 9)) / 0.014) ** 2)) for at in (0.17, 0.36, 0.64, 0.83)) * ramp(mist((150, 22)), -0.6, 1.8)[..., 0]
+    base = base * panel[..., None] * (1 - 0.32 * np.clip(track, 0, 1))[..., None]
+    base = base * (1 - dark[..., None]) + np.array([92, 87, 78]) * dark[..., None]
+    drops = np.zeros(shape)
+    for _ in range(90):
+        cx, cy, r = *rng.uniform(0, 1, 2), float(rng.gamma(1.4, 0.0022)) + 0.0012
+        dx, dy = np.abs(x - cx), np.abs(y - cy)
+        dx, dy = np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy)
+        drops = np.maximum(drops, rng.uniform(0.15, 0.55) * np.clip(1.6 - np.hypot(dx, dy * rng.uniform(0.6, 1.4)) / r, 0, 1))
+    base = base * (1 - drops[..., None]) + np.array([48, 45, 41]) * drops[..., None]
+    gap = np.minimum(np.abs((x * 2 + 0.5) % 1 - 0.5), np.abs((y * 2 + 0.5) % 1 - 0.5)) / 2 * size
+    edge = np.clip(1.0 - gap / 9, 0, 1)[..., None] * 0.22 + np.clip(2.6 - gap, 0, 1)[..., None] * 0.6
+    return base * (1 - np.clip(edge, 0, 0.85))
+
+
 def room(rng, wall):
-    image = Image.new("RGB", (1024, 512), wall)
+    image = Image.new("RGB", (2048, 1024), wall)
     draw = ImageDraw.Draw(image)
-    draw.rectangle([0, 0, 1024, 40], fill=(222, 222, 216))
-    for x in range(60, 1024, 230):
-        draw.rectangle([x, 12, x + 130, 26], fill=(250, 250, 244))
-    draw.rectangle([0, 430, 1024, 512], fill=(120, 114, 104))
-    draw.rectangle([610, 250, 960, 452], fill=(112, 84, 60))
-    draw.rectangle([600, 240, 970, 256], fill=(196, 192, 182))
-    draw.rectangle([700, 176, 790, 240], fill=(40, 42, 46))
-    draw.rectangle([850, 200, 900, 240], fill=(210, 210, 206))
-    for left in (40, 230):
-        draw.rectangle([left, 130, left + 160, 440], fill=(148, 148, 146))
-        for row in range(5):
-            top = 146 + row * 58
-            draw.rectangle([left + 6, top, left + 154, top + 48], fill=(70, 70, 72))
-            at = left + 10
-            while at < left + 140:
-                wide = int(rng.integers(10, 24))
-                tint = tuple(int(v) for v in np.array([(186, 52, 40), (216, 160, 50), (52, 92, 150), (222, 220, 212), (44, 120, 84), (60, 60, 66)])[rng.integers(6)])
-                draw.rectangle([at, top + int(rng.integers(4, 18)), at + wide - 2, top + 48], fill=tint)
-                at += wide
-    draw.rectangle([430, 110, 580, 450], fill=(92, 88, 80))
-    draw.rectangle([442, 122, 568, 440], fill=(60, 58, 54))
-    for x in (640, 820):
-        draw.rectangle([x, 80, x + 90, 150], fill=(230, 228, 220))
-        draw.rectangle([x + 10, 90, x + 80, 116], fill=(204, 70, 50))
+    draw.rectangle([0, 0, 2048, 26], fill=(226, 226, 220))
+    draw.rectangle([0, 960, 2048, 1024], fill=(92, 88, 82))
+    draw.rectangle([890, 210, 1180, 966], fill=(116, 104, 88))
+    draw.rectangle([908, 228, 1162, 960], fill=(150, 140, 124))
+    draw.rectangle([950, 280, 1120, 520], fill=(92, 104, 108))
+    draw.ellipse([1130, 610, 1152, 632], fill=(196, 192, 180))
+    draw.rectangle([1300, 200, 1760, 500], fill=(150, 152, 152))
+    draw.rectangle([1312, 212, 1748, 488], fill=(236, 238, 236))
+    for k in range(6):
+        draw.line([(1340, 250 + k * 38), (1340 + int(rng.integers(150, 380)), 250 + k * 38)], fill=((40, 60, 130), (30, 30, 34), (180, 40, 40))[k % 3], width=5)
+    draw.ellipse([1830, 170, 1960, 300], fill=(60, 60, 62))
+    draw.ellipse([1842, 182, 1948, 288], fill=(240, 240, 236))
+    draw.line([(1895, 235), (1895, 198)], fill=(30, 30, 30), width=6)
+    draw.line([(1895, 235), (1926, 250)], fill=(30, 30, 30), width=6)
+    for x, y, tone in ((60, 190, (222, 90, 44)), (300, 190, (60, 120, 186)), (560, 210, (240, 206, 80)), (1840, 360, (206, 60, 56))):
+        draw.rectangle([x, y, x + 180, y + 250], fill=(238, 238, 232))
+        draw.rectangle([x + 10, y + 10, x + 170, y + 120], fill=tone)
+        for k in range(4):
+            draw.rectangle([x + 20, y + 144 + k * 24, x + int(rng.integers(100, 160)), y + 154 + k * 24], fill=(110, 110, 112))
+    for left in (60, 420):
+        draw.rectangle([left, 560, left + 330, 960], fill=(168, 168, 164))
+        for row in range(3):
+            draw.rectangle([left + 8, 572 + row * 128, left + 322, 690 + row * 128], outline=(120, 120, 118), width=4)
+            draw.rectangle([left + 130, 600 + row * 128, left + 200, 612 + row * 128], fill=(90, 90, 90))
     a = np.asarray(image, float)
-    slope = np.clip((np.mgrid[0:512, 0:1024][1] - np.mgrid[0:512, 0:1024][0] * 0.8) / 1024, 0, 1)
-    sheen = 0.16 * ((slope * 5) % 1 < 0.3)[..., None]
-    return Image.fromarray(np.clip(a * 0.62 * (1 - sheen) + np.array([150, 164, 172]) * sheen, 0, 255).astype(np.uint8))
+    shade = 0.82 + 0.18 * np.linspace(1, 0, 1024)[:, None, None]
+    return Image.fromarray(np.clip(a * 0.8 * shade, 0, 255).astype(np.uint8))
 
 
 def workshop(rng):
@@ -422,12 +563,19 @@ def workshop(rng):
     return image
 
 
-def swirl(size, centre=(0.5, 0.52), start=0.2):
+RINGS = ((1.45, (214, 52, 34)), (1.24, (236, 112, 40)), (1.12, (222, 66, 36)), (0.98, (240, 132, 48)), (0.88, (190, 24, 34)), (0.62, (204, 30, 34)))
+
+
+def swirl(size, centre=(0.5, 0.5), reach=0.5, lean=0.0):
     wide, tall = size
-    y, x = np.mgrid[0:tall, 0:wide]
-    r = np.hypot((x / wide - centre[0]) * wide / tall, (y / tall - centre[1]) * (1 + 0.25 * x / wide))
-    ring = np.digitize(r + 0.05 * (x / wide), start + np.array([0.0, 0.16, 0.22, 0.34, 0.4, 0.56, 0.7]))
-    return Image.fromarray(np.array([(206, 34, 34), (190, 26, 34), (238, 120, 40), (206, 44, 34), (236, 96, 36), (212, 48, 36), (240, 132, 48), (222, 70, 36)], np.uint8)[ring])
+    image = Image.new("RGB", (wide * 2, tall * 2), (228, 84, 38))
+    draw = ImageDraw.Draw(image)
+    turn = np.linspace(0, 2 * np.pi, 361)
+    for grow, ink in RINGS:
+        x, y = np.cos(turn) * reach * grow * 1.12, np.sin(turn) * reach * grow * 0.86
+        x, y = x * np.cos(lean) - y * np.sin(lean), x * np.sin(lean) + y * np.cos(lean)
+        draw.polygon([(centre[0] * wide * 2 + a * tall * 2, centre[1] * tall * 2 + b * tall * 2) for a, b in zip(x, y, strict=True)], fill=ink)
+    return image.resize(size, Image.LANCZOS)
 
 
 def digits(draw, text, x, y, high, ink=(236, 40, 34), off=(44, 16, 16)):
@@ -440,18 +588,49 @@ def digits(draw, text, x, y, high, ink=(236, 40, 34), off=(44, 16, 16)):
             draw.line(line, fill=ink if name in lit[letter] else off, width=int(thick))
 
 
+def goods(rng):
+    image = Image.new("RGB", (2048, 2048), (70, 70, 72))
+    draw = ImageDraw.Draw(image)
+    tones = ((190, 40, 36), (222, 168, 48), (48, 92, 156), (226, 226, 220), (40, 124, 84), (52, 52, 58), (226, 104, 40))
+    draw.rectangle([0, 0, 2048, 980], fill=(196, 194, 186))
+    for k in range(5):
+        left = 30 + k * 404
+        draw.rectangle([left, 60, left + 372, 920], fill=(238, 238, 232))
+        draw.rectangle([left + 16, 80, left + 356, 420], fill=tones[k])
+        draw.rectangle([left + 60, 160, left + 312, 230], fill=(244, 244, 240))
+        for row in range(5):
+            draw.rectangle([left + 30, 480 + row * 80, left + int(rng.integers(200, 340)), 508 + row * 80], fill=(96, 98, 102))
+    for row in range(4):
+        foot, at = 1290 + row * 250, 20
+        draw.rectangle([0, foot, 2048, foot + 14], fill=(206, 206, 200))
+        while at < 1960:
+            tone, many = tones[int(rng.integers(len(tones)))], int(rng.integers(3, 7))
+            wide, tall = int(rng.integers(46, 84)), int(rng.integers(130, 205))
+            for _ in range(many):
+                if at + wide > 2030:
+                    break
+                draw.rounded_rectangle([at, foot - tall, at + wide - 4, foot], 9, fill=tone)
+                draw.rectangle([at + wide // 3, foot - tall - 16, at + wide * 2 // 3, foot - tall], fill=(36, 36, 38))
+                draw.rectangle([at + 5, foot - tall + 40, at + wide - 9, foot - 34], fill=(238, 236, 228))
+                draw.rectangle([at + 9, foot - tall + 54, at + wide - 13, foot - tall + 76], fill=tuple(int(v * 0.7) for v in tone))
+                at += wide
+            at += int(rng.integers(8, 30))
+    return image
+
+
 def signs(fitted, bold, black, narrow):
     out = {}
-    brand = swirl((1024, 1024), start=0.3)
-    fitted(brand, black, "ENEON", 512, 520, 230, WHITE, 780)
-    out["gas_brand"] = brand.resize((512, 512), Image.LANCZOS)
-    wall = swirl((2048, 1024), (0.95, 1.0), 0.45)
-    fitted(wall, black, "ENEON", 520, 300, 250, WHITE, 820)
-    fitted(wall, bold, "ひのきSS", 380, 560, 130, WHITE)
-    out["gas_swirl"] = wall.resize((1024, 512), Image.LANCZOS)
+    brand = swirl((1024, 1024), reach=0.46, lean=-0.2)
+    fitted(brand, black, "ENEON", 512, 512, 250, WHITE, 800, slant=0.1)
+    out["gas_brand"] = brand
+    wall = swirl((2048, 1024), (0.86, 0.62), 0.5, -0.2)
+    fitted(wall, black, "ENEON", 560, 380, 300, WHITE, 900, slant=0.1)
+    fitted(wall, bold, "ひのき野給油所", 560, 640, 120, WHITE, 900)
+    out["gas_swirl"] = wall
     end = Image.new("RGB", (512, 1024), (196, 30, 36))
-    fitted(end, black, "ENEON", 256, 300, 130, WHITE, 420)
-    fitted(end, bold, "ひのきSS", 256, 450, 70, WHITE)
+    fitted(end, black, "ENEON", 256, 300, 130, WHITE, 420, slant=0.1)
+    fitted(end, bold, "ひのき野", 256, 440, 84, WHITE)
+    fitted(end, bold, "給油所", 256, 540, 84, WHITE)
     out["gas_end"] = end
     band = Image.new("RGB", (1024, 128), (196, 44, 34))
     pen = ImageDraw.Draw(band)
@@ -459,23 +638,35 @@ def signs(fitted, bold, black, narrow):
         pen.polygon([(x, 0), (x + 90, 0), (x + 54, 128), (x - 36, 128)], fill=ink)
     fitted(band, narrow, "Service Room", 512, 64, 92, WHITE)
     out["gas_room"] = band
-    for name, ground, panel, brandname in (("amber", (214, 216, 214), (222, 78, 40), "ENEON"), ("farm", (32, 32, 34), (190, 36, 44), "NA-SS")):
-        face = Image.new("RGB", (512, 1024), ground)
+    for name, ground, panel, brandname in (("amber", (222, 224, 222), (222, 78, 40), "ENEON"), ("farm", (34, 34, 36), (190, 36, 44), "NA-SS")):
+        face = Image.new("RGB", (1024, 1024), ground)
         pen = ImageDraw.Draw(face)
-        pen.rounded_rectangle([24, 24, 488, 330], 18, fill=(30, 34, 40))
+        pen.rounded_rectangle([14, 12, 1010, 356], 26, fill=(28, 31, 36))
         for k, (word, value) in enumerate((("レギュラー", "175"), ("ハイオク", "186"), ("軽油", "154"))):
-            left = 40 + k * 150
-            pen.rectangle([left, 50, left + 134, 190], fill=(150, 168, 150))
-            digits(pen, value, left + 12, 84, 66, (24, 30, 26), (140, 158, 141))
-            pen.rectangle([left, 206, left + 134, 262], fill=((190, 34, 36), (222, 160, 40), (40, 122, 84))[k])
-            fitted(face, bold, word, left + 67, 234, 34, WHITE, 122)
-        fitted(face, narrow, "PRICE / LITER", 256, 296, 34, (200, 200, 196))
-        pen.rectangle([24, 380, 488, 560], fill=(56, 58, 62))
-        pen.rectangle([24, 640, 488, 880], fill=panel)
-        fitted(face, black, brandname, 256, 760, 120, WHITE, 400)
-        if name == "farm":
-            pen.rectangle([24, 830, 488, 850], fill=WHITE)
-            pen.rectangle([24, 850, 488, 880], fill=GREEN)
+            left = 44 + k * 230
+            pen.rounded_rectangle([left, 40, left + 206, 180], 8, fill=(156, 172, 152))
+            digits(pen, value, left + 30, 66, 74, (22, 28, 24), (146, 163, 144))
+            pen.rounded_rectangle([left, 200, left + 206, 272], 8, fill=((196, 34, 36), (222, 172, 44), (40, 128, 84))[k])
+            fitted(face, bold, word, left + 103, 236, 46, WHITE, 188)
+        pen.rounded_rectangle([744, 40, 980, 200], 8, fill=(58, 96, 128))
+        for k in range(4):
+            pen.rectangle([760, 58 + k * 34, 760 + (190, 130, 170, 90)[k], 68 + k * 34], fill=(196, 214, 224))
+        for k in range(12):
+            pen.rounded_rectangle([756 + k % 4 * 56, 220 + k // 4 * 42, 800 + k % 4 * 56, 252 + k // 4 * 42], 5, fill=(196, 198, 196))
+        fitted(face, narrow, "PRICE / LITER", 380, 312, 42, (204, 204, 200))
+        pen.rectangle([0, 389, 1024, 1024], fill=ground)
+        if name == "amber":
+            pen.polygon([(0, 700), *[(x, 700 - 100 * np.sin(np.pi * x / 1024 * 0.9) ** 2) for x in range(0, 1025, 16)], (1024, 1024), (0, 1024)], fill=panel)
+            pen.line([(x, 688 - 100 * np.sin(np.pi * x / 1024 * 0.9) ** 2) for x in range(0, 1025, 16)], fill=(240, 150, 70), width=12)
+            fitted(face, black, brandname, 512, 830, 170, WHITE, 560, slant=0.1)
+        else:
+            pen.rectangle([0, 600, 1024, 900], fill=panel)
+            pen.rectangle([0, 900, 1024, 930], fill=WHITE)
+            pen.rectangle([0, 930, 1024, 968], fill=GREEN)
+            fitted(face, black, brandname, 512, 750, 190, WHITE, 600)
+        warn = (180, 30, 34) if name == "amber" else (230, 226, 216)
+        fitted(face, bold, "火気厳禁", 512, 446, 76, warn, 420)
+        fitted(face, bold, "静電気除去シートに触れてから給油", 512, 524, 36, (120, 122, 124), 640)
         out[f"gas_pump_{name}"] = face
     post = Image.new("RGB", (128, 1024), (206, 200, 186))
     pen = ImageDraw.Draw(post)
@@ -538,6 +729,20 @@ def signs(fitted, bold, black, narrow):
     fitted(wash, black, "手洗い洗車", 512, 84, 128, WHITE, 900, [(6, (16, 80, 140))])
     fitted(wash, bold, "大歓迎！！", 512, 200, 86, (250, 226, 90))
     out["gas_handwash"] = wash
+    fire = Image.new("RGB", (512, 1024), (196, 30, 34))
+    pen = ImageDraw.Draw(fire)
+    pen.rounded_rectangle([40, 40, 472, 984], 20, outline=WHITE, width=10)
+    for k, letter in enumerate("消火器"):
+        fitted(fire, bold, letter, 256, 220 + k * 280, 240, WHITE)
+    out["gas_fire"] = fire
+    out["gas_goods"] = goods(np.random.default_rng(411))
+    for name, words, ground, tone in (("oil", "オイル交換", (236, 188, 52), (190, 30, 34)), ("wash", "手洗い洗車", (44, 138, 204), WHITE)):
+        cloth = Image.new("RGB", (512, 2048), ground)
+        ImageDraw.Draw(cloth).rectangle([0, 1720, 512, 2048], fill=tone)
+        for k, letter in enumerate(words):
+            fitted(cloth, black, letter, 256, 190 + k * 310, 280, tone, 330)
+        fitted(cloth, bold, "受付中", 256, 1880, 130, ground, 400)
+        out[f"gas_flag_{name}"] = cloth
     leave = Image.new("RGB", (512, 1024), WHITE)
     ImageDraw.Draw(leave).rectangle([50, 90, 462, 880], fill=(206, 34, 36))
     fitted(leave, black, "出", 256, 290, 330, WHITE)

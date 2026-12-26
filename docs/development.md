@@ -121,6 +121,12 @@ AC は、車に一番近い走行ライン（`fast_lane.ai`）の向きと車の
 - CSP の `physics.setWrongWayPenalty` は、スタートへ戻す罰を止めるだけで、印は消えなかった（0.3.2-preview67）
 - 走行試験で車の速度をスクリプトから与えるときは、上向きの成分を入れない。車が浮いたまま 5 秒たつとスタートへ戻され、コースの不具合に見える
 
+### 周回レースの走行ライン
+
+`full_lap` の線は `lap.py` が作る。`track.LAYOUTS` の `lap` に書いた区間（二ツ塚峠 `home`、1 周の道 `loop`、かやくぼ交差点の `yard`、秋川街道 `far`）の道の中心と幅をつなぎ、道の端から `HALF + MARGIN`（1.40 m）内側の範囲で、曲がりの変化が最も小さくなる線を解く（ADMM、約 1 秒）。始まりと終わりがつながった輪で、`ai/fast_lane.ai` の左右の余白には舗装の端までの距離を入れる。
+
+このレイアウトだけ `run` が `circuit` で、計測の線は `AC_TIME_0`（秋川街道）、`AC_TIME_1`・`AC_TIME_2`（二ツ塚峠の始まりと終わり）。
+
 ### リプレイカメラ
 
 `cameras.py`（和田峠から写した）が、各レイアウトの `data/cameras.ini`（TV 1）と `cameras_1.ini`（TV 2）を書く。道の脇の、舗装の外で物に埋まらず、車の通り道の 9 割以上が見える所を選ぶ。木の葉・低い木・遠景の木の板は、道から 35 m までのものを見通しの邪魔に数える。電線・網・草は数えない。
@@ -140,7 +146,7 @@ AC は、車に一番近い走行ライン（`fast_lane.ai`）の向きと車の
 - 1 周の道の店（`structures.csv` の `premises`、`premises.py`）は、壁の輪郭を時計回りに書き、面ごとのガラス・看板・ひさし・手すりを `premises.STYLES` に寸法で持つ。店の名前と印は架空
 - 生コン工場（`plant`、`plant.py`）の点は、塔 2 本、コンベヤ 2 本の上端と下端の順。高さは点群から取った
 - 塀（`garden`）の様式は、`block`・`rib`（`+pickets`・`+rail` で柵付き）、`concrete`（打ち放し）、`split`（割肌の大きなブロック）、`slats`（板塀とコンクリートの土台）、`cobble`、`panels`、`boards`
-- 歩道（`paved.csv`）の種類は、`kerbwalk`（コンクリート）、`kerbwalk_brick`（れんが敷き、材質 `walk_brick`）、`kerbwalk_tar`（古いアスファルト、材質 `walk_tar`）、`kerbwalk_orange`（縁石がオレンジ）。脇道の口の端は高さ 0.02 m まで下げる
+- 歩道（`paved.csv`）の種類は、`kerbwalk`（コンクリート）、`kerbwalk_brick`（れんが敷き、材質 `walk_brick`）、`kerbwalk_tar`（古いアスファルト、材質 `walk_tar`）、`kerbwalk_grey`（灰色のれんが敷き、材質 `walk_grey`）、`kerbwalk_orange`（縁石がオレンジ）。脇道の口の端は高さ 0.02 m まで下げる
 - 小さな物：`booth`（電話ボックス）、`vending`（自動販売機）、`stock`（資材の山。点は両端、`base` は幅、様式は `pipes`・`forms`）、看板の様式 `school_way`。1 周の道の並木は `data/circuit/trees.csv`
 - 塀と柵の線（`structures.settled`）：点を結んだ線は、角を残して 3 m の幅でならす。足元の高さは、前後 4 m の地面から求めた傾きにそろえる（地面が 0.3 m 以上埋めるときは幅を狭める）。ブロック塀とパネルの段は 0.2 m（ブロック 1 段）ごとで、地面が次の段まで上がった所にだけ付く（`forecourt.stepped`）。ほかの塀は段を付けず、傾きに沿わせる。金網（`net`）は平面の線をならさない。脇道と車の出入口では、行を分けて口を空ける
 - `namestone`（施設名の石。向きは `facing`）、`workshop`（間口の開いた整備工場。点は前の 2 点、`base` は奥行き）

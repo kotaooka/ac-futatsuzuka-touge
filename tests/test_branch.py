@@ -66,3 +66,15 @@ def test_the_stamp_changes_with_the_program_and_the_tables(tmp_path):
         (tmp_path / name).write_text("a = 3\n", encoding="ascii")
         seen.add(branch.stamp(SimpleNamespace(a=1), root=tmp_path, cache=tmp_path / "cache"))
     assert len(seen) == 3
+
+
+def test_a_tree_on_the_felled_list_is_kept_out_of_the_woods():
+    from types import SimpleNamespace
+
+    from futatsuzuka import forest
+
+    rings = branch.Extension.felled.fget(SimpleNamespace(name="circuit"))
+    assert len(rings) > 5
+    middle = rings[0].mean(0)
+    left = forest.off(np.array([[*middle, 6.0], [*(middle + [0.9, -0.6]), 6.0], [*(middle + [9.0, 0.0]), 6.0]]), rings)
+    assert left[:, 0].tolist() == [middle[0] + 9.0]

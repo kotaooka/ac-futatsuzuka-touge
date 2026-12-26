@@ -5,7 +5,7 @@
 | 欄 | 入れるもの |
 |---|---|
 | Title | Futatsuzuka Pass (Tokyo) |
-| Tag line | 1.4 km mountain pass in Hinode, Tokyo, built from public point cloud data. Downhill and uphill |
+| Tag line | A mountain pass in Hinode, Tokyo, and a 7.6 km loop around it, built from public point cloud data |
 | Attach files | `ko_futatsuzuka_pass-<version>.zip` |
 | Version number | `<version>` |
 | Tags | touge, japan, tokyo, hinode, mountain pass, hillclimb, downhill, lidar, csp, rainfx, night |
@@ -14,7 +14,7 @@
 
 ## Description
 
-Futatsuzuka Pass is a two-lane mountain road in Hinode, on the western edge of Tokyo. This track covers the 1.4 km from the T-junction at the top to the Y-junction at the bottom.
+Futatsuzuka Pass is a two-lane mountain road in Hinode, on the western edge of Tokyo. This track covers the 1.4 km pass and the roads around it: the main road from the T-junction to a convenience store, and Nagatabashi-dori back to the foot of the pass. Together they make a 7.6 km loop.
 
 The real place: https://www.google.com/maps?q=35.7576,139.2535
 
@@ -29,9 +29,11 @@ The road shape, gradient and width come from the 0.25 m elevation data published
 TRACK
 
 - Downhill and Uphill: 1.26 km timed. The AI and the ideal line keep to the left lane
-- 54 m of height difference, 3.9 % on average and 6.5 % at the steepest
-- 7.6 to 10.2 m wide for most of its length
-- Up to 4 cars, with AI on both layouts
+- Convenience Store Start: 17 bays in the car park of the convenience store, for free roam and online meets
+- Full Lap: 7.6 km laps on the main road, the pass and Nagatabashi-dori, using the whole width of the road. Up to 12 cars
+- The pass falls 54 m, 3.9 % on average and 6.5 % at the steepest, and is 7.6 to 10.2 m wide for most of its length
+- AI on every layout
+- You can drive into the fuel stations, the convenience store and the car parks along the road
 
 ![Stone wall](images/stone-wall.jpg)
 
@@ -46,6 +48,7 @@ TRACK
 FEATURES
 
 - Trees placed from the point cloud, one by one
+- Fuel stations, shops and houses along the road. The names and signs are made up
 - Red paving, chevrons, manholes and joints that you can feel
 - Two sets of replay cameras
 - With Custom Shaders Patch: street lamps, lit windows, traffic lights that flash at night, puddles, grass, mist and VAO

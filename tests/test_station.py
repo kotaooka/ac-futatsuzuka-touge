@@ -36,7 +36,7 @@ def test_every_piece_is_whole_and_faces_outwards(thing):
             assert len(t) and np.isfinite(p).all() and len(p) == len(uv) == len(n), name
             face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
             assert ((face * n[t].mean(1)).sum(1) > 0).all(), name
-    assert hits or thing.kind == "island"
+    assert hits or thing.kind == "island" or thing.style == "caps"
 
 
 def test_a_car_can_drive_under_the_roofs():

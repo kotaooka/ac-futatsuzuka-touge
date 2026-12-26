@@ -80,7 +80,7 @@ def test_the_ai_has_room_on_both_sides_so_it_keeps_to_the_line():
 
 
 def test_the_runs_are_downhill_uphill_and_downhill_from_the_shop():
-    assert set(track.LAYOUTS) == {"downhill", "uphill", "convenience_store"}
+    assert set(track.LAYOUTS) == {"downhill", "uphill", "convenience_store", "full_lap"}
 
 
 @pytest.mark.parametrize(("name", "side"), [("downhill", 1), ("uphill", -1)])
@@ -101,7 +101,7 @@ def test_the_line_on_the_surveyed_road_never_crosses_the_painted_centre_line(nam
     assert away.min() > CAR / 2 + DRIFT and (wide - away).min() > CAR / 2 + DRIFT
 
 
-def shop_tour():
+def surveyed():
     import sys
 
     from futatsuzuka import junction, land
@@ -118,7 +118,12 @@ def shop_tour():
     road, more = junction.joined(saved["road"], dem), make.Extension("akigawa", shapes)
     linked, round_road = (more.road, more.lines["centre"]), make.Extension("circuit", [*shapes, *more.shapes], (more.ground, dem))
     looped, ground = (round_road.road, round_road.lines["centre"]), land.Layered(more.fine, dem, more.ground)
-    return {name: lane.tour((road, saved["paint"]), linked, looped, layout, ground) for name, layout in track.LAYOUTS.items()}, road, more.road, round_road.road
+    return (road, saved["paint"]), linked, looped, ground
+
+
+def shop_tour():
+    home, linked, looped, ground = surveyed()
+    return {name: lane.tour(home, linked, looped, layout, ground) for name, layout in track.LAYOUTS.items() if "lap" not in layout}, home[0], linked[0], looped[0]
 
 
 @pytest.fixture(scope="module")
@@ -126,7 +131,7 @@ def tours():
     return shop_tour()
 
 
-@pytest.fixture(params=list(track.LAYOUTS))
+@pytest.fixture(params=[name for name, layout in track.LAYOUTS.items() if "lap" not in layout])
 def tour(request, tours):
     return tours[0][request.param], tours[1], tours[2]
 
