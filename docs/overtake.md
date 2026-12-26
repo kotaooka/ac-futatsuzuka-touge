@@ -47,6 +47,14 @@ TRACK
 
 ![T-junction](images/t-junction.jpg)
 
+![Fuel station at night](images/course-fuel-night.jpg)
+
+![Nagatabashi-dori](images/course-akigawa.jpg)
+
+![Bend on the loop](images/course-loop-bend.jpg)
+
+![Forest on the loop](images/course-loop-forest.jpg)
+
 FEATURES
 
 - Trees placed from the point cloud, one by one

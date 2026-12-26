@@ -56,6 +56,14 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 <tr>
 <td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="The Y-junction at the bottom" width="100%"><br>The Y-junction at the bottom</td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="Fuel station at night" width="100%"><br>Fuel station at night</td>
+<td width="50%"><img src="docs/images/course-akigawa.jpg" alt="Red paving on Nagatabashi-dori" width="100%"><br>Red paving on Nagatabashi-dori</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="A bend on the way up to the pass" width="100%"><br>A bend on the way up to the pass</td>
+<td width="50%"><img src="docs/images/course-loop-forest.jpg" alt="A bend in the cedar forest" width="100%"><br>A bend in the cedar forest</td>
+</tr>
 </table>
 
 ## Data and accuracy

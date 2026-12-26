@@ -56,6 +56,14 @@
 <tr>
 <td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="ふもと側の Y 字路" width="100%"><br>ふもと側の Y 字路</td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="夜のガソリンスタンド" width="100%"><br>夜のガソリンスタンド</td>
+<td width="50%"><img src="docs/images/course-akigawa.jpg" alt="永田橋通りの赤い舗装" width="100%"><br>永田橋通りの赤い舗装</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="ふもとから峠へ上がるカーブ" width="100%"><br>ふもとから峠へ上がるカーブ</td>
+<td width="50%"><img src="docs/images/course-loop-forest.jpg" alt="杉林の中のカーブ" width="100%"><br>杉林の中のカーブ</td>
+</tr>
 </table>
 
 ## データと精度
