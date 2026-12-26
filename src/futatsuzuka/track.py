@@ -25,6 +25,7 @@ JOIN = 80.0
 START_MARK = (255, 122, 26, 255)
 YEAR = 2026
 GATE_OUT = 1.0
+PIT_EDGE = 1.2
 EXIT = [(-1431.0, -1441.0), (-1436.0, -1432.0), (-1443.0, -1419.5), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
 ENTRY = [(-1437.5, -1393.0), (-1434.0, -1402.0), (-1429.0, -1411.5), (-1424.2, -1420.5), (-1425.0, -1426.0), (-1430.5, -1428.5), (-1436.5, -1426.0), (-1440.5, -1421.0), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
 VISIT = [("far", 1, 22.0, 3050.0), ("far", -1, 3050.0, 2990.0), ("yard", ENTRY), ("far", -1, 2978.0, 34.0)]
@@ -154,8 +155,10 @@ def lap_nodes(roads, layout, origin=ORIGIN):
     road, sign = roads[name][0], layout["sign"]
     out = []
     for i in range(layout["pits"]):
-        spot = frame(*place(road, layout["grid"] - sign * i * layout["gap"], 0.5, origin, 0.5, sign))
-        out += [Node(f"AC_PIT_{i}", spot), Node(f"AC_START_{i}", spot)]
+        s = layout["grid"] - sign * i * layout["gap"]
+        k = int(np.searchsorted(road.s, s))
+        side = PIT_EDGE / np.hypot(*(road.left[k] - road.right[k]))
+        out += [Node(f"AC_PIT_{i}", frame(*place(road, s, side, origin, 0.5, sign))), Node(f"AC_START_{i}", frame(*place(road, s, 0.5, origin, 0.5, sign)))]
     out.append(Node("AC_HOTLAP_START_0", frame(*place(road, layout["hotlap"], 0.5, origin, 0.5, sign))))
     for i, (where, s, way) in enumerate([(name, at, sign), *layout["sectors"]]):
         out += gate(f"AC_TIME_{i}", roads[where][0], s, way, origin)

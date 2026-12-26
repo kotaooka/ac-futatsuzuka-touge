@@ -70,6 +70,18 @@ def test_the_cars_line_up_behind_the_line_and_face_the_way_of_the_lap(made):
     assert {f"AC_TIME_{i}_{side}" for i in range(3) for side in "LR"} <= set(nodes)
 
 
+def test_a_car_sent_back_to_the_pits_does_not_block_the_line(made):
+    line, roads = made
+    nodes = {n.name: n.matrix for n in track.lap_nodes(roads, track.LAYOUTS["full_lap"])}
+    p = line.points["position"].astype(float)
+    road = roads["far"][0]
+    for i in range(track.LAYOUTS["full_lap"]["pits"]):
+        spot = nodes[f"AC_PIT_{i}"][3, :3]
+        assert np.hypot(p[:, 0] - spot[0], p[:, 2] - spot[2]).min() > 2.4
+        ground = spot[[0, 2]] * [1, -1] + ORIGIN
+        assert 0.9 < min(np.hypot(*(edge - ground).T).min() for edge in (road.left, road.right)) < 1.4
+
+
 def test_the_line_goes_round_a_post_that_stands_in_its_way():
     line = np.c_[np.zeros(80), np.zeros(80), -np.arange(80) * 2.0]
     post = np.array([[-1.5, 0.5, -80.0], [2.0, 3.0, -40.0], [0.4, 0.05, -20.0]])
