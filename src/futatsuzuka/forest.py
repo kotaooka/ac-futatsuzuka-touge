@@ -15,6 +15,7 @@ from .parts import merge
 NEAR = 34.0
 RICH = 15.0
 SWITCH = 105.0
+BACKED = ("conifer",)
 TILE = 40.0
 FAR_TILE = 160.0
 CLEAR = 1.2
@@ -482,7 +483,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
                 for i in np.flatnonzero(mine & (group == g)):
                     one = np.random.default_rng(5000 + i)
                     parts.append(planted(trees.distant(foot[i], spots[i, 2], np.clip(spots[i, 2] * WIDE[name], 2.0, 14.0) * one.uniform(0.9, 1.15), look[i], one.uniform(0, np.pi)), floor, origin))
-                meshes += merge(f"FAR_{name}_{int(by)}_{g}", f"far_{name}", parts, lod_in=SWITCH if by else 0.0, shadows=by)
+                meshes += merge(f"FAR_{name}_{int(by)}_{g}", f"far_{name}", parts, lod_in=SWITCH if by and name not in BACKED else 0.0, shadows=by)
     low = shrubs(road, shapes, blocks, tall, ground, photo)
     low = roomy(low, buildings, 1.6)
     still = above(road, held, low, np.random.default_rng(13))
