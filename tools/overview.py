@@ -1,0 +1,86 @@
+import pickle
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import gaussian_filter
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from futatsuzuka import land, track
+from futatsuzuka.grid import ORIGIN
+
+CACHE = ROOT / "cache"
+WEST, EAST, SOUTH, NORTH = -1640, 620, -1880, 700
+WIDE = 1500
+FONT = CACHE / "fonts" / "ZenKakuGothicNew-Bold.ttf"
+SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0). Road position: © OpenStreetMap contributors (ODbL)"
+PLACES = (
+    ("T-junction (start of Downhill)", (3, 530), (1, 0)),
+    ("Y-junction (start of Uphill)", (24, -556), (1, 0)),
+    ("Convenience store", (-1452, -1408), (1, -1)),
+    ("Kayakubo junction", (-1400, -1372), (1, 1)),
+    ("Fuel station", (236, -1640), (0, 1)),
+    ("Fuel station", (-20, -1680), (0, -1)),
+    ("Pharmacy", (-318, -1606), (0, -1)),
+)
+
+
+def ground(step):
+    x = np.arange(WEST, EAST, step)
+    y = np.arange(NORTH, SOUTH, -step)
+    grid = np.stack(np.meshgrid(x, y), -1) + ORIGIN
+    level = land.wide(CACHE, area=(WEST - 60, SOUTH - 60, EAST + 60, NORTH + 60))
+    z = np.asarray(level.sample(grid[..., 0].ravel(), grid[..., 1].ravel()), float).reshape(grid.shape[:2])
+    return np.where(np.isfinite(z), z, np.nanmedian(z)), np.isfinite(z)
+
+
+def shaded(z, step):
+    dy, dx = np.gradient(gaussian_filter(z, 1.0), step)
+    light = (1 + 0.7 * dx + 0.7 * dy) / np.sqrt(1 + dx**2 + dy**2) / np.sqrt(1.98)
+    tall = np.clip((z - np.percentile(z, 2)) / np.ptp(np.percentile(z, [2, 98])), 0, 1)[..., None]
+    base = np.array([196, 208, 182]) * (1 - tall) + np.array([128, 154, 120]) * tall
+    return np.clip(base * (0.35 + 0.75 * np.clip(light, 0, 1.2))[..., None], 0, 255)
+
+
+def main(out):
+    step = (EAST - WEST) / WIDE
+    z, seen = ground(step)
+    picture = shaded(z, step)
+    picture[~seen] = (222, 226, 216)
+    image = Image.fromarray(picture.astype(np.uint8)).resize((WIDE * 2, picture.shape[0] * 2), Image.LANCZOS)
+    draw = ImageDraw.Draw(image)
+    at = lambda p: [((x - WEST) / step * 2, (NORTH - y) / step * 2) for x, y in p]
+    home, akigawa, loop = (pickle.loads((CACHE / f"{name}.pkl").read_bytes())["road"].centre - ORIGIN for name in ("road", "akigawa", "circuit"))
+    town = np.array(track.TOWN_IN)
+    loop = np.concatenate([town[::-1], loop, [(33.6, -573.5), (29.5, -566.0), home[-1]]])
+    roads = ((akigawa, "Main road (Akigawa-kaido)  3.1 km", "#ffffff"), (loop, "Nagatabashi-dori and the climb back  3.0 km", "#ffd34d"), (home, "Futatsuzuka Pass  1.4 km", "#ff6a3d"))
+    for road, _, _ in roads:
+        draw.line(at(road), fill="#25302a", width=26, joint="curve")
+    for road, _, colour in roads:
+        draw.line(at(road), fill=colour, width=15, joint="curve")
+    font, small, tiny = (ImageFont.truetype(str(FONT), size) for size in (46, 40, 26))
+    for name, spot, (right, down) in PLACES:
+        (x, y), = at([spot])
+        draw.ellipse([x - 15, y - 15, x + 15, y + 15], fill="#ffffff", outline="#25302a", width=6)
+        box = draw.textbbox((0, 0), name, font=small)
+        left = x + 32 if right else x - box[2] / 2
+        top = y - 26 - down * 44 if right else y + 24 - (down > 0) * 100
+        draw.text((left, top), name, font=small, fill="#17201b", stroke_width=6, stroke_fill="#f4f6ee")
+    for k, (_, name, colour) in enumerate(reversed(roads)):
+        y = 60 + k * 74
+        draw.line([(60, y + 30), (170, y + 30)], fill="#25302a", width=26)
+        draw.line([(60, y + 30), (170, y + 30)], fill=colour, width=15)
+        draw.text((200, y), name, font=font, fill="#17201b", stroke_width=6, stroke_fill="#f4f6ee")
+    high = image.size[1]
+    long = 500 / step * 2
+    draw.line([(60, high - 100), (60 + long, high - 100)], fill="#17201b", width=10)
+    draw.text((60, high - 170), "500 m", font=small, fill="#17201b", stroke_width=6, stroke_fill="#f4f6ee")
+    draw.text((60, high - 62), SOURCE, font=tiny, fill="#17201b", stroke_width=5, stroke_fill="#f4f6ee")
+    image.resize((WIDE, high // 2), Image.LANCZOS).save(out, quality=90)
+
+
+if __name__ == "__main__":
+    main(ROOT / "docs" / "images" / "course-map.jpg")

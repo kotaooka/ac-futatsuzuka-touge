@@ -171,7 +171,7 @@ def grown(branch, home, everywhere, cache=CACHE):
     kept = folder / f"{branch.name}_{stamp(vars(branch), home, everywhere, cache=Path(cache))}.pkl"
     if not kept.exists():
         textures, materials, meshes = branch.built(home, everywhere)
-        kn5.write_kn5(kept.with_suffix(".kn5"), kn5.Kn5(textures, materials, meshes, []))
+        kn5.write_kn5(kept.with_suffix(".kn5"), kn5.lean(kn5.Kn5(textures, materials, meshes, [])))
         part = kept.with_suffix(f".{os.getpid()}.part")
         with open(part, "wb") as file:
             pickle.dump(meshes, file, protocol=5)

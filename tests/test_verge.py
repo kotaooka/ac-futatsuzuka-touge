@@ -167,6 +167,8 @@ def test_every_board_named_has_a_picture_and_no_real_facility_is_named():
     assert all(np.log2(side) % 1 == 0 for image in boards.values() for side in image.size)
     text = Path(signboards.__file__).read_text(encoding="utf-8")
     assert not any(word in text for word in ("ひので", "山の子", "谷戸沢", "メモリアル", "グランド", "組合", "042"))
+    rows = "".join(path.read_text(encoding="utf-8") for path in DATA.rglob("*.csv"))
+    assert not any(word in rows for word in ("山の子", "谷戸沢"))
 
 
 @pytest.mark.skipif(not FONT.exists(), reason="書体が無い")

@@ -23,6 +23,8 @@
 
 どのレイアウトでも、全部の道を走れます。
 
+![コースの全体図](docs/images/course-map.jpg)
+
 ## 入れ方
 
 1. [リリースのページ](https://github.com/kotaooka/ac-futatsuzuka-touge/releases)から `ko_futatsuzuka_pass-（版番号）.zip` をダウンロードする
@@ -93,7 +95,7 @@
 | 路面と東京都の 0.25 m 標高の差 | 95 % の点で 0.03 m 以内 |
 | 路面と国土地理院の 1 m 標高の差 | 中央値 −0.01 m、95 % の点で 0.07 m 以内 |
 
-道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。秋川街道の分は `data/akigawa/`、永田橋通りの分は `data/circuit/` にあります。合わせて 2,523 件のうち、位置を確認した物が 639 件、推定した物が 1,884 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
+道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。秋川街道の分は `data/akigawa/`、永田橋通りの分は `data/circuit/` にあります。合わせて 2,525 件のうち、位置を確認した物が 640 件、推定した物が 1,885 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
 
 ## 入っているもの
 
@@ -101,7 +103,7 @@
 - 当たり判定：ガードレール、金網、擁壁、法面、建物、電柱など
 - 店：コンビニ（店内と駐車枠つき）、ガソリンスタンド、薬局、直売所など。店や施設の名前と看板は架空のものです
 - 景色：点群から位置を決めた杉と広葉樹の森、植え込み、石積み、のり枠、ガードレール、カーブミラー、標識、信号機、電線、沿道の建物
-- AI：4 つのレイアウトの走行ラインとアイデアルライン
+- AI：すべてのレイアウトの走行ラインとアイデアルライン。AI の車と走れるのは Downhill、Uphill、Full Lap。Convenience Store Start では、AI の車は駐車枠から出られない
 - リプレイカメラ：2 組
 - CSP：街灯、窓明かり、夜に点滅する信号、雨の水たまり、草、霧、VAO
 

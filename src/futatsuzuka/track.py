@@ -15,7 +15,7 @@ from .ailine import beyond, hints, ideal_line
 from .aispline import write_ai
 from .cameras import Scene, scene_of, sights, write_cameras
 from .grid import ORIGIN, ORIGIN_LATLON
-from .kn5 import Kn5, Node, write_kn5
+from .kn5 import Kn5, Node, lean, write_kn5
 from .mesh import to_track
 
 TRACK_ID = "ko_futatsuzuka_pass"
@@ -276,7 +276,7 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    write_kn5(out / f"{TRACK_ID}_ground.kn5", Kn5(textures, materials, meshes, []))
+    write_kn5(out / f"{TRACK_ID}_ground.kn5", lean(Kn5(textures, materials, meshes, [])))
     models = [f"{TRACK_ID}_ground.kn5"]
     for tag, (written, _) in (more or {}).items():
         models.append(f"{TRACK_ID}_{tag}.kn5")

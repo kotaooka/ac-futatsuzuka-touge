@@ -20,11 +20,13 @@ The real place: https://www.google.com/maps?q=35.7576,139.2535
 
 BUILT FROM DATA
 
-The road shape, gradient and width come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The road is not widened. At 95 % of points the road surface is within 0.03 m of that data, and within 0.07 m of the separate GSI 1 m elevation.
+The road shape, gradient and width come from the 0.25 m elevation data published by the Tokyo Metropolitan Government. The road is not widened. On the pass, the road surface at 95 % of points is within 0.03 m of that data, and within 0.07 m of the separate GSI 1 m elevation.
 
 ![Road edges over the elevation data](images/elevation-and-road.jpg)
 
 ![Elevation and gradient](images/elevation-profile.png)
+
+![Map of the whole course](images/course-map.jpg)
 
 TRACK
 
@@ -32,7 +34,7 @@ TRACK
 - Convenience Store Start: 17 bays in the car park of the convenience store, for free roam and online meets
 - Full Lap: 7.6 km laps on the main road, the pass and Nagatabashi-dori, using the whole width of the road. Up to 12 cars
 - The pass falls 54 m, 3.9 % on average and 6.5 % at the steepest, and is 7.6 to 10.2 m wide for most of its length
-- AI on every layout
+- AI races on Downhill, Uphill and Full Lap
 - You can drive into the fuel stations, the convenience store and the car parks along the road
 
 ![Stone wall](images/stone-wall.jpg)
@@ -74,7 +76,7 @@ CREDITS AND DATA
 - Distant hills: made from GSI Tiles (elevation tiles), Geospatial Information Authority of Japan. https://maps.gsi.go.jp/development/ichiran.html
 - Textures, fittings and grass: Poly Haven (CC0). https://polyhaven.com/
 - Leaves: ambientCG (CC0). https://ambientcg.com/
-- Lettering on signs: Zen Maru Gothic (SIL Open Font License 1.1)
+- Lettering on signs: Zen Maru Gothic, Zen Kaku Gothic New, M PLUS 1p, Mochiy Pop One, Yuji Boku and Archivo Narrow (SIL Open Font License 1.1)
 
 These organisations have not checked or endorsed this track. This is an unofficial track and is not affiliated with Kunos Simulazioni.
 

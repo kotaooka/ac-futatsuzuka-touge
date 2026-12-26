@@ -187,7 +187,7 @@ def paint(field, key, pixels=2048, coarse=256):
     def weights(m):
         m = np.clip(m, 0, 1)
         m = m / np.maximum(m.sum(-1, keepdims=True), 1e-4)
-        return picture(m.reshape(pixels // 2, 2, pixels // 2, 2, 4).mean((1, 3)))
+        return picture(m.reshape(pixels // 4, 4, pixels // 4, 4, 4).mean((1, 3)))
 
     return {"road": picture(road), "road_mask": weights(road_mask), "ground": picture(ground).resize((pixels // 2,) * 2, Image.BOX), "ground_mask": weights(ground_mask)}
 

@@ -24,9 +24,9 @@ uv run python tools/make.py data
 
 | 置き場所 | 中身 |
 |---|---|
-| `cache/grd25`、`cache/grd50` | 標高 0.25 m、0.5 m（12 図郭） |
-| `cache/ortho` | 航空写真（12 図郭） |
-| `cache/lp` | 点群 LAS（道が通る 6 図郭） |
+| `cache/grd25`、`cache/grd50` | 標高 0.25 m、0.5 m（41 図郭、約 0.25 GB） |
+| `cache/ortho` | 航空写真（41 図郭、約 0.26 GB） |
+| `cache/lp` | 点群 LAS（道が通る 26 図郭、約 5.5 GB） |
 | `cache/osm.json` | OpenStreetMap |
 | `cache/cc0`、`cache/fonts` | 質感の写真素材（Poly Haven、CC0）と書体（OFL） |
 | `cache/branches` | 草の絵 `grass.png`（和田峠の `tools/blender/` で作ったもの。`ac-wada-touge` の `cache/branches` から写す）、針葉樹の枝 `cedar_a`・`cedar_b`、茂み `clump_0`〜`3`、枝先 `sprig_0`〜`3`、斜面をはう葉 `patch_0`〜`3`、広葉樹の枝 `bough_0`〜`3`、生け垣の表面 `mat_0` と小枝 `tuft_0`〜`3`、遠くの木の絵 `far_conifer`・`far_leafy` |
@@ -242,7 +242,7 @@ uv run python tools/pack.py
 
 `dist/` に 2 つの zip を作る（30 秒ほど）。先に `make.py track` で作っておく。
 
-- `ko_futatsuzuka_pass-<版番号>.zip`：`build/` のコース（約 340 MB）
+- `ko_futatsuzuka_pass-<版番号>.zip`：`build/` のコース（約 1.2 GB）
 - `futatsuzuka_distance-<版番号>.zip`：距離表示アプリと、今の `cache/road.pkl` の中心線（約 20 KB）
 
 - 足りないファイル、コースのものでないファイル、`pyproject.toml` と違う版番号があると、zip を作らずに止まる。入れるファイルの一覧は `pack.needed`
@@ -254,7 +254,11 @@ uv run python tools/pack.py
 uv run --with matplotlib python tools/figures.py
 ```
 
-README の「データと精度」の図を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。README のコース写真は `course-*.jpg`（1600×900）、投稿文の写真はそれ以外の名前のもの。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
+```powershell
+uv run python tools/overview.py
+```
+
+上は README の「データと精度」の図、下はコース全体図（`course-map.jpg`）を `docs/images/` に作り直す。ゲームの画面写真は `tools/ac_run.py` で撮って同じフォルダに置く。README のコース写真は `course-*.jpg`（1600×900）、投稿文の写真はそれ以外の名前のもの。コース選択画面の絵は `data/preview_<レイアウト>.png` で、書き出すときに 355×200 に縮めて入れる。版番号は `pyproject.toml` だけに書く。
 
 ```powershell
 uv run python tools/cards.py docs/images/esses.jpg docs/images/course-stone-wall.jpg

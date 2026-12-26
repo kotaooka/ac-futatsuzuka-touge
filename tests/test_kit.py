@@ -48,3 +48,16 @@ def test_the_crossarm_is_square_to_the_road():
     made = roadside.mast(np.zeros(3), np.array([1.0, 0, 0]), 0.0, 11.0, "lamp")
     size = np.ptp(made["arm"][0][0], axis=0)
     assert size[0] == pytest.approx(2.0) and size[2] < 0.2
+
+
+def test_a_thinned_part_keeps_its_size_and_loses_corners():
+    t = np.linspace(0, 2 * np.pi, 200, endpoint=False)
+    rows = [np.c_[np.cos(t) * 0.1, np.full(200, y), np.sin(t) * 0.1] for y in (0.0, 0.3)]
+    points = np.concatenate(rows)
+    normal = np.concatenate([np.c_[np.cos(t), np.zeros(200), np.sin(t)]] * 2)
+    k = np.arange(200)
+    faces = np.concatenate([np.c_[k, (k + 1) % 200, k + 200], np.c_[(k + 1) % 200, (k + 1) % 200 + 200, k + 200]])
+    p, _uv, n, f = kit.thinned((points, np.zeros((400, 2)), normal, faces), 0.016)
+    assert len(p) < 200 and f.max() == len(p) - 1
+    assert np.ptp(p, axis=0) == pytest.approx([0.2, 0.3, 0.2], abs=0.01)
+    assert np.linalg.norm(n, axis=1) == pytest.approx(1.0)

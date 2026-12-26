@@ -15,6 +15,7 @@ PIECES = {
     "clamp": (FENCE, "post_bracket_02"),
 }
 KINDS = {5123: "<u2", 5125: "<u4", 5126: "<f4"}
+THIN = {"arm_large": 0.016, "arm_small": 0.016, "transformer": 0.016}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 
 
@@ -40,12 +41,36 @@ def read(path):
     return out
 
 
+def thinned(piece, cell, island=0.06):
+    p, uv, n, t = piece
+    key = np.c_[np.floor(p / cell), np.round(n * 0.9), np.floor(uv / island)].astype(int)
+    _, first, group, count = np.unique(key, axis=0, return_index=True, return_inverse=True, return_counts=True)
+    group = group.ravel()
+
+    def mean(v):
+        out = np.zeros((len(first), v.shape[1]))
+        np.add.at(out, group, v)
+        return out / count[:, None]
+
+    faces = group[t]
+    kept = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
+    faces = faces[kept]
+    _, once = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
+    faces = faces[np.sort(once)]
+    points = mean(p)
+    solid = np.linalg.norm(np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]]), axis=1) > 1e-9
+    used, faces = np.unique(faces[solid], return_inverse=True)
+    normal = mean(n)[used]
+    return points[used], mean(uv)[used], normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-9)[:, None], faces.reshape(-1, 3)
+
+
 def load(cache):
     folder = Path(cache) / "cc0"
     if not all((folder / name / f"{name}.gltf").exists() for name in (POLES, FENCE)):
         return None
     models = {name: read(folder / name / f"{name}.gltf") for name in (POLES, FENCE)}
-    return {short: models[model][name] for short, (model, name) in PIECES.items()}
+    pieces = {short: models[model][name] for short, (model, name) in PIECES.items()}
+    return {short: thinned(piece, THIN[short]) if short in THIN else piece for short, piece in pieces.items()}
 
 
 def placed(piece, at, axes, scale):

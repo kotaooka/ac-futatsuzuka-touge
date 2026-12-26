@@ -108,6 +108,13 @@ def vertices(mesh):
     return np.c_[mesh.points, normal, mesh.uv, mesh.tangents(normal)].astype("<f4")
 
 
+def lean(model):
+    seen = {mesh.material for mesh in model.meshes}
+    materials = [m for m in model.materials if m.name in seen]
+    used = {name for m in materials for name in m.textures.values()}
+    return Kn5({name: data for name, data in model.textures.items() if name in used}, materials, model.meshes, model.nodes)
+
+
 def write_kn5(path, model):
     index = {m.name: i for i, m in enumerate(model.materials)}
     for m in model.materials:

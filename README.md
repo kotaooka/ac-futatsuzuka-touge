@@ -23,6 +23,8 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 
 Every road can be driven in every layout.
 
+![Map of the whole course](docs/images/course-map.jpg)
+
 ## Install
 
 1. Download `ko_futatsuzuka_pass-<version>.zip` from the [releases page](https://github.com/kotaooka/ac-futatsuzuka-touge/releases)
@@ -93,7 +95,7 @@ The laser points seen from above, coloured by height above the ground.
 | Road surface against Tokyo's 0.25 m grid | Within 0.03 m at 95 % of points |
 | Road surface against the GSI 1 m elevation | −0.01 m at the median, within 0.07 m at 95 % of points |
 
-Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). The rows for the main road are in `data/akigawa/` and those for Nagatabashi-dori in `data/circuit/`. Of the 2,523 rows, 639 have a confirmed position and 1,884 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
+Every object beside the road is listed with its kind, position and evidence in [`data/roadside.csv`](data/roadside.csv) and [`data/structures.csv`](data/structures.csv). The rows for the main road are in `data/akigawa/` and those for Nagatabashi-dori in `data/circuit/`. Of the 2,525 rows, 640 have a confirmed position and 1,885 are placed by estimate. The numbers come from `tools/check_road.py` and the figures from `tools/figures.py`.
 
 ## What is in the track
 
@@ -101,7 +103,7 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Collisions: guardrails, fences, walls, slopes, buildings and poles
 - Scenery: a cedar and broadleaf forest placed from the point cloud, hedges, stone walls, concrete frames, guardrails, mirrors, signs, traffic lights, power lines and the buildings along the road
 - Shops: a convenience store with its inside and marked bays, fuel stations, a pharmacy, a farm shop and more. The names and signs of the shops and other places are made up
-- AI: a driving line and an ideal line for all four layouts
+- AI: a driving line and an ideal line for every layout. AI cars can race on Downhill, Uphill and Full Lap; they cannot drive out of the bays in Convenience Store Start
 - Replay cameras: two sets
 - With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
 

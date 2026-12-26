@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from futatsuzuka.kn5 import Kn5, Material, Mesh, Node, read_kn5, write_kn5
+from futatsuzuka.kn5 import Kn5, Material, Mesh, Node, lean, read_kn5, write_kn5
 
 
 def quad(name="1ROAD_0"):
@@ -68,3 +68,11 @@ def test_a_face_without_texture_area_still_gets_a_tangent_across_its_normal():
     tangent = mesh.tangents(normal)
     assert np.allclose(np.linalg.norm(tangent, axis=1), 1)
     assert np.allclose((tangent * normal).sum(1), 0, atol=1e-9)
+
+
+def test_a_track_file_carries_only_the_pictures_its_shapes_use():
+    mesh = Mesh("a", np.eye(3), np.zeros((3, 2)), np.array([[0, 1, 2]]), "used")
+    model = Kn5({"a.dds": b"1", "b.dds": b"2", "c.dds": b"3"}, [Material("used", "ksPerPixel", {}, {"txDiffuse": "a.dds"}), Material("spare", "ksPerPixel", {}, {"txDiffuse": "b.dds"})], [mesh], [])
+    thin = lean(model)
+    assert list(thin.textures) == ["a.dds"]
+    assert [m.name for m in thin.materials] == ["used"]
