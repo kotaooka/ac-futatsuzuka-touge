@@ -168,9 +168,13 @@ def outer(cache, origin=ORIGIN, inset=40.0, ground=None, close=None):
     return meshes
 
 
-def summer(rgb, green=(0.86, 1.02, 0.7), rich=1.35, bright=0.58):
+def summer(rgb, green=(0.86, 1.02, 0.7), rich=1.35, bright=0.58, sober=True):
     a = np.asarray(rgb, float)
     grey = a.mean(-1, keepdims=True)
+    if sober:
+        blue = np.clip(((a[..., 2:] - a[..., :1]) / np.maximum(grey, 1) - 0.12) / 0.14, 0, 1)
+        a = a * (1 - blue) + np.minimum(grey, 120) * np.array([1.0, 0.94, 0.84]) * blue
+        grey = a.mean(-1, keepdims=True)
     return np.clip((grey + (a - grey) * rich) * green * bright, 0, 255)
 
 

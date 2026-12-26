@@ -638,16 +638,16 @@ def cyclist(size=(256, 1024)):
     wide, tall = size
     ink = Image.new("L", size, 0)
     draw = ImageDraw.Draw(ink)
-    x, y = (lambda f: f * wide), (lambda f: f * tall)
-    for low in (0.02, 0.17):
-        draw.polygon([(x(a), y(low + b)) for a, b in ((0.5, 0.0), (0.98, 0.13), (0.98, 0.215), (0.5, 0.085), (0.02, 0.215), (0.02, 0.13))], fill=255)
-    top = 0.47
-    draw.ellipse([x(0.36), y(top), x(0.66), y(top + 0.075)], fill=255)
-    bars = [((0.5, 0.56), (0.62, 0.7), 34), ((0.5, 0.57), (0.2, 0.66), 22), ((0.62, 0.7), (0.44, 0.79), 28), ((0.44, 0.79), (0.52, 0.88), 24), ((0.2, 0.66), (0.24, 0.86), 16), ((0.24, 0.72), (0.62, 0.74), 14), ((0.62, 0.74), (0.77, 0.87), 14), ((0.5, 0.86), (0.77, 0.87), 14), ((0.24, 0.72), (0.5, 0.86), 14)]
-    for a, b, thick in bars:
-        draw.line([(x(a[0]), y(a[1])), (x(b[0]), y(b[1]))], fill=255, width=thick)
-    for middle in (0.24, 0.77):
-        draw.ellipse([x(middle - 0.22), y(0.875 - 0.1), x(middle + 0.22), y(0.875 + 0.1)], outline=255, width=16)
+    shapes = [[(0.5, k), (0.98, k + 0.14), (0.98, k + 0.215), (0.5, k + 0.075), (0.02, k + 0.215), (0.02, k + 0.14)] for k in (0.01, 0.135, 0.26)]
+    shapes.append([(0.38, 0.36), (0.5, 0.33), (0.62, 0.36), (0.62, 0.435), (0.38, 0.435)])
+    shapes.append([(0.27, 0.6), (0.73, 0.6), (0.66, 0.665), (0.6, 0.76), (0.4, 0.76), (0.34, 0.665)])
+    shapes += [[(0.5 + k * 0.27, 0.605), (0.5 + k * 0.36, 0.615), (0.5 + k * 0.44, 0.725), (0.5 + k * 0.34, 0.725)] for k in (-1, 1)]
+    shapes += [[(0.5 + k * 0.44, 0.732), (0.5 + k * 0.34, 0.732), (0.5 + k * 0.1, 0.775), (0.5 + k * 0.1, 0.8), (0.5 + k * 0.42, 0.765)] for k in (-1, 1)]
+    shapes.append([(0.42, 0.79), (0.58, 0.79), (0.55, 0.985), (0.45, 0.985)])
+    shapes += [[(0.24, 0.79), (0.34, 0.79), (0.34, 0.955), (0.17, 0.955), (0.17, 0.925), (0.24, 0.925)], [(0.66, 0.79), (0.76, 0.79), (0.76, 0.885), (0.83, 0.885), (0.83, 0.915), (0.66, 0.915)]]
+    for shape in shapes:
+        draw.polygon([(x * wide, y * tall) for x, y in shape], fill=255)
+    draw.ellipse([0.36 * wide, 0.5 * tall, 0.64 * wide, 0.59 * tall], fill=255)
     return ink
 
 
@@ -729,6 +729,8 @@ def painted(road, marks, dem, origin):
             made.setdefault(colour, []).extend(text(word, points + origin, width, height, origin, {"text": False, "across": True, "speed": "speed", "picture": "picture"}[style]))
         elif kind == "navi":
             made.setdefault("navi", []).append(sticker(points + origin, width, height, origin))
+        elif kind == "bar":
+            made.setdefault(colour, []).append(fill(points + origin, height, origin, PAINTED, lambda flat: flat / 1.6))
         elif kind == "area":
             made.setdefault(colour, []).append(area(points + origin, height, origin))
         else:

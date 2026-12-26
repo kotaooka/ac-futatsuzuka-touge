@@ -13,6 +13,7 @@ from . import (
     garden,
     hardware,
     houses,
+    lumber,
     pavement,
     roadside,
     shop,
@@ -30,7 +31,7 @@ FOOTING = 4.0
 NET_POST = 2.5
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "info_board": (1.3, 2.3, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.0, 3.0, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True)}
+NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.0, 3.0, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True)}
 DOUBLE = ("flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
@@ -744,6 +745,22 @@ def gathered(things, dem, origin, kit=None):
             hits.append(post(foot[0], 0.14))
         elif thing.kind == "apron":
             got = forecourt.apron(thing.points, thing.high, thing.style, dem, origin)
+        elif thing.kind == "stand":
+            got = lumber.stand(foot[0], face, picture)
+            hits.append(roadside.barrier(foot[0] + np.cross(UP, face) * np.array([[-0.85], [0.85]]), high=2.7))
+        elif thing.kind == "logs":
+            long, wide = (float(v) for v in thing.style.split("x"))
+            got = lumber.logs(foot[0], face, long, wide, thing.high)
+            hits.append(hardware.block(foot[0] + UP * thing.high / 2, (np.cross(UP, face), UP, face), (long, thing.high, wide * 0.8)))
+        elif thing.kind == "crate":
+            got = lumber.crate(foot[0], face, thing.base, thing.high)
+            hits.append(hardware.block(foot[0] + UP * thing.high / 2, (np.cross(UP, face), UP, face), (thing.base, thing.high, 1.2)))
+        elif thing.kind == "cones":
+            got = lumber.cones(foot)
+        elif thing.kind == "sill":
+            got = forecourt.sill(thing.points, thing.high, dem, origin)
+        elif thing.kind == "ivy":
+            got, _ = yard.ivy(thing.points, thing.base, thing.high, dem, origin)
         elif thing.kind == "bed":
             got, line = forecourt.bed(thing.points, thing.base, thing.high, dem, origin)
             hits.append(roadside.barrier(line, high=thing.high))

@@ -152,7 +152,7 @@ def test_a_line_clears_a_narrow_ridge_between_its_middle_and_its_edge():
 
 def test_every_listed_mark_can_be_painted():
     marks = verge.load_marks(DATA / "marks.csv")
-    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ", "navi"}
+    assert {m[0] for m in marks} == {"manhole", "chevron", "crosswalk", "line", "curve", "arrow", "arrow_right", "arrow_straight_left", "area", "text_止まれ", "across_止まれ", "navi", "bar"}
     for parts in verge.painted(straight(1366.0), marks, Bank(), (0, 0)).values():
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all() and (n[:, 1] == 1).all() and t.max() < len(p)

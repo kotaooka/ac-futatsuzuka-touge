@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.interpolate import make_interp_spline
@@ -306,7 +308,7 @@ def bent(points, step=0.25):
     return make_interp_spline(run, points, k=min(3, len(points) - 1))(fine) if len(points) > 2 else points[[0]] + (points[[-1]] - points[[0]]) * (fine / run[-1])[:, None]
 
 
-PIPES = {"rails": ((0.25, 0.5, 0.75, 0.94), 0.02, 0.045), "black": ((0.12, 0.29, 0.46, 0.63, 0.8, 0.95), 0.013, 0.035)}
+PIPES = {"rails": ((0.25, 0.5, 0.75, 0.94), 0.02, 0.045), "black": ((0.15, 0.94), 0.026, 0.035)}
 
 
 def pipes(foot, high=0.8, style=""):
@@ -324,7 +326,18 @@ def pipes(foot, high=0.8, style=""):
         if style in ("", "white"):
             clamps += [hardware.lathe(at + UP * high * f, UP, [stout * 1.14, stout * 1.14], [-0.035, 0.035], 14) for at in foot]
     if style == "black":
-        return {"sash_dark": posts + bars, "wall_concrete": collars}
+        mesh, wires, run = [], [], 0.0
+        for a, b in itertools.pairwise(foot):
+            long, face = np.linalg.norm(b - a), hardware.unit(np.cross(b - a, UP))
+            low, top = high * 0.15, high * 0.94
+            q = np.array([a, b, b, a]) + UP * np.array([[low], [low], [top], [top]])
+            u = np.array([0, long, long, 0]) + run
+            for k in (-1, 1):
+                t = np.array([[0, 1, 2], [0, 2, 3]])
+                mesh.append(hardware.wound(q + face * 0.002 * k, np.c_[u, [top - low, top - low, 0, 0]] / 0.6, np.tile(face * k, (4, 1)), t))
+            wires += [hardware.rod(a + UP * y, b + UP * y, 0.0035, 5) for y in np.linspace(low, top, 6)[1:-1]]
+            run += long
+        return {"sash_dark": posts + bars + wires, "net_black": mesh, "wall_concrete": collars}
     made = {"pipe_white": posts + bars + clamps} if style else {"pipe_white": posts + clamps, "pipe_green": bars}
     return made | {"wall_concrete": collars}
 

@@ -198,6 +198,39 @@ def bushes(line, wide, high, dem, origin, seed=0):
     return made, to_track(np.c_[path[::3], dem.sample(*(path[::3] + origin).T)], (0, 0))
 
 
+def ivy(line, wide, high, dem, origin, seed=0):
+    path, side = along(line, 0.1)
+    rng = np.random.default_rng(seed + int(abs(path[0, 0] * 31 + path[0, 1] * 17)))
+    made = {"spray_dark": [], "spray_fresh": []}
+    long = 0.1 * (len(path) - 1)
+    turn, lean = np.linspace(0, 2 * np.pi, 13), np.linspace(-0.4, np.pi / 2, 8)
+    cover = gaussian_filter1d(rng.normal(size=len(path)), 9, mode="nearest")
+    cover = (cover - cover.min()) / max(np.ptp(cover), 1e-9)
+    at = 0.25
+    while at < long - 0.2:
+        i = min(int(at / 0.1), len(path) - 1)
+        tall = high * (0.25 + 0.85 * cover[i]) * rng.uniform(0.8, 1.1)
+        size = rng.uniform(0.28, 0.45)
+        way = np.array([side[i][1], -side[i][0]])
+        lumps = 1 + 0.35 * gaussian_filter1d(rng.normal(size=(len(lean), len(turn))), 0.8, axis=1, mode="wrap")
+        lumps[:, -1] = lumps[:, 0]
+        ring = np.cos(lean)[:, None] * lumps
+        spread = ring * np.cos(turn) * size
+        thick = ring * np.sin(turn) * wide * 0.22
+        plan = path[i] + spread[..., None] * way + thick[..., None] * side[i]
+        level = float(dem.sample(*(path[i][None] + origin).T)[0])
+        p = np.stack([plan[..., 0], level + 0.1 + np.clip(tall * (0.3 + 0.7 * np.sin(lean))[:, None] * np.clip(lumps, 0.7, 1.15), 0, high * 1.1), -plan[..., 1]], -1)
+        normal = hardware.unit(p - np.array([path[i][0], level + tall * 0.4, -path[i][1]]))
+        made["spray_dark" if rng.random() < 0.7 else "spray_fresh"].append(roadside.leaves(p.transpose(1, 0, 2), normal.transpose(1, 0, 2), rng))
+        at += size * rng.uniform(0.7, 1.2)
+    coarse, across = along(line, 0.5)
+    spots = coarse[:, None] + across[:, None] * (np.linspace(-0.5, 0.5, 5) * wide)[:, None]
+    ground = dem.sample(spots[..., 0] + origin[0], spots[..., 1] + origin[1]) + np.array([0.05, 0.07, 0.08, 0.07, 0.05]) + high * 0.1
+    p = np.stack([spots[..., 0], ground, -spots[..., 1]], -1)
+    made["planting"] = [hardware.wound(p.reshape(-1, 3), spots.reshape(-1, 2) / 1.5, np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))]
+    return {name: parts for name, parts in made.items() if parts}, to_track(np.c_[path[::3], dem.sample(*(path[::3] + origin).T)], (0, 0))
+
+
 def curbing(path, dem, origin, wide=0.1, high=0.1):
     way = ahead_of(path)
     side = np.c_[-way[:, 1], way[:, 0]]

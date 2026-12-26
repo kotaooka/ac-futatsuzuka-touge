@@ -6,7 +6,8 @@ from . import hardware
 
 UP = hardware.UP
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
-GUARD_LONG, GUARD_HIGH = 2.3, 0.86
+GUARD_LONG, GUARD_HIGH = 2.0, 0.86
+GUARDS = {"beam": (1.55, 0.062, (0.09, 0.34)), "board": (1.1, 0.068, (0.11, 0.37))}
 DISC = 0.3
 STACK = 0.64
 SHAPES = {"akigawa": (1.56, 0.42, True, True), "nagatabashi": (1.54, 0.42, False, True)}
@@ -106,24 +107,36 @@ def capped(foot, axes, wide, high, bury=0.35):
 def guard(foot, face, style):
     way, foot = np.cross(UP, face), foot + UP * WALK
     axes = (way, UP, face)
+    if style in GUARDS:
+        return bumper(foot, axes, style)
     ends = foot + way * np.array([[-1], [1]]) * (GUARD_LONG / 2 - 0.08)
     out = {"beam_white": [part for at in ends for part in capped(at, axes, 0.12, GUARD_HIGH)], "bolt": []}
+    for y in (0.68, 0.36):
+        out["beam_white"].append(hardware.block(foot + UP * y, axes, (GUARD_LONG - 0.2, 0.17, 0.05)))
+        out.setdefault("sign_guard_planks", []).append(plate(foot + UP * y, face, GUARD_LONG - 0.24, 0.13, 0.06))
+        out["bolt"] += bolts(foot + UP * y + face * 0.031, face, [(sign * (GUARD_LONG / 2 - 0.2), drop) for sign in (-1, 1) for drop in (-0.045, 0.045)])
+    return out
+
+
+def bumper(foot, axes, style):
+    way, _, face = axes
+    long, radius, columns = GUARDS[style]
+    ends = foot + way * np.array([[-1], [1]]) * (long / 2 - radius - 0.008)
+    lip = radius + 0.008
+    shape = [radius, radius, lip, lip, radius * 0.8, 0.0], [-0.35, GUARD_HIGH - 0.016, GUARD_HIGH - 0.016, GUARD_HIGH, GUARD_HIGH + 0.014, GUARD_HIGH + 0.018]
+    reach = long / 2 - 2 * radius
+    path = np.linspace(foot - way * reach, foot + way * reach, 9) + face * 0.012 + UP * 0.05
+    out = {
+        "beam_white": [hardware.lathe(at, UP, *shape, 20) for at in ends] + [hardware.beam(path, np.tile(face, (9, 1)), np.linspace(0, reach / 2, 9))],
+        "wall_concrete": [hardware.block(at + UP * 0.002, axes, (0.3, 0.012, 0.3)) for at in ends],
+    }
+    top = foot + UP * (0.05 + hardware.BEAM_TOP) + face * 0.012
+    rows = ((0.055, 0.045), (0.175, hardware.VALLEY), (0.295, 0.045))
     if style == "beam":
-        reach = GUARD_LONG / 2 - 0.15
-        path = np.linspace(foot - way * reach, foot + way * reach, 9) + face * 0.02 + UP * 0.05
-        out["beam_white"] += [hardware.beam(path, np.tile(face, (9, 1)), np.linspace(0, GUARD_LONG / 4, 9))]
-        top = foot + UP * (0.05 + hardware.BEAM_TOP) + face * 0.055
-        out["bolt"] += bolts(top, face, [(sign * (reach - near), -drop) for sign in (-1, 1) for near in (0.07, 0.3) for drop in (0.055, 0.17, 0.29)])
-        right = ends[1] if style == "beam" else ends[0]
-        out["sign_hazard"] = [plate(right + UP * 0.46 + way * 0.062, way, 0.1, 0.8, 0.004), plate(right + UP * 0.46 + face * 0.062 + way * 0.035, face, 0.045, 0.8, 0.004)]
-    elif style == "planks":
-        for y in (0.68, 0.36):
-            out["beam_white"].append(hardware.block(foot + UP * y, axes, (GUARD_LONG - 0.2, 0.17, 0.05)))
-            out.setdefault("sign_guard_planks", []).append(plate(foot + UP * y, face, GUARD_LONG - 0.24, 0.13, 0.06))
-            out["bolt"] += bolts(foot + UP * y + face * 0.031, face, [(sign * (GUARD_LONG / 2 - 0.2), drop) for sign in (-1, 1) for drop in (-0.045, 0.045)])
-    else:
-        out["beam_white"].append(hardware.block(foot + UP * 0.6, axes, (GUARD_LONG - 0.2, 0.42, 0.05)))
-        out["bolt"] += bolts(foot + UP * 0.6 + face * 0.031, face, [(sign * (GUARD_LONG / 2 - 0.2), drop) for sign in (-1, 1) for drop in (-0.15, 0.15)])
+        columns = (reach - 0.07, reach - 0.3)
+    out["bolt"] = [part for drop, deep in rows for part in bolts(top + face * deep, face, [(sign * x, -drop) for sign in (-1, 1) for x in columns])]
+    side = ends[1]
+    out["sign_hazard"] = [plate(side + UP * 0.46 + way * (radius + 0.004), way, 0.07, 0.72, 0.004)]
     return out
 
 

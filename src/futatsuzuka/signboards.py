@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import fittings
+from . import fittings, lumber
 from .crossing import SHAPES, TIP
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
@@ -464,7 +464,7 @@ def stops(font):
 
 def streets(font):
     flat, blue, out = {"upright": False}, (22, 92, 190), {}
-    bold, narrow, black = (kin(font, style) for style in ("bold", "narrow", "black"))
+    bold, narrow = (kin(font, style) for style in ("bold", "narrow"))
     for key, words, roman in PLACES:
         name = Image.new("RGB", (1024, 512), WHITE)
         ImageDraw.Draw(name).rounded_rectangle([26, 26, 997, 485], 26, outline=blue, width=9)
@@ -515,17 +515,7 @@ def streets(font):
     draw.rectangle([84, 212, 428, 300], fill=WHITE)
     lights = plate(bold, (128, 512), WHITE, [("前照灯点灯運動", 64, 90, 56, (206, 40, 40)), ("早めの", 64, 50, 30, BLUE, flat)], None)
     out["poster_lights"] = lights
-    info = plate(bold, (512, 1024), (28, 62, 58), [("日の出町", 300, 330, 80, WHITE, {**flat, "width": 330}), ("観光案内", 300, 430, 80, WHITE, {**flat, "width": 330}), ("温泉センター方面", 256, 860, 52, WHITE, {**flat, "width": 440})])
-    draw = ImageDraw.Draw(info)
-    draw.rounded_rectangle([16, 16, 496, 250], 20, fill=WHITE)
-    write(info, black, "観光案内図", 256, 130, 86, blue, upright=False, width=440)
-    draw.ellipse([30, 320, 130, 420], fill=WHITE)
-    draw.rectangle([72, 360, 88, 408], fill=(28, 62, 58))
-    draw.ellipse([71, 332, 89, 350], fill=(28, 62, 58))
-    draw.rectangle([40, 520, 472, 780], fill=(196, 206, 176))
-    draw.line([(60, 740), (200, 640), (300, 660), (450, 550)], fill=(214, 120, 50), width=12)
-    draw.line([(230, 770), (250, 660), (300, 540)], fill=(80, 130, 190), width=8)
-    out["info_board"] = info
+    out |= lumber.signs(bold, narrow)
     return out
 
 

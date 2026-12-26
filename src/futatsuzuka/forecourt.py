@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d
 
-from . import hardware, roadside
+from . import hardware, lumber, roadside
 from .mesh import dense_edge, to_track
 
 UP = hardware.UP
@@ -255,6 +255,14 @@ def apron(line, wide, style, dem, origin):
     return {name: [draped(line, wide, dem, origin, APRON[style], 0.045 if style in ("grate", "strip") else 0.036)]}
 
 
+def sill(line, high, dem, origin):
+    from . import footpath
+
+    path = dense_edge(np.c_[np.asarray(line, float)[:, :2], np.zeros(len(line))], 0.25)[:, :2]
+    way = hardware.unit(np.gradient(path, axis=0))
+    return {"kerb_walk": footpath.kerb(np.c_[path, np.full(len(path), high)], np.c_[-way[:, 1], way[:, 0]], dem, origin)}
+
+
 def flank(f, high):
     from . import facade
     from .beacon import cable
@@ -464,11 +472,11 @@ def perforated(picture, rng, size=512):
     return picture(mixed(base, (150, 146, 132), 0.25 * eased(noise(rng, (size, size), (60, 8)), 0.8, 2.6)))
 
 
-def wires(size=256):
+def wires(size=256, tone=214):
     y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
     near = lambda v, count: np.abs((v * count + 0.5) % 1 - 0.5) / count * size
     seen = (near(x, 12) < 1.7) | (near(y, 4) < 2.0)
-    shade = 214 - 26 * (near(x, 12) > 0.9)
+    shade = tone - tone * 0.12 * (near(x, 12) > 0.9)
     return Image.fromarray(np.dstack([shade, shade, shade - 4, seen * 255]).astype(np.uint8), "RGBA")
 
 
@@ -544,13 +552,15 @@ def pictures(picture, grain):
         "wall_rib": garden.ribbed(picture, grain, np.random.default_rng(77)),
         "panel_hole": perforated(picture, rng),
         "net_white": wires(),
+        "net_black": wires(tone=44),
         "locker": lockers(picture, grain, rng),
         "shop_side": stained(picture, grain, rng),
         "bed_block": blocks(picture, grain, rng),
-        "paver_grey": pavers(picture, grain, rng, (150, 143, 131)),
-        "paver_red": pavers(picture, grain, rng, (158, 92, 68)),
+        "paver_grey": pavers(picture, grain, rng, (116, 110, 96)),
+        "paver_red": pavers(picture, grain, rng, (124, 78, 62)),
         "grate": grates(picture, grain, rng),
     }
+    out |= lumber.pictures(picture, grain)
     out["locker_plain"] = picture(np.array([158, 160, 158]) * (0.85 + 0.15 * grain[:256, :256]))
     out["walk_plain"] = picture(mixed(np.array([92, 88, 81]) * grain, (58, 54, 48), 0.5 * eased(noise(rng, grain.shape[:2], 30) + 0.5 * noise(rng, grain.shape[:2], 5), 0.0, 2.4)))
     return out
