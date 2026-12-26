@@ -3,6 +3,7 @@ import pickle
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,7 @@ PAINT = ("LINE_", "OBJ_white", "OBJ_yellow", "OBJ_manhole")
 TOUCH = 0.06
 STEP = 0.1
 GRAIN = 0.05
+BATCH = 1 << 18
 
 
 def family(name):
@@ -40,14 +42,23 @@ def scene(meshes):
     tris = np.concatenate([m.triangles.astype(np.int32) + b for m, b in zip(meshes, base, strict=True)]).astype(np.int32)
     out = EmbreeScene()
     TriangleMesh(out, points, tris)
+    cast(out, points[:1], (0, 1, 0))
     return out
 
 
 def cast(target, origin, way, reach=1e4):
     o = np.ascontiguousarray(origin, np.float32)
-    d = np.ascontiguousarray(np.broadcast_to(way, o.shape), np.float32)
-    got = target.run(o, d, dists=np.full(len(o), reach, np.float32), output=1)
-    return np.where(got["primID"].astype(np.int64) >= 0, got["tfar"], np.inf)
+    d = np.broadcast_to(np.asarray(way, np.float32), o.shape)
+
+    def some(first):
+        use = slice(first, first + BATCH)
+        got = target.run(o[use], np.ascontiguousarray(d[use]), dists=np.full(len(o[use]), reach, np.float32), output=1)
+        return np.where(got["primID"].astype(np.int64) >= 0, got["tfar"], np.inf)
+
+    if len(o) <= BATCH:
+        return some(0)
+    with ThreadPoolExecutor(8) as pool:
+        return np.concatenate(list(pool.map(some, range(0, len(o), BATCH))))
 
 
 def above(floor, points):
@@ -107,16 +118,28 @@ def touching(spots, label):
     key, label = key[order], label[order]
     fresh = np.r_[True, (key[1:] != key[:-1]) | (label[1:] != label[:-1])]
     key, label = key[fresh], label[fresh]
-    found = []
-    for shift in np.stack(np.meshgrid(*[(-1, 0, 1)] * 3, indexing="ij"), -1).reshape(-1, 3):
+
+    def beside(shift):
         step = shift @ np.array([size[1] * size[2], size[2], 1])
         low, high = np.searchsorted(key, key + step), np.searchsorted(key, key + step, side="right")
         count = high - low
         i = np.repeat(np.arange(len(key)), count)
         j = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count) + np.repeat(low, count)
         pair = np.c_[label[i], label[j]]
-        found.append(np.unique(pair[pair[:, 0] != pair[:, 1]], axis=0))
-    return np.unique(np.concatenate(found), axis=0)
+        return np.unique(pair[pair[:, 0] != pair[:, 1]], axis=0)
+
+    half = np.stack(np.meshgrid(*[(-1, 0, 1)] * 3, indexing="ij"), -1).reshape(-1, 3)[:14]
+    with ThreadPoolExecutor(5) as pool:
+        found = np.concatenate(list(pool.map(beside, half)))
+    return np.unique(np.concatenate([found, found[:, ::-1]]), axis=0)
+
+
+def close_to(spots, loose, most):
+    cell = lambda p: np.floor(p / most).astype(np.int64) + (1 << 20)
+    key = lambda c: (c[:, 0] << 42) | (c[:, 1] << 21) | c[:, 2]
+    around = np.stack(np.meshgrid(*[(-1, 0, 1)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    wanted = np.unique(cell(loose), axis=0)
+    return np.isin(key(cell(spots)), np.unique(key((wanted[:, None] + around).reshape(-1, 3))))
 
 
 def apart(groups):
@@ -138,9 +161,10 @@ def apart(groups):
 
 def solids(groups, floor, report):
     parts, base = [], 0
-    for name, meshes in apart(groups):
-        if not name.startswith(("OBJ_", "TREE_bark")) or name.startswith((*LEAVES, *PAINT)):
-            continue
+    kinds = [(name, meshes) for name, meshes in apart(groups) if name.startswith(("OBJ_", "TREE_bark")) and not name.startswith((*LEAVES, *PAINT))]
+
+    def thinned(kind):
+        name, meshes = kind
         p, t, label = pieces(meshes)
         if name.endswith("_parts"):
             spots, own = p, label
@@ -154,8 +178,12 @@ def solids(groups, floor, report):
         order = np.lexsort((key, own))
         first = order[np.r_[True, (np.diff(key[order]) != 0) | (np.diff(own[order]) != 0)]]
         used, own = np.unique(own, return_inverse=True)
-        parts.append((name, spots[first], own[first] + base))
-        base += len(used)
+        return name, spots[first], own[first], len(used)
+
+    with ThreadPoolExecutor(6) as pool:
+        for name, some, own, count in pool.map(thinned, kinds):
+            parts.append((name, some, own + base))
+            base += count
     names = np.empty(base, object)
     for name, _, label in parts:
         names[np.unique(label)] = name
@@ -180,7 +208,8 @@ def solids(groups, floor, report):
             if not len(loose):
                 break
             limit = reach if name == "TREE" else np.where(np.isin(names[label[loose]].astype(str), ("OBJ_pole_parts", "OBJ_fence_parts", "OBJ_wire")), reach, TOUCH)
-            near = cKDTree(spots[held]).query(spots[loose], workers=-1)[0] < limit
+            held = held[close_to(spots[held], spots[loose], reach)]
+            near = cKDTree(spots[held]).query(spots[loose], distance_upper_bound=2 * reach, workers=-1)[0] < limit if len(held) else np.zeros(len(loose), bool)
             if not near.any():
                 break
             rooted[whole[label[loose[near]]]] = True
@@ -253,7 +282,7 @@ def bases(spots, label, high, names, roofs, report, groups, floor):
 
 
 def signs(groups, floor, others, report):
-    under, hidden, names = [], [], [family(m.name)[4:] for m in others for _ in m.triangles]
+    under, hidden, names = [], [], np.repeat([family(m.name)[4:] for m in others], [len(m.triangles) for m in others])
     others = scene(others)
     for name, meshes in groups.items():
         if not name.startswith(("OBJ_sign_", "OBJ_signal_", "OBJ_walk_", "OBJ_mirror")):

@@ -1,0 +1,162 @@
+import ast
+import hashlib
+import os
+import pickle
+from pathlib import Path
+
+import numpy as np
+
+from . import (
+    akigawa,
+    build,
+    circuit,
+    divide,
+    drawn,
+    forest,
+    junction,
+    kit,
+    kn5,
+    land,
+    parts,
+    pavement,
+    roadside,
+    shop,
+    structures,
+    verge,
+)
+from .grid import ORIGIN, Raster
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / "cache"
+BRANCHES = {"akigawa": akigawa, "circuit": circuit}
+MADE = ("tiles", "areas", "handoff")
+
+
+class Extension:
+    def __init__(self, name, crossing, ends=()):
+        self.name = name
+        folder = ROOT / "data" / name
+        saved = pickle.loads((CACHE / f"{name}.pkl").read_bytes())
+        d = np.load(CACHE / f"{name}_dem.npz")
+        self.shapes = list(junction.load(folder / "junctions.json").values())
+        self.things = structures.load(folder / "structures.csv")
+        fine = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), [*self.shapes, *crossing])
+        for thing in self.things:
+            if thing.kind == "store":
+                fine = shop.levelled(fine, thing.points[:, :2] + ORIGIN, thing.base)
+        self.paths = land.load(folder / "paved.csv")
+        fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
+        self.road, self.lines = self.plan.fitted(saved["road"], *(ends or [fine])), saved["lines"]
+        self.fine = fine
+        self.ground = land.Layered(fine, land.wide(CACHE, area=self.plan.AREA))
+        self.surface = roadside.load_surface(folder / "surface.csv")
+        self.rows = roadside.load(folder / "roadside.csv")
+        self.marks = verge.load_marks(folder / "marks.csv")
+        self.dividers = build.load_dividers(folder / "centreline.csv")
+
+    @property
+    def plan(self):
+        return BRANCHES[self.name]
+
+    def trees(self, everywhere):
+        table = ROOT / "data" / self.name / "trees.csv"
+        if not table.exists():
+            return None
+        far = drawn.Floor(land.outer(CACHE, ground=land.Layered(everywhere, self.ground)))
+        return forest.reached(forest.load(table), self.ground, far, land.around(CACHE))
+
+    def built(self, home, everywhere):
+        plan, side = self.plan, self.plan.side(True)
+        road, shapes, rows, things = self.road, self.shapes, self.rows, self.things
+        buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house", "store")]
+        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings, others=[row for row in self.paths if row[1] in ("lot", "gravel")], side=side, everywhere=True, area=plan.AREA)
+        beneath = land.Layered(home, self.ground)
+        solid = [m for m in meshes if m.name.startswith("1")]
+        yards = [row for row in self.paths if row[1] in ("lot", "gravel")]
+        floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
+        furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
+        rings = buildings + structures.views(things, road, rows, ORIGIN)
+        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), seen=True)
+        for extra in (furniture, around):
+            materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
+            meshes += extra[1]
+        meshes = parts.tiled(meshes)
+        for mesh in meshes:
+            mesh.name += f"_{self.name[:2]}"
+        akigawa.repainted(materials)
+        textures |= build.textures(CACHE) | build.aerial(CACHE, plan.AREA)
+        textures = parts.own_names(materials, textures, self.name[:2])
+        used = {name for m in materials for name in m.textures.values()}
+        return {name: data for name, data in textures.items() if name in used}, materials, meshes
+
+
+def hashed(hold, thing, known):
+    if id(thing) in known:
+        hold.update(b"again")
+        return
+    if isinstance(thing, np.ndarray):
+        hold.update(f"{thing.dtype}{thing.shape}".encode() + np.ascontiguousarray(thing).tobytes())
+    elif isinstance(thing, (list, tuple)):
+        hold.update(f"{type(thing).__name__}{len(thing)}".encode())
+        for part in thing:
+            hashed(hold, part, known)
+    elif isinstance(thing, dict):
+        hashed(hold, [part for pair in thing.items() for part in pair], known)
+    elif hasattr(thing, "__dict__"):
+        known[id(thing)] = thing
+        hold.update(type(thing).__name__.encode())
+        state = thing.__getstate__()
+        hashed(hold, state if isinstance(state, (dict, tuple)) else vars(thing), known)
+    else:
+        hold.update(repr(thing).encode())
+
+
+def used(start):
+    out, waiting = set(), [Path(start)]
+    while waiting:
+        path = waiting.pop()
+        if path in out or not path.exists():
+            continue
+        out.add(path)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                names = [node.module.split(".")[0]] if node.module else [name.name for name in node.names]
+                waiting += [path.parent / f"{name}.py" for name in names]
+            elif isinstance(node, (ast.Import, ast.ImportFrom)) and "futatsuzuka" in ast.unparse(node):
+                raise ValueError(f"{path.name}: import the package's own modules with a leading dot")
+    return sorted(out)
+
+
+def stamp(*things, root=ROOT, cache=CACHE):
+    hold = hashlib.sha256()
+    for path in [*used(root / "src" / "futatsuzuka" / "branch.py"), *sorted((root / "data").glob("*/*"))]:
+        if path.is_file():
+            hold.update(str(path.relative_to(root)).encode() + path.read_bytes())
+    for path in sorted(cache.rglob("*")):
+        if path.is_file() and path.relative_to(cache).parts[0] not in MADE and path.suffix != ".pkl":
+            size = path.stat()
+            hold.update(f"{path.relative_to(cache)}{size.st_size}{size.st_mtime_ns}".encode())
+    hashed(hold, things, {})
+    return hold.hexdigest()[:24]
+
+
+def grown(branch, home, everywhere, cache=CACHE):
+    folder = Path(cache) / "areas"
+    folder.mkdir(parents=True, exist_ok=True)
+    kept = folder / f"{branch.name}_{stamp(vars(branch), home, everywhere, cache=Path(cache))}.pkl"
+    if not kept.exists():
+        textures, materials, meshes = branch.built(home, everywhere)
+        kn5.write_kn5(kept.with_suffix(".kn5"), kn5.Kn5(textures, materials, meshes, []))
+        part = kept.with_suffix(f".{os.getpid()}.part")
+        with open(part, "wb") as file:
+            pickle.dump(meshes, file, protocol=5)
+        part.replace(kept)
+    for old in folder.glob(f"{branch.name}_*"):
+        if old.stem != kept.stem:
+            old.unlink()
+    return kept
+
+
+def read(kept):
+    with open(kept, "rb") as file:
+        return pickle.load(file)

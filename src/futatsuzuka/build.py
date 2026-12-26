@@ -100,10 +100,16 @@ def under_joint(corners, outlines, shapes, reach=JOINT):
     if not len(outlines) or not len(shapes):
         return np.zeros(len(corners), bool)
     rim = cKDTree(np.concatenate([land.ringed(shape, 0.2) for shape in shapes]))
-    flat = corners.reshape(-1, 2)
-    covered = np.any([inside_polygon(flat, o) for o in outlines], axis=0).reshape(len(corners), -1).all(1)
-    touching = np.any([inside_polygon(flat, s) | (rim_of(s).query(flat)[0] < 0.01) for s in shapes], axis=0).reshape(len(corners), -1).any(1)
-    return covered & touching & (rim.query(corners.mean(1))[0] < reach)
+    out = rim.query(corners.mean(1), distance_upper_bound=reach + 1, workers=-1)[0] < reach
+    near = np.flatnonzero(out)
+    flat = corners[near].reshape(-1, 2)
+    covered = np.any([inside_polygon(flat, o) for o in outlines], axis=0).reshape(-1, 3).all(1)
+    out[near] = False
+    near = near[covered]
+    flat = corners[near].reshape(-1, 2)
+    touching = np.any([inside_polygon(flat, s) | (rim_of(s).query(flat, distance_upper_bound=0.1, workers=-1)[0] < 0.01) for s in shapes], axis=0)
+    out[near] = touching.reshape(-1, 3).any(1)
+    return out
 
 
 def skirt(points, tris):

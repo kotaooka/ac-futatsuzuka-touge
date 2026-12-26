@@ -35,7 +35,7 @@ def calmed(dem, shapes):
 def settled(points, road, dem, shapes, near=0.02):
     out = points.copy()
     edge = cKDTree(np.concatenate([dense(road.left), dense(road.right), dense(np.stack([road.right[0], road.left[0]])), dense(np.stack([road.right[-1], road.left[-1]]))]))
-    free = edge.query(points[:, :2])[0] > near
+    free = edge.query(points[:, :2], distance_upper_bound=near * 2, workers=-1)[0] > near
     for shape in shapes:
         mine = np.flatnonzero(free & inside_polygon(points[:, :2], shape))
         z = dem.sample(points[mine, 0], points[mine, 1])

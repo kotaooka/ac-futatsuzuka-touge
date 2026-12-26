@@ -69,7 +69,7 @@ def filled(tall, found, rng, least=6.0, step=2.0, gap=4.2):
 def kinds(photo, spots, rng):
     green, _ = canopy.greenness(photo, spots, reach=3.0)
     near = cKDTree(spots[:, :2]).query(spots[:, :2], k=min(6, len(spots)))[1].reshape(len(spots), -1)
-    crowd = np.array([len(k) for k in cKDTree(spots[:, :2]).query_ball_point(spots[:, :2], 9.0)])
+    crowd = cKDTree(spots[:, :2]).query_ball_point(spots[:, :2], 9.0, return_length=True, workers=-1)
     stand = (crowd >= CROWD) & (spots[:, 2] > 8.0)
     return np.where(stand & (green[near].mean(1) + rng.normal(0, 0.002, len(spots)) > SPLIT), "conifer", "leafy")
 
@@ -124,11 +124,17 @@ def on_paving(road, shapes, spots, grow=0.0):
     return inside
 
 
+def beside(road, shapes, spots, least, most):
+    gap = cKDTree(np.concatenate(rims(road, shapes))).query(spots, distance_upper_bound=most + 1, workers=-1)[0]
+    spots = spots[(gap < most) & (gap > least)]
+    return spots[~on_paving(road, shapes, spots)]
+
+
 def moved_off(road, shapes, spots, clear=CLEAR, rounds=4):
     rim = np.concatenate(rims(road, shapes))
     tree, out = cKDTree(rim), spots.copy()
     for _ in range(rounds):
-        gap, i = tree.query(out[:, :2])
+        gap, i = tree.query(out[:, :2], workers=-1)
         inside = on_paving(road, shapes, out[:, :2])
         bad = np.flatnonzero(inside | (gap < clear))
         if not len(bad):
@@ -143,11 +149,13 @@ def moved_off(road, shapes, spots, clear=CLEAR, rounds=4):
 
 
 def above(road, held, spots, rng):
-    out = spots.copy()
+    out, trees_of = spots.copy(), {"left": cKDTree(road.left), "right": cKDTree(road.right)}
     for side, start, end, reach in held:
-        edge = road.left if side == "left" else road.right
-        gap, i = cKDTree(edge).query(out[:, :2])
-        other = cKDTree(road.right if side == "left" else road.left).query(out[:, :2])[0]
+        side = "left" if side == "left" else "right"
+        edge = getattr(road, side)
+        gap, i = trees_of[side].query(out[:, :2], distance_upper_bound=reach + 1, workers=-1)
+        other = trees_of["right" if side == "left" else "left"].query(out[:, :2], distance_upper_bound=reach + 1, workers=-1)[0]
+        i = np.minimum(i, len(edge) - 1)
         k = np.flatnonzero((gap < reach) & (gap < other) & (road.s[i] >= start - 0.5) & (road.s[i] <= end + 0.5))
         way = (out[k, :2] - edge[i[k]]) / np.maximum(gap[k], 1e-6)[:, None]
         out[k, :2] = edge[i[k]] + way * (reach + rng.uniform(0, 1.5, len(k)))[:, None]
@@ -159,7 +167,9 @@ def roomy(spots, buildings, least=0.8):
     keep = np.ones(len(spots), bool)
     for ring in buildings:
         rim = dense_edge(np.c_[np.vstack([ring, ring[:1]]), np.zeros(len(ring) + 1)], 0.4)[:, :2]
-        keep &= (cKDTree(rim).query(spots[:, :2])[0] > room) & ~inside_polygon(spots[:, :2], ring)
+        k = np.flatnonzero(((spots[:, :2] > ring.min(0) - 5) & (spots[:, :2] < ring.max(0) + 5)).all(1))
+        if len(k):
+            keep[k] &= (cKDTree(rim).query(spots[k, :2])[0] > room[k]) & ~inside_polygon(spots[k, :2], ring)
     return spots[keep]
 
 
@@ -260,7 +270,7 @@ def shrubs(road, shapes, blocks, tall, ground, photo, reach=30.0, seed=12):
     rng = np.random.default_rng(seed)
     lo, hi = road.centre.min(0) - reach, road.centre.max(0) + reach
     spots = jittered(*lo, *hi, SHRUB, rng)
-    spots = spots[cKDTree(road.centre).query(spots)[0] < reach]
+    spots = spots[cKDTree(road.centre).query(spots, distance_upper_bound=reach + 1, workers=-1)[0] < reach]
     high = np.nan_to_num(tall.sample(spots[:, 0], spots[:, 1], order=0))
     low = (high > 0.5) & (high < 3.2) & np.isfinite(ground.sample(spots[:, 0], spots[:, 1]))
     spots = np.c_[spots[low], np.clip(high[low], 0.6, 2.6)]
@@ -275,8 +285,7 @@ def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, 
     rng = np.random.default_rng(seed)
     lo, hi = road.centre.min(0) - reach, road.centre.max(0) + reach
     spots = jittered(*lo, *hi, step, rng)
-    gap = cKDTree(np.concatenate(rims(road, shapes))).query(spots)[0]
-    spots = spots[(gap < 12) & (gap > 0.9) & ~on_paving(road, shapes, spots)]
+    spots = beside(road, shapes, spots, 0.9, 12)
     east, west, north, south = (ground.sample(spots[:, 0] + dx, spots[:, 1] + dy) for dx, dy in ((0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)))
     rise = np.c_[east - west, north - south] / 0.8
     slope = np.hypot(*rise.T)
@@ -327,8 +336,7 @@ def undergrowth(road, shapes, blocks, held, tall, ground, origin=ORIGIN, step=0.
     rng = np.random.default_rng(seed)
     lo, hi = road.centre.min(0) - UNDER - 8, road.centre.max(0) + UNDER + 8
     spots = jittered(*lo, *hi, step, rng)
-    gap = cKDTree(np.concatenate(rims(road, shapes))).query(spots)[0]
-    spots = spots[(gap > 1.5) & (gap < UNDER) & ~on_paving(road, shapes, spots)]
+    spots = beside(road, shapes, spots, 1.5, UNDER)
     shade = np.max([np.nan_to_num(tall.sample(spots[:, 0] + dx, spots[:, 1] + dy, order=0)) for dx, dy in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))], axis=0)
     level = [ground.sample(spots[:, 0] + dx, spots[:, 1] + dy) for dx, dy in ((0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4))]
     slope = np.hypot(level[0] - level[1], level[2] - level[3]) / 0.8

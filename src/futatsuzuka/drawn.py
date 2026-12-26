@@ -12,8 +12,15 @@ class Floor:
         base = np.cumsum([0] + [len(m.points) for m in meshes[:-1]])
         points = np.concatenate([m.points for m in meshes]).astype(np.float32)
         tris = np.concatenate([np.asarray(m.triangles, np.int32) + b for m, b in zip(meshes, base, strict=True)]).astype(np.int32)
-        self.scene, self.spare, self.origin = EmbreeScene(), spare, origin
-        TriangleMesh(self.scene, points, tris)
+        self.__setstate__((points, tris, spare, origin))
+
+    def __getstate__(self):
+        return self.points, self.tris, self.spare, self.origin
+
+    def __setstate__(self, state):
+        self.points, self.tris, self.spare, self.origin = state
+        self.scene = EmbreeScene()
+        TriangleMesh(self.scene, self.points, self.tris)
 
     def sample(self, east, north, order=1):
         east, north = np.broadcast_arrays(np.asarray(east, float), np.asarray(north, float))

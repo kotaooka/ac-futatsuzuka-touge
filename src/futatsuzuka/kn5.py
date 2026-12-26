@@ -1,4 +1,5 @@
 import struct
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -102,6 +103,11 @@ def _slots(value):
     return [0.0, 0.0, 0.0, *(float(v) for v in value), 0.0, 0.0, 0.0, 0.0]
 
 
+def vertices(mesh):
+    normal = mesh.normals()
+    return np.c_[mesh.points, normal, mesh.uv, mesh.tangents(normal)].astype("<f4")
+
+
 def write_kn5(path, model):
     index = {m.name: i for i, m in enumerate(model.materials)}
     for m in model.materials:
@@ -134,9 +140,9 @@ def write_kn5(path, model):
         for n in model.nodes:
             f.write(struct.pack("<i", 1) + _text(n.name) + struct.pack("<iB", 0, 1))
             f.write(np.asarray(n.matrix, "<f4").tobytes())
-        for m in model.meshes:
-            normal = m.normals()
-            v = np.c_[m.points, normal, m.uv, m.tangents(normal)].astype("<f4")
+        with ThreadPoolExecutor(8) as pool:
+            corners = pool.map(vertices, model.meshes)
+        for m, v in zip(model.meshes, corners, strict=True):
             lo, hi = v[:, :3].min(0), v[:, :3].max(0)
             centre = (lo + hi) / 2
             radius = float(np.linalg.norm(v[:, :3] - centre, axis=1).max())

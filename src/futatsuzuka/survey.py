@@ -1,5 +1,6 @@
 import io
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ from .source import load_map, road_line
 
 AROUND = 150.0
 NEAR = 45.0
+BATCH = 1 << 20
 
 
 class Photo:
@@ -28,12 +30,20 @@ class Photo:
                 self.sheets.append((page.asarray(), cell, west, north))
 
     def sample(self, east, north):
-        out = np.zeros((*np.shape(east), 3), np.uint8)
-        for array, cell, west, top in self.sheets:
-            row, col = np.floor((top - north) / cell).astype(int), np.floor((east - west) / cell).astype(int)
-            inside = (row >= 0) & (col >= 0) & (row < array.shape[0]) & (col < array.shape[1])
-            out[inside] = array[row[inside], col[inside], :3]
-        return out
+        east, north = np.broadcast_arrays(east, north)
+        x, y = east.reshape(-1), north.reshape(-1)
+        out = np.zeros((len(x), 3), np.uint8)
+
+        def some(first):
+            use = slice(first, first + BATCH)
+            for array, cell, west, top in self.sheets:
+                row, col = np.floor((top - y[use]) / cell).astype(int), np.floor((x[use] - west) / cell).astype(int)
+                inside = np.flatnonzero((row >= 0) & (col >= 0) & (row < array.shape[0]) & (col < array.shape[1]))
+                out[use][inside] = array[row[inside], col[inside], :3]
+
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(some, range(0, len(x), BATCH)))
+        return out.reshape(*east.shape, 3)
 
 
 def box(line, around=AROUND):

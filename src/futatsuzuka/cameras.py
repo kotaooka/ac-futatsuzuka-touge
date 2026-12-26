@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -78,9 +79,11 @@ class Scene:
         self.size = size
         solid, paved, columns, heights = [], [], [], []
         tree = None if around is None else cKDTree(np.asarray(around, float)[:, [0, 2]])
-        for m in meshes:
+
+        def read(m):
+            solid, paved, columns, heights = [], [], [], []
             if not m.renderable or m.name.startswith(SKIP) or m.material in THIN or not len(m.triangles):
-                continue
+                return solid, paved, columns, heights
             p = np.asarray(m.points, float)
             t = np.asarray(m.triangles, np.int64)
             leafy = m.name.startswith(LEAVES)
@@ -88,9 +91,10 @@ class Scene:
                 corners = p[t]
                 middle = corners.mean(1)
                 spread = np.abs(corners - middle[:, None]).max((1, 2))
-                t = t[tree.query(middle[:, [0, 2]])[0] <= (min(reach, LEAF_REACH) if leafy else reach) + spread]
+                far = (min(reach, LEAF_REACH) if leafy else reach) + spread
+                t = t[tree.query(middle[:, [0, 2]], distance_upper_bound=far.max() + 1)[0] <= far]
                 if not len(t):
-                    continue
+                    return solid, paved, columns, heights
             floor = m.name.startswith(FLOOR)
             for q in scatter(p, t, size * (1.0 if leafy else 0.7)):
                 cell = np.floor(q / size).astype(np.int64) + SHIFT
@@ -102,6 +106,12 @@ class Scene:
                     heights.append(top[1])
                     if m.name.startswith(PAVED):
                         paved.append(top[0])
+            return solid, paved, columns, heights
+
+        with ThreadPoolExecutor(8) as pool:
+            for found in pool.map(read, meshes):
+                for kept, more in zip((solid, paved, columns, heights), found, strict=True):
+                    kept += more
         self.solid = np.unique(np.concatenate(solid)) if solid else np.zeros(0, np.int64)
         self.paved = np.unique(np.concatenate(paved)) if paved else np.zeros(0, np.int64)
         self.columns, self.heights = tallest(

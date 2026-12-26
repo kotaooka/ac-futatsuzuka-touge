@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -232,20 +233,20 @@ def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_pai
         scene = Scene(meshes, np.concatenate([lane.points["position"] for lane in made.values()]))
     else:
         marks, scene = sights(road, origin), scene_of(road, meshes, origin)
-    for name, lane in made.items():
-        write_cameras(out / name / "data", lane, scene, marks)
+    with ThreadPoolExecutor(len(made)) as pool:
+        list(pool.map(lambda name: write_cameras(out / name / "data", made[name], scene, marks), made))
 
 
-def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=()):
+def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=(), shaped=None):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     write_kn5(out / f"{TRACK_ID}_ground.kn5", Kn5(textures, materials, meshes, []))
     models = [f"{TRACK_ID}_ground.kn5"]
-    for tag, (their_textures, their_materials, their_meshes) in (more or {}).items():
+    for tag, (written, _) in (more or {}).items():
         models.append(f"{TRACK_ID}_{tag}.kn5")
-        write_kn5(out / models[-1], Kn5(their_textures, their_materials, their_meshes, []))
+        shutil.copyfile(written, out / models[-1])
     for name, layout in LAYOUTS.items():
         data = out / name / "data"
         data.mkdir(parents=True)
@@ -289,7 +290,9 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",
         }
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_lines(out, road, paint, [*meshes, *(mesh for _, _, theirs in (more or {}).values() for mesh in theirs)], origin, linked, linked_paint, ground)
+    if shaped:
+        shaped(out)
+    write_lines(out, road, paint, [*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)], origin, linked, linked_paint, ground)
     if extension:
         (out / "extension").mkdir()
         (out / "extension" / "ext_config.ini").write_text(extension, encoding="utf-8")

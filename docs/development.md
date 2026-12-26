@@ -59,6 +59,8 @@ uv run python tools/make.py track --install
 
 コースを `build/` に書き出し、環境変数 `AC_GAME` のフォルダへ入れる。ゲームが動いている、`AC_GAME` が無い、図郭が足りないときは、作り始める前に止まる。入れるときは、写し終えてから前のコースと入れ替える。路面と地面の絵は 102.4 m 四方ごとに塗って `cache/tiles` に残す。塗り方・線・道・`data/surface.csv` か、その四角の下の地形が変わったときだけ塗り直す（3 分ほど。塗り直しが無ければ 1〜2 分）。`cache/tiles` は消してよい。
 
+3 つの地区（二ツ塚峠、秋川街道、1 周の道）は別々のプロセスで同時に作る。秋川街道と 1 周の道は、できた形を `cache/areas` に残し、その地区の表・プログラム・元データ・隣の地面がどれも変わっていなければ使い回す（`branch.stamp` が全部の中身から決めた名前で見分ける）。`cache/areas` は消してよい。
+
 - `data/surface.csv`：赤い舗装（`red` は補修跡の上から塗られた車線全体の赤、`red_cut` は補修跡が赤を切っている区間。どちらも白線からセンターラインの際まで）、横断する補修跡（`across`）、縦の補修跡（`trench`）。`trench` の位置は「`s:中心からの m`」で、左が正
 - `data/roadside.csv`：道ばたの物。`start`・`end` は `s`、`side` は下り方向で見た側、`offsets` は舗装の縁から外への m を区間に等間隔で並べたもの。`certainty` は「確認」（点群や航空写真で位置が分かる）か「推定位置」（走行動画から。数 m ずれうる）。`thicket` は `offsets`（「内の端;外の端」）の間の斜面に地面に沿って高さ 1.7 m ほどの茂みを、`ivy` は路肩に高さ 0.25 m ほどの低いつる草を置く（どちらも生け垣の作りを使う。茂みには生け垣と同じ当たりがあり、つる草には無い）
 - `data/roadside.csv` のうち `gutter`（`plain`・`lid`・`grate`）・`kerb`（`style` は高さ m）・`wall`・`frame`（`offsets` は「すその端;上の端」。`wall` の足もとは面の傾きのまま前へ延ばして地面に潜らせる）・`flags`・`tallnet`・`sheet`・`banner` は `src/futatsuzuka/verge.py` が作る。側溝（`1GUTTER_`）と縁石（`1KERB_`）は上を向いた面だけを走れる面にする。マンホール（`1MANHOLE_`、`marks.csv` の `manhole`）と道を横切る継ぎ目（`1SEAM_`、`surface.csv` の `across` の両側 0.4 m）は `verge.bumps` が路面の少し上に見えない面として置き、段差と振動を出す。高さは `verge.RIM_HIGH`・`LID_HIGH`・`SEAM_HIGH`
@@ -142,6 +144,14 @@ uv run python tools/ai_run.py ko_futatsuzuka_pass downhill ks_toyota_ae86,ks_maz
 ```powershell
 uv run python tools/ai_check.py downhill log.csv
 ```
+
+まとめて走らせるとき：
+
+```powershell
+uv run python tools/check_all.py
+```
+
+当たり判定、3 地区の物の検査、全部のテストを、空きメモリを見ながら同時に走らせる。結果は `build/checks/` に 1 つずつ残る。
 
 ```powershell
 uv run python tools/check_objects.py
