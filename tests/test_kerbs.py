@@ -48,3 +48,25 @@ def test_kerbs_south_of_the_pass_drop_only_at_crossings_and_side_roads():
     assert not (low & here & ~inside).any()
     for spot in (1981, 2376):
         assert low[np.abs(along - spot) < 1].all()
+
+
+def test_no_tree_or_fence_stands_in_a_lowered_place():
+    line = np.array([[float(r["centre_east"]), float(r["centre_north"])] for r in rows("lanes")])
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    along = np.arange(0, run[-1], 0.1)
+    spots = np.c_[np.interp(along, run, line[:, 0]), np.interp(along, run, line[:, 1])]
+    tree = cKDTree(spots)
+    low = {side: lowered(side)[1] for side in ("left", "right")}
+    points = [(row["evidence"], [(float(row["east"]), float(row["north"]))]) for row in rows("trees")]
+    for row in rows("structures"):
+        if row["kind"] == "pickets" and "植栽帯の後ろの柵" in row["evidence"]:
+            ring = np.array([[float(v) for v in p.split(":")[:2]] for p in row["points"].split(";")])
+            points.append((row["evidence"], ring[1:-1]))
+    for name, group in points:
+        for spot in group:
+            gap, k = tree.query(spot)
+            if gap > 6.5 or not 0 < k < len(along) - 1:
+                continue
+            ahead, across = spots[k + 1] - spots[k - 1], np.asarray(spot) - spots[k]
+            side = "left" if ahead[0] * across[1] - ahead[1] * across[0] > 0 else "right"
+            assert not low[side][k], (name, side, round(along[k], 1))
