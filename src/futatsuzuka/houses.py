@@ -67,7 +67,8 @@ def gutter(a, b, drop, base, skin):
 
 
 def wall_windows(a, b, base, top, wall, rng, front, seen):
-    long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+    flat = (b - a) * [1, 0, 1]
+    long, way = np.linalg.norm(flat), hardware.unit(flat)
     n = np.cross(way, UP)
     storeys = max(int((top - base + 0.35) / STOREY), 1)
     rise = (top - base) / storeys
@@ -120,7 +121,7 @@ def body(ring, tops, base, wall, rng, seen):
         for end in order:
             corner = end * [1, 0, 1] + UP * (base + FOOT + min(a[1], b[1])) / 2 + n * 0.012
             corner += way * (0.05 if end is order[0] else -0.05)
-            if wall != "timber":
+            if wall not in ("timber", "plank_old"):
                 out.setdefault(FINISH.get(f"wall_{wall}", "trim_white"), []).append(hardware.block(corner, (way, UP, n), (0.1, min(a[1], b[1]) - base - FOOT, 0.03)))
     return out, skin, faces
 
@@ -260,6 +261,7 @@ def fresh(picture, grain):
     rib = np.abs(x * 26 % 1 - 0.5)
     shade = np.interp(rib, [0, 0.1, 0.18, 0.32, 0.4, 0.5], [0.74, 0.82, 1.0, 1.0, 1.1, 1.08])[..., None]
     out["wall_aqua"] = picture(aged(np.array([128, 172, 190]) * shade * (0.92 + 0.08 * grain), 0.2))
+    out["wall_zinc"] = picture(aged(np.array([112, 117, 122]) * (0.86 + 0.14 * grain), 0.24))
     out["wall_mortar_fresh"] = picture(aged(np.array([196, 189, 173]) * (0.82 + 0.18 * grain) * (1 + 0.03 * noise(rng, (size, size), 1.4))[..., None], 0.2))
     return out
 
@@ -295,7 +297,7 @@ def pictures(picture, grain, bricks):
     row = step.astype(int)
     roll = np.sin(wave * 2 * np.pi)
     face = (0.8 + 0.26 * roll) * np.interp(step % 1, [0, 0.72, 0.9, 1], [1.06, 1.0, 0.86, 0.36]) * rng.normal(1, 0.05, (10, 9))[row, wave.astype(int) % 9]
-    for name, tone, share in (("kawara", (92, 95, 98), 0.4), ("kawara_red", (140, 66, 46), 0.35)):
+    for name, tone, share in (("kawara", (92, 95, 98), 0.4), ("kawara_red", (140, 66, 46), 0.35), ("kawara_brown", (112, 76, 66), 0.45)):
         out[f"roof_{name}"] = picture(weather(np.array(tone) * face[..., None] * (0.85 + 0.15 * grain), share, 0.25))
     course = y * 12
     cut = (x * 6 + 0.5 * (course.astype(int) % 2)) % 1

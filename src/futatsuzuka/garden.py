@@ -45,6 +45,8 @@ def wall(foot, high, style):
         return bank(foot, high)
     if style == "boards":
         return boards(foot, high)
+    if style == "panels":
+        return panels(foot, high)
     skin, _, more = style.partition("+")
     out, run = {}, 0.0
     top = LOW if more else high
@@ -71,6 +73,20 @@ def boards(foot, high):
         for f in np.arange(count) / count:
             out["steel"].append(hardware.block(a + (b - a) * f + UP * (high - 0.25) / 2, axes, (0.055, high + 0.3, 0.1)))
         out["steel"].append(hardware.block((a + b) / 2 + UP * (high - 0.02), axes, (long, 0.05, 0.06)))
+    return out
+
+
+def panels(foot, high, wide=0.5, rib=0.045):
+    out, run = {"wall_zinc": []}, 0.0
+    for a, b, level in zip(foot[:-1], foot[1:], stepped(foot), strict=True):
+        a, b = a * [1, 0, 1] + UP * level, b * [1, 0, 1] + UP * level
+        long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+        axes = (way, UP, np.cross(way, UP))
+        out["wall_zinc"] += walled(a, b, -0.3, high, 0.02, high + 0.3, run)
+        for f in np.arange(max(round(long / wide), 1)) * wide / long:
+            for lean in (0.0, 0.07):
+                out["wall_zinc"].append(hardware.block(a + (b - a) * f + way * lean + UP * (high - 0.3) / 2, axes, (0.03, high + 0.3, rib + 0.03), uv=PLAIN, spread=0.45))
+        run += long
     return out
 
 

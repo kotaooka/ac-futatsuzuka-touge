@@ -20,18 +20,18 @@ ON_ROAD = ("09KC8678", "09KC8679", "09KC8688", "09KC8689", "09KC8698", "09KC9608
 MORE_MAP = "https://api.openstreetmap.org/api/0.6/map.json?bbox=139.232,35.742,139.256,35.765"
 MORE_SHEETS = (
     "09KC8677", "09KC8686", "09KC8687", "09KC8696", "09KC8697", "09KC9605", "09KC9606",
-    "09KC9607", "09KC9615", "09KC9616", "09KC9625", "09KC9626", "09KC9635", "09KC9636",
+    "09KC9607", "09KC9615", "09KC9616", "09KC9625", "09KC9626", "09KC9635", "09KC9636", "09KC9645",
 )
 MORE_ON_ROAD = (
     "09KC8677", "09KC8687", "09KC8697", "09KC9606", "09KC9607", "09KC9615", "09KC9616",
-    "09KC9625", "09KC9626", "09KC9635", "09KC9636",
+    "09KC9625", "09KC9626", "09KC9635", "09KC9636", "09KC9645",
 )
 PLAN = [(kind, sheet) for kind in ("grd25", "grd50", "ortho") for sheet in SHEETS + MORE_SHEETS] + [("lp", sheet) for sheet in ON_ROAD + MORE_ON_ROAD]
 LABELS = {
-    "grd25": ("標高 0.25 m", 129),
-    "grd50": ("標高 0.5 m", 33),
-    "ortho": ("航空写真", 165),
-    "lp": ("点群 LAS", 4207),
+    "grd25": ("標高 0.25 m", 133),
+    "grd50": ("標高 0.5 m", 34),
+    "ortho": ("航空写真", 171),
+    "lp": ("点群 LAS", 4363),
 }
 
 

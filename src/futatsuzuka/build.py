@@ -377,7 +377,7 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
 
 
 def aerial(cache, area=land.HOME):
-    code = inspect.getsource(land)
+    code = inspect.getsource(land) + repr(sorted(file.name for file in (Path(cache) / "ortho").glob("*.zip")))
     path = Path(cache) / "tiles" / f"land_{hashlib.sha256((code + repr(area)).encode()).hexdigest()[:20]}.pkl"
     if not path.exists():
         images = land.pictures(survey.Photo(Path(cache) / "ortho"), area=area)

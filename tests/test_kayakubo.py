@@ -13,6 +13,7 @@ from futatsuzuka import (
     crossing,
     divide,
     forecourt,
+    garden,
     junction,
     land,
     lumber,
@@ -211,3 +212,28 @@ def test_a_sidewalk_goes_on_past_every_drive_and_comes_down_where_it_ends():
     assert max(spot[2] for spot in alone if spot[1] > -1400) <= 0.03
     gaps = [np.hypot(*(a - b)[:2]) for i, a in enumerate(alone) for b in alone[i + 1 :]]
     assert min(gaps) > 4.0
+
+
+def test_the_road_goes_on_past_the_bend_and_is_closed_out_of_sight():
+    store = np.array(junction.load(DATA / "akigawa" / "junctions.json")["store"])[:, :2] - ORIGIN
+    middle = np.array([[-1388.9, -1473.7], [-1365.9, -1493.4], [-1333.8, -1520.0], [-1308.3, -1535.8], [-1294.0, -1542.4]])
+    assert inside_polygon(middle, store).all()
+    shut = [thing for thing in structures.load(DATA / "akigawa" / "structures.csv") if thing.kind == "closure"]
+    ends = min((thing.points[:, :2] for thing in shut), key=lambda p: np.hypot(*(p.mean(0) - middle[-1])))
+    assert 125 < np.hypot(*(ends.mean(0) - [-1405.0, -1450.0])) < 160
+    assert np.ptp(ends @ np.array([0.43, 0.9])) > 9
+
+
+def test_the_steel_fence_stands_right_behind_the_sidewalk():
+    fence = next(thing for thing in structures.load(DATA / "akigawa" / "structures.csv") if thing.style == "panels")
+    walk = next(np.asarray(knots, float) for name, _, knots in land.load(DATA / "akigawa" / "paved.csv") if name == "walk_R1871")
+    assert gap(fence.points[:, :2], walk[len(walk) // 2 :, :2]).max() < 0.35
+    made = garden.wall(np.array([[0.0, 0, 0], [2.0, 0, 0], [4.0, 0, 0]]), 2.0, "panels")
+    p = np.concatenate([part[0] for part in made["wall_zinc"]])
+    assert p[:, 1].max() == pytest.approx(2.0, abs=0.01) and np.ptp(p[:, 2]) < 0.1
+
+
+def test_a_curve_mirror_stands_at_its_own_height():
+    made, hits = structures.gathered([structures.Thing("mirror", np.array([[0.0, 0.0]]), 0.0, 2.5, "", 90.0)], Flat(), (0, 0))
+    glass = np.concatenate([part[0] for part in made["mirror"]])
+    assert glass[:, 1].mean() == pytest.approx(102.5, abs=0.1) and hits

@@ -690,6 +690,9 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "rock":
             got = garden.rock(foot[0], thing.base or 1.0, thing.high)
             hits.append(post(foot[0], (thing.base or 1.0) * 1.3))
+        elif thing.kind == "mirror":
+            got = {name: part if isinstance(part, list) else [part] for name, part in hardware.curve_mirror(foot[0], face, thing.high).items()}
+            hits.append(post(foot[0], 0.12))
         elif thing.kind == "garage":
             got = garden.garage(foot, thing.high, face)
             hits.append(roadside.barrier(foot, high=thing.high))
