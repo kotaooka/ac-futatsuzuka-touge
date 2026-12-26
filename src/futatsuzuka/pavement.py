@@ -2,7 +2,7 @@ import itertools
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 from scipy.spatial import cKDTree
 
 from . import footpath, hardware
@@ -19,6 +19,8 @@ GUTTER = 0.45
 DASH, GAP = 2.0, 1.5
 PAINT = 0.004
 DRAIN = 22.0
+BRIM = 0.3
+CLEAR = 0.6
 
 
 def pair(knots):
@@ -52,11 +54,35 @@ def settled(raster, strips, origin=ORIGIN):
         gap, i = cKDTree(spots).query(flat)
         v = ((flat - spots[i]) * side[i]).sum(1)
         level = low[i] + np.where(v > 0, np.clip(v / wide[i], 0, 1) * back[i, 2] - UNDER, 0.0)
-        inside = (gap < np.hypot(v, STEP * 0.75)) & (v > -GUTTER) & (v < wide[i] - 0.1)
+        inside = (gap < np.hypot(v, STEP * 0.75)) & (v > -GUTTER) & (v < wide[i] + BRIM)
         part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
         new = np.where(inside, np.fmin(part.ravel(), level), part.ravel())
         a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
     return Raster(a, raster.west, raster.north, raster.cell)
+
+
+def fronts(rows):
+    out = [pair(knots)[0][:, :2] for _, kind, knots in rows if kind in KINDS]
+    for _, kind, knots in rows:
+        if kind == "brickwalk":
+            ring, count = footpath.rims(np.asarray(knots, float))
+            out.append(ring[:count, :2])
+    return out
+
+
+def kept(line, front, clear=CLEAR, run=2.0):
+    step = np.hypot(*np.diff(line, axis=0).T).mean()
+    gap, near = cKDTree(front).query(line, distance_upper_bound=clear * 3)
+    short = np.where(np.isfinite(gap), np.maximum(clear - gap, 0), 0)
+    if not short.any():
+        return line
+    size = max(round(run / step), 1)
+    push = gaussian_filter1d(maximum_filter1d(short, 4 * size + 1), size)
+    way = np.gradient(line, axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.maximum(np.hypot(*way.T), 1e-9)[:, None]
+    hit = np.flatnonzero(short > 0)
+    away = np.sign(np.median(((line[hit] - front[near[hit]]) * side[hit]).sum(1)))
+    return line + side * away * push[:, None]
 
 
 def outline(knots):

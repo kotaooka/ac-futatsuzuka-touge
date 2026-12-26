@@ -60,12 +60,12 @@ def deck(path, wide, deep, style=""):
     a, b = sorted((0.0, wide))
     body = extruded(path, [[a, -deep], [b, -deep], [b, 0.15], [a, 0.15]])
     top = max(range(4), key=lambda k: body[k][2][0, 1])
-    return {"brick_walk" if style == "brick" else "walk_plain": [body.pop(top)], "wall_concrete": body}
+    return {{"brick": "brick_walk", "road": "lane"}.get(style, "walk_plain"): [body.pop(top)], "wall_concrete": body}
 
 
 def floors(things):
     walks = [deck(to_track(thing.points, (0, 0)), thing.base, thing.high, thing.style) for thing in things if thing.kind == "deck" and thing.style != "under"]
-    return [part for made in walks for name in ("walk_plain", "brick_walk") for part in made.get(name, [])]
+    return [part for made in walks for name in ("walk_plain", "brick_walk", "lane") for part in made.get(name, [])]
 
 
 def bridge(path):

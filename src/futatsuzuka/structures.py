@@ -18,6 +18,7 @@ from . import (
     roadside,
     shop,
     span,
+    station,
     transit,
     yard,
 )
@@ -31,8 +32,8 @@ FOOTING = 4.0
 NET_POST = 2.5
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True)}
-DOUBLE = ("flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in")
+NOTICES = {"shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.42, 1.7, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True)}
+DOUBLE = ("flag_safe", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "slogan")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -117,6 +118,8 @@ def walls(ring, base):
 
 
 def dressed(ring, base, wall, seen=None):
+    if wall == "works":
+        return {"wall_works": [(p, uv / [6, 4], *rest) for p, uv, *rest in walls(ring, base - 1.0)]}
     if wall not in facade.KINDS:
         return {f"wall_{wall}": walls(ring, base)}
     tall = ring[:, 1].min() - base >= STOREY * 0.95
@@ -516,6 +519,11 @@ def seen(foot, face, wide, reach=7.0):
     return foot + np.array([along * k * wide / 2 + out * d for d, k in ((-0.3, -1), (-0.3, 1), (reach, 1.4), (reach, -1.4))])
 
 
+def yards(things, origin):
+    out = [yard.outline(thing.points[:, :2], thing.high, 0.3) + origin for thing in things if thing.kind == "apron"]
+    return out + [thing.points[:, :2] + origin for thing in things if thing.kind == "office"]
+
+
 def views(things, road, rows, origin, crown=4.0):
     wide = {"monument": 3.4, "column": 1.2}
     signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + (crown if t.style.startswith("ad_") else 1.0), 10.0 if t.style.startswith("ad_") else 7.0) for t in things if t.kind in ("notice", *wide)]
@@ -602,6 +610,8 @@ def lamps(things, dem, origin):
             out += shop.lamps(to_track(np.c_[thing.points[:, :2], np.zeros(len(thing.points))], (0, 0)), thing.base)
         elif thing.kind == "tower":
             out += shop.tower_lamps(grounded(thing.points, dem, origin)[0], thing.high, heading(thing.facing), heading(thing.base))
+        elif thing.kind == "canopy":
+            out += station.lamps(thing)
     return out
 
 
@@ -801,6 +811,9 @@ def gathered(things, dem, origin, kit=None):
             got = delineator(foot, thing.high, thing.style, face)
         elif thing.kind == "kerbstone":
             got = kerbstone(thing.points, thing.high, dem, origin)
+        elif thing.kind in station.KINDS:
+            got, more = station.built(thing, foot, face)
+            hits += more
         elif thing.kind == "services":
             a, b = to_track(np.c_[thing.points[:, :2], np.zeros(2)], (0, 0)) - face * facade.LEDGE / 2
             got = facade.services(a, b, thing.base, thing.high, face)

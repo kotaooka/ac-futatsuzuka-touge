@@ -12,6 +12,8 @@ from .mesh import inside_polygon
 
 SMOOTH = 0.75
 EASE = 1.0
+BLEND = 2.5
+MOST = 0.15
 
 
 def load(path, origin=ORIGIN):
@@ -32,13 +34,24 @@ def calmed(dem, shapes):
     return Raster(out.astype(np.float32), dem.west, dem.north, dem.cell)
 
 
+def raised(points, road, dem, reach=BLEND):
+    edge = np.concatenate([road.left, road.right])
+    lift = np.concatenate([road.heights[:, -1], road.heights[:, 0]]) - dem.sample(edge[:, 0], edge[:, 1])
+    gap, i = cKDTree(edge).query(points, distance_upper_bound=reach, workers=-1)
+    share = np.clip(1 - gap / reach, 0, 1)
+    found = np.isfinite(gap)
+    more = np.zeros(len(points))
+    more[found] = np.nan_to_num(lift[i[found]]) * (share * share * (3 - 2 * share))[found]
+    return np.clip(more, -MOST, MOST)
+
+
 def settled(points, road, dem, shapes, near=0.02):
     out = points.copy()
     edge = cKDTree(np.concatenate([dense(road.left), dense(road.right), dense(np.stack([road.right[0], road.left[0]])), dense(np.stack([road.right[-1], road.left[-1]]))]))
     free = edge.query(points[:, :2], distance_upper_bound=near * 2, workers=-1)[0] > near
     for shape in shapes:
         mine = np.flatnonzero(free & inside_polygon(points[:, :2], shape))
-        z = dem.sample(points[mine, 0], points[mine, 1])
+        z = dem.sample(points[mine, 0], points[mine, 1]) + raised(points[mine, :2], road, dem)
         out[mine, 2] = np.where(np.isfinite(z), z, points[mine, 2])
     return out
 

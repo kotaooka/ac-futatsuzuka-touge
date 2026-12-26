@@ -5,9 +5,19 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 from test_roadside import straight
 
-from futatsuzuka import build, circuit, junction, land, structures
+from futatsuzuka import (
+    build,
+    circuit,
+    footpath,
+    junction,
+    land,
+    pavement,
+    structures,
+    verge,
+)
 from futatsuzuka.grid import ORIGIN
 from futatsuzuka.mesh import inside_polygon, to_track
 
@@ -71,9 +81,15 @@ def test_side_streets_touch_the_round_road():
         assert inside.any() and not inside.all()
 
 
+def spans(things):
+    decks = [t for t in things if t.kind == "deck" and t.style != "under"]
+    side = [t.points[:, :2].mean(0) for t in decks if t.style == "road"]
+    return [t for t in decks if all(np.hypot(*(t.points[:, :2].mean(0) - at)) > 12 for at in side)], side
+
+
 def test_both_bridges_have_a_walk_and_a_railing_on_either_side():
     things = structures.load(ROOT / "data" / "circuit" / "structures.csv")
-    decks = [t for t in things if t.kind == "deck" and t.style != "under"]
+    decks, _ = spans(things)
     assert len(decks) == 4 and {np.sign(t.base) for t in decks} == {-1, 1}
     for deck in decks:
         rails = [t for t in things if t.kind in ("parapet", "pickets", "beams") and np.hypot(*(t.points[:, :2].mean(0) - deck.points[:, :2].mean(0))) < 12]
@@ -86,14 +102,98 @@ def test_a_car_can_stand_on_the_walks_of_both_bridges():
     points = np.concatenate([mesh.points for mesh in floor])
     assert not any(mesh.renderable for mesh in floor)
     walks = [thing for thing in things if thing.style != "under"]
-    assert len(walks) == 4
+    assert len(spans(things)[0]) == 4
     for thing in walks:
         rim = to_track(thing.points, (0, 0))
         away = np.linalg.norm(points[:, None] - (rim + [0, 0.15, 0])[None], axis=2).min(0)
         assert away.max() < 0.02
 
 
+def test_the_side_roads_cross_the_river_on_a_bridge_with_rails():
+    things = structures.load(ROOT / "data" / "circuit" / "structures.csv")
+    paving = [np.asarray(knots)[:, :2] for name, kind, knots in land.load(ROOT / "data" / "circuit" / "paved.csv") if kind == "lot"]
+    decks = [t for t in things if t.kind == "deck" and t.style == "road"]
+    assert len(decks) == 2
+    for deck in decks:
+        rails = [t for t in things if t.kind == "beams" and np.hypot(*(t.points[:, :2].mean(0) - deck.points[:, :2].mean(0))) < 12]
+        assert len(rails) == 2
+        way = deck.points[-1, :2] - deck.points[0, :2]
+        way /= np.hypot(*way)
+        middle = np.array([way[1], -way[0]]) * deck.base / 2
+        for end, out in ((deck.points[0, :2], -way), (deck.points[-1, :2], way)):
+            spot = (end + middle + out * 0.6)[None]
+            assert any(inside_polygon(spot, ring)[0] for ring in paving)
+
+
 def test_the_walk_before_the_first_bridge_meets_its_deck():
     walk = next(knots for name, _, knots in land.load(ROOT / "data" / "circuit" / "paved.csv") if name == "walk_r350")
     deck = next(thing for thing in structures.load(ROOT / "data" / "circuit" / "structures.csv") if thing.kind == "deck" and thing.base == 1.95)
     assert np.hypot(*(np.asarray(walk)[:, :2] - deck.points[0, :2]).T).min() < 0.6
+
+
+@measured
+def test_signs_beside_the_round_road_face_the_cars_that_keep_left():
+    road = pickle.loads((CACHE / "circuit.pkl").read_bytes())["road"]
+    way = np.gradient(road.centre, axis=0)
+    seen = 0
+    for thing in structures.load(DATA / "structures.csv"):
+        if thing.kind != "discs":
+            continue
+        away = thing.points[0, :2] + ORIGIN - road.centre
+        i = np.hypot(*away.T).argmin()
+        left = way[i, 0] * away[i, 1] - way[i, 1] * away[i, 0] > 0
+        travel = way[i] / np.hypot(*way[i]) * (1 if left else -1)
+        look = np.array([np.sin(np.radians(thing.facing)), np.cos(np.radians(thing.facing))])
+        assert look @ travel < -0.85, (thing.style, thing.points[0])
+        seen += 1
+    assert seen >= 4
+
+
+@measured
+def test_a_stone_wall_stands_at_the_foot_of_the_slope_and_not_on_the_road():
+    road = pickle.loads((CACHE / "circuit.pkl").read_bytes())["road"]
+    ring = np.r_[road.left, road.right[::-1]]
+    walls = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "retaining"]
+    assert len(walls) == 2
+    for wall in walls:
+        assert not inside_polygon(wall.points[:, :2] + ORIGIN, ring).any()
+        assert min(np.hypot(*(road.left - at - ORIGIN).T).min() for at in wall.points[:, :2]) > 4
+
+
+@pytest.mark.parametrize(("name", "least"), [("akigawa", 2), ("circuit", 20)])
+def test_a_sidewalk_that_stops_at_a_side_road_drops_to_the_paving(name, least):
+    folder, spread = ROOT / "data" / name, np.array([[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]])
+    mouths = [np.array(ring, float) for key, ring in json.loads((folder / "junctions.json").read_text(encoding="utf-8")).items() if key.startswith(("side_c", "side_L"))]
+    ends = []
+    for _, kind, knots in land.load(folder / "paved.csv"):
+        if kind in pavement.KINDS:
+            half = len(knots) // 2
+            ends += [np.array([knots[0], knots[-1]], float), np.array([knots[half - 1], knots[half]], float)]
+    met = [end for end in ends if any(inside_polygon(end[:, :2].mean(0) + spread, ring).any() for ring in mouths)]
+    assert len(met) >= least
+    assert max(end[:, 2].max() for end in met) < 0.04
+
+
+def test_the_edge_line_stays_off_the_gutter_beside_the_sidewalks():
+    front = np.c_[np.linspace(0, 60, 601), np.zeros(601)]
+    line = np.c_[np.linspace(-5, 65, 700), 0.38 + 0.03 * np.sin(np.linspace(-5, 65, 700))]
+    kept = pavement.kept(line, front)
+    along = (kept[:, 0] > 0) & (kept[:, 0] < 60)
+    assert kept[along, 1].min() > footpath.GUTTER + build.LINE / 2 + 0.05
+    assert np.abs(np.diff(kept[:, 1])).max() < 0.03
+
+
+@pytest.mark.parametrize("folder", ["akigawa", "circuit"])
+def test_no_white_line_lies_on_the_gutter_beside_a_sidewalk(folder):
+    data = DATA.parent / folder
+    fronts = pavement.fronts(land.load(data / "paved.csv"))
+    front = cKDTree(np.concatenate([land.dense_edge(np.c_[line, np.zeros(len(line))], 0.05)[:, :2] for line in fronts]))
+    for kind, points, width, _ in verge.load_marks(data / "marks.csv"):
+        if kind != "line":
+            continue
+        line = land.dense_edge(np.c_[points[:, :2], np.zeros(len(points))], 0.05)[:, :2]
+        way = np.gradient(line, axis=0)
+        side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None]
+        for shift in (-0.5, 0, 0.5):
+            gap = front.query(line + side * shift * width)[0]
+            assert (gap > footpath.GUTTER - 0.02).all(), (kind, points[0], round(float(gap.min()), 2))

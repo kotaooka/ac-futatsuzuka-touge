@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import fittings, lumber
+from . import fittings, lumber, station
 from .crossing import SHAPES, TIP
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
@@ -10,7 +10,7 @@ STONE, SKY, CRIMSON = (118, 118, 116), (24, 92, 160), (190, 24, 36)
 HALL, CEMETERY, GARDEN, HOME, CORPORATION, LANDFILL = "ひのき斎場", "ひのき霊園", "メモリーガーデンパーク", "山の音の家", "山の音会", "谷津沢処分場"
 STORE = "エイト‐イレブン"
 TURNED = "ー〜"
-PLACES = (("kayakubo", "かやくぼ", "Kayakubo"), ("tamanouchi", "玉の内", "Tamanouchi"), ("sakamoto", "坂本", "Sakamoto"))
+PLACES = (("kayakubo", "かやくぼ", "Kayakubo"), ("tamanouchi", "玉の内", "Tamanouchi"), ("sakamoto", "坂本", "Sakamoto"), ("nishihirai", "西平井", "Nishihirai"), ("bunkanomori", "文化の森入口", "Bunkanomori"))
 RAISED = "、。"
 
 
@@ -149,6 +149,22 @@ def facilities(font):
     ImageDraw.Draw(permit).rectangle([410, 30, 480, 994], fill=BLUE)
     write(permit, font, "ここから構内道路につき", 445, 60, 66, WHITE)
     out["large_permit"] = permit
+    ahead = plate(font, (256, 1024), (228, 220, 40), [], (228, 220, 40))
+    ImageDraw.Draw(ahead).polygon([(150, 24), (24, 150), (76, 150), (76, 800), (224, 800), (224, 150), (240, 150)], fill=BLUE)
+    write(ahead, font, "700m", 150, 200, 58, WHITE, upright=False)
+    write(ahead, font, "先構内道路につき", 150, 250, 62, WHITE)
+    write(ahead, font, "通り抜けの車は徐行", 128, 880, 30, INK, upright=False, width=230)
+    write(ahead, font, "日の出町", 128, 950, 40, INK, upright=False)
+    out["yard_ahead"] = ahead
+    out["yard_pale"] = plate(font, (512, 1024), (222, 224, 160), [
+        ("ここから", 256, 80, 84, INK, flat), ("構内道路のため", 256, 180, 66, INK, {**flat, "width": 460}), ("夜間は", 256, 320, 60, RED, flat),
+        ("通り抜けできない", 256, 420, 60, RED, {**flat, "width": 460}), ("ことがあります", 256, 510, 60, RED, {**flat, "width": 460}),
+        ("大型車・大型バス", 256, 660, 58, RED, {**flat, "width": 460}), ("通行禁止", 256, 750, 70, RED, flat), ("日の出町", 256, 920, 58, BLUE, flat)], (96, 160, 90))
+    out["yard_banner"] = plate(font, (1024, 512), (238, 206, 96), [
+        ("ここから構内道路につき", 512, 110, 80, (150, 92, 40), {**flat, "width": 940}), ("大型車両通行禁止", 512, 250, 116, (214, 84, 40), {**flat, "width": 960}),
+        ("（許可車両を除く）", 512, 400, 84, (214, 84, 40), {**flat, "width": 800})], (238, 206, 96))
+    out["memorial"] = plate(font, (1024, 1024), WHITE, [("記念碑", 512, 210, 190, (40, 50, 90), flat), ("仮 駐 車 場", 512, 500, 130, (40, 50, 90), flat), ("日の出町", 512, 850, 80, (40, 50, 90), flat)], (40, 66, 140))
+    out["slogan"] = plate(font, (512, 2048), (226, 232, 150), [("みどりと水の町", 256, 240, 210, (70, 130, 50))], (150, 190, 60))
     both = Image.new("RGB", (512, 512), (244, 204, 66))
     ImageDraw.Draw(both).polygon([(24, 256), (156, 62), (156, 152), (356, 152), (356, 62), (488, 256), (356, 450), (356, 360), (156, 360), (156, 450)], fill=(232, 60, 50))
     out["arrow_both"] = both
@@ -490,9 +506,9 @@ def streets(font):
     for key, words, roman in PLACES:
         name = Image.new("RGB", (1024, 512), WHITE)
         ImageDraw.Draw(name).rounded_rectangle([26, 26, 997, 485], 26, outline=blue, width=9)
-        step = 215 if len(words) > 3 else 290
+        step = 150 if len(words) > 5 else 215 if len(words) > 3 else 290
         for k, letter in enumerate(words):
-            fitted(name, bold, letter, 512 + (k - (len(words) - 1) / 2) * step, 188, 210, blue)
+            fitted(name, bold, letter, 512 + (k - (len(words) - 1) / 2) * step, 188, min(210, step), blue)
         fitted(name, narrow, roman, 512, 395, 142, blue, 580)
         out[key] = out[f"{key}_tall"] = name
     timed = Image.new("RGB", (256, 256), WHITE)
@@ -531,6 +547,18 @@ def streets(font):
     out["guard_planks"] = planks
     out["limit40"], draw = disc()
     draw.text((256, 250), "40", font=ImageFont.truetype(str(font), 270), fill=BLUE, anchor="mm")
+    out["within"] = Image.new("RGB", (512, 128), WHITE)
+    ImageDraw.Draw(out["within"]).polygon([(24, 64), (96, 14), (96, 46), (416, 46), (416, 14), (488, 64), (416, 114), (416, 82), (96, 82), (96, 114)], fill=RED)
+    out["crosswalk"] = Image.new("RGB", (512, 512), WHITE)
+    draw = ImageDraw.Draw(out["crosswalk"])
+    draw.polygon([(256, 16), (496, 214), (496, 496), (16, 496), (16, 214)], fill=(24, 80, 170))
+    draw.polygon([(256, 84), (462, 452), (50, 452)], fill=WHITE)
+    draw.ellipse([238, 160, 278, 200], fill=INK)
+    draw.line([(258, 200), (250, 300)], fill=INK, width=44)
+    for a, b in (((250, 296), (206, 396)), ((252, 296), (304, 390)), ((250, 216), (204, 280)), ((262, 216), (306, 270))):
+        draw.line([a, b], fill=INK, width=22)
+    for x in (108, 180, 252, 324, 396):
+        draw.polygon([(x, 414), (x + 34, 414), (x + 26, 442), (x - 12, 442)], fill=INK)
     out["noentry"] = Image.new("RGB", (512, 512), WHITE)
     draw = ImageDraw.Draw(out["noentry"])
     draw.ellipse([10, 10, 502, 502], fill=(196, 28, 34))
@@ -733,4 +761,4 @@ def boards(font):
         out[name] = plate(font, (256, 1024), WHITE, [(words, 128, 60, 172, BLUE)])
     out["push"] = plate(font, (128, 512), WHITE, [("押ボタン式", 64, 34, 84, BLUE)], BLUE)
     out["name"] = plate(font, (1024, 256), WHITE, [("二ツ塚峠", 512, 100, 150, BLUE, flat), ("Futatsuzuka Pass", 512, 212, 54, BLUE, flat)])
-    return out
+    return out | station.signs(fitted, bold, black, kin(font, "narrow"))

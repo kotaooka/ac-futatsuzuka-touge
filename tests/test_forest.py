@@ -201,3 +201,11 @@ class Aerial:
 def test_a_tree_stands_only_where_the_aerial_photo_shows_a_crown_and_not_a_pole_over_asphalt_or_soil():
     spots = np.array([[10.0 + 20 * k, 0.0, 9.0] for k in range(5)])
     assert forest.crowned(Aerial(), spots).tolist() == [False, True, True, True, False]
+
+
+def test_a_second_place_kept_clear_does_not_undo_the_first():
+    yard = np.array([[0, 0], [20, 0], [20, 20], [0, 20]], float)
+    beside = np.array([[-6, 5], [6, 25], [-6, 25]], float)
+    spots = np.c_[np.random.default_rng(3).uniform(1, 19, (400, 2)), np.zeros(400)]
+    for blocks in ([yard, beside], [beside, yard]):
+        assert len(forest.off(spots, blocks)) == 0

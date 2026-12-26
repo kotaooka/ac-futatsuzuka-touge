@@ -82,8 +82,8 @@ def through(knots, ground, origin, step=0.5):
     return grounded(np.c_[line[:, 0], np.zeros(len(line)), -line[:, 1]], ground, origin), np.tile([0.0, 1.0, 0.0], (len(line), 1))
 
 
-def tour(home, linked, layout, ground, origin=ORIGIN):
-    roads = {"home": home, "far": linked}
+def tour(home, linked, looped, layout, ground, origin=ORIGIN):
+    roads = {"home": home, "far": linked, "loop": looped}
     legs = [through(leg[1], ground, origin) if leg[0] == "yard" else along(*roads[leg[0]], *leg[1:], origin) for leg in layout["tour"]]
     position, up = [legs[0][0]], [legs[0][1]]
     for (before, _), (after, lift) in pairwise(legs):
@@ -94,7 +94,7 @@ def tour(home, linked, layout, ground, origin=ORIGIN):
         joint[:, 1] += off[0] * np.clip(1 - 4 * ramp, 0, 1) + off[1] * np.clip(4 * ramp - 3, 0, 1)
         position += [joint, after]
         up += [np.tile([0.0, 1.0, 0.0], (len(joint), 1)), lift]
-    halt = legs[0][0][-1] if layout.get("halt") else None
+    halt = legs[layout["halt"]][0][-1] if "halt" in layout else None
     position, up = resampled(np.concatenate(position), np.concatenate(up))
     rest = () if halt is None else np.arange(5) + np.linalg.norm(position - halt, axis=1).argmin() - 4
     return spline(position, np.full((len(position), 2), ROOM), up, grip=GRIP, brake=BRAKE, rest=rest)

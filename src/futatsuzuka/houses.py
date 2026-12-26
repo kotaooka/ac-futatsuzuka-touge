@@ -10,6 +10,10 @@ STOREY = 2.75
 SHEET = 3.0
 TILES = 2.4
 FOOT = 0.42
+TAKEN = 9999.0
+SHORT = 0.28
+TREAD = 0.045
+DOOR = 2.05
 BLIND = "blind"
 FRAMES = {"navy": "sash_white", "umber": "sash_dark", "greige": "sash_dark", "timber": "sash_dark", "light": "sash_white", "mortar": "sash_dark", "cream": "sash_white"}
 FINISH = {"wall_navy": "sash_dark", "wall_umber": "sash_dark"}
@@ -62,7 +66,7 @@ def gutter(a, b, drop, base, skin):
     for end, k in ((a, 1), (b, -1)):
         inner = end + hardware.unit(b - a) * k * (GABLE + 0.12)
         wall = inner - out * (SIDE - 0.06)
-        pipe += [hardware.rod(inner + shift, wall - UP * 0.42, 0.028, 8), hardware.rod(wall - UP * 0.42, wall * [1, 0, 1] + UP * (base + 0.1), 0.028, 8)]
+        pipe += [hardware.rod(inner + shift, wall - UP * 0.42, 0.028, 8), hardware.rod(wall - UP * 0.42, wall * [1, 0, 1] + UP * (base - 0.3), 0.028, 8)]
     return {skin: pipe}
 
 
@@ -70,7 +74,7 @@ def wall_windows(a, b, base, top, wall, rng, front, seen):
     flat = (b - a) * [1, 0, 1]
     long, way = np.linalg.norm(flat), hardware.unit(flat)
     n = np.cross(way, UP)
-    storeys = max(int((top - base + 0.35) / STOREY), 1)
+    storeys = max(int((top - base + 0.9) / STOREY), 1)
     rise = (top - base) / storeys
     out = {}
     bays = max(int(long / 3.0), 1)
@@ -89,10 +93,11 @@ def wall_windows(a, b, base, top, wall, rng, front, seen):
                 wide, high, sill = 1.66, 1.12, 0.92
             if sill + high > rise - 0.1:
                 sill = max(rise - high - 0.15, 0.3)
+                high = min(high, rise - sill - 0.12)
             at = a * [1, 0, 1] + way * long * (k + 0.5 + (shift - 0.5) * 0.24) / bays + UP * (foot + sill + high / 2)
             if seen and not seen(facade.pane(at, way, n, wide, high)[0]):
                 continue
-            merged(out, facade.sash(at, way, n, wide, high, 1 if wide < 1 else 2, lit < facade.LIT, cells, FRAMES.get(wall, "sash_dark"), 0.16 if wide > 1 else 0.0))
+            merged(out, facade.sash(at, way, n, wide, high, 1 if wide < 1 else 2, lit < facade.LIT, cells, FRAMES.get(wall, "sash_dark"), 0.16 if wide > 1 and sill + high + 0.3 < rise else 0.0))
     return out
 
 
@@ -160,6 +165,100 @@ def ordered(points):
     return ring if (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() > 0 else ring[::-1]
 
 
+def walled(ring):
+    middle = ring.mean(0)
+    for a, b in zip(ring, np.roll(ring, -1, 0), strict=True):
+        n = hardware.unit(np.cross(b - a, UP) * [1, 0, 1])
+        n = n if n @ (((a + b) / 2 - middle) * [1, 0, 1]) > 0 else -n
+        yield (a, b, n) if np.cross(hardware.unit((b - a) * [1, 0, 1]), UP) @ n > 0 else (b, a, n)
+
+
+def entrances(thing, out=0.7):
+    ring = to_track(ordered(thing.points), (0, 0))
+    toward = facing(thing.facing)
+    a, b, n = max(walled(ring), key=lambda wall: round(wall[2] @ toward, 6))
+    way, long = hardware.unit((b - a) * [1, 0, 1]), np.linalg.norm((b - a) * [1, 0, 1])
+    at = np.array([long - 0.9, long / 2, 0.9, long * 0.32])
+    return a * [1, 0, 1] + at[:, None] * way + n * out, at
+
+
+def footings(thing, reach):
+    spots, _ = entrances(thing, 0.0)
+    way = hardware.unit(spots[0] - spots[2])
+    n = np.cross(way, UP)
+    across, out = np.meshgrid(np.linspace(-0.75, 0.75, 5), np.linspace(0.05, reach, 6))
+    long, deep = np.meshgrid(np.linspace(-0.5, 0.5, 4), np.linspace(0.05, 0.6, 4))
+    for k, (a, b) in enumerate([(across, out)] * 3 + [(long, deep)]):
+        p = spots[k] + a.ravel()[:, None] * way + b.ravel()[:, None] * n
+        yield np.c_[p[:, 0], -p[:, 2]]
+
+
+def cased(centre, axes, size, across, shift=0.0):
+    p, uv, n, tris = hardware.block(centre, axes, size)
+    long = (p - centre) @ np.array(axes).T
+    for c in range(3):
+        side = np.arange(c * 8, c * 8 + 8)
+        u, v = {0: (2, 1), 1: (0, 2), 2: (0, 1)}[c]
+        uv[side] = np.c_[long[side, u] + size[u] / 2, size[v] / 2 - long[side, v]] / across + shift
+    return p, uv, n, tris
+
+
+def climbs(base, level):
+    return max(int(np.ceil((base + 0.03 - level) / 0.2)) - 1, 0)
+
+
+def reach_of(base, level):
+    return 1.35 + 0.3 * climbs(base, min(level, base))
+
+
+def porch(spot, way, n, base, level, short=False):
+    axes = (way, UP, n)
+    drop = base + 0.03 - level
+    deep = SHORT - 0.06 if short else 1.1
+    count = 0 if short else climbs(base, level)
+    shift = float(abs(spot[0] * 0.37 + spot[2] * 0.61) % 1)
+    tile = f"porch_{('brown', 'grey', 'beige', 'slate')[int(shift * 40) % 4]}"
+    out = {"porch_side": [], tile: []}
+    treads = [(0.0, deep, 1.5, base + 0.03)] + [(deep + 0.3 * k, 0.3, 1.5, base + 0.03 - drop * (k + 1) / (count + 1)) for k in range(count)]
+    for start, reach, wide, top in treads:
+        middle = spot + n * (start + reach / 2)
+        out["porch_side"].append(cased(middle + UP * (top - TREAD + level - 0.25) / 2, axes, (wide - 0.04, top - TREAD - level + 0.25, reach), 2.0, shift))
+        out[tile].append(cased(middle + UP * (top - TREAD / 2) + n * 0.012, axes, (wide, TREAD, reach + 0.024), 1.2))
+    return out
+
+
+def door_place(thing, base, seen):
+    spots, at = entrances(thing)
+    if at[0] < 2.1 or thing.points[:, 2].min() - base < DOOR + 0.08:
+        return None
+    levels = thing.extra.get("steps", [base - 0.29] * 4)
+    way = hardware.unit(spots[0] - spots[2])
+    n = np.cross(way, UP)
+    choices = []
+    for k in range(3):
+        if levels[k] is not None and levels[k] > base + 0.08:
+            continue
+        level = base - 0.29 if levels[k] is None else min(levels[k], base)
+        foot = spots[k] * [1, 0, 1] - n * 0.67 + UP * base
+        quad = np.array([foot - way * 0.45 + UP * 0.4, foot + way * 0.45 + UP * 0.4, foot + way * 0.45 + UP * DOOR, foot - way * 0.45 + UP * DOOR])
+        if seen is None or seen(quad):
+            choices.append((max(base - level - 0.35, 0), k, (at[k], level, foot, bool(thing.extra.get("short", [0, 0, 0])[k]))))
+    return min(choices)[2] if choices else None
+
+
+def clear_of(doorway, base, seen):
+    if doorway is None:
+        return seen
+    foot = doorway[2]
+
+    def look(quad):
+        middle = quad.mean(0)
+        half = np.linalg.norm((quad[1] - quad[0]) * [1, 0, 1]) / 2
+        return not (np.hypot(*(middle - foot)[[0, 2]]) < half + 0.6 and quad[:, 1].min() < base + DOOR + 0.1) and (seen is None or seen(quad))
+
+    return look
+
+
 def house(thing, seen=None):
     (wall, roof), extras = thing.style.split("+")[0].split("/"), thing.style.split("+")[1:]
     seen = BLIND if BLIND in extras else seen
@@ -172,6 +271,8 @@ def house(thing, seen=None):
     rng = np.random.default_rng(int(abs(ring[0, 0] * 131 + ring[0, 2] * 71) * 10) % 2**32)
     tile = TILES
     name = f"roof_{roof}"
+    doorway = None if seen is BLIND or "open" in extras else door_place(thing, base, seen)
+    seen = clear_of(doorway, base, seen)
     ends = [(ring[1] + ring[2]) / 2 * [1, 0, 1] + UP * ridge, (ring[3] + ring[0]) / 2 * [1, 0, 1] + UP * ridge]
     along = hardware.unit(ends[0] - ends[1])
     trim = "sash_dark" if roof != "white" else "trim_white"
@@ -221,13 +322,16 @@ def house(thing, seen=None):
         hollow = (a + b) / 2 * [1, 0, 1] + UP * (base + 1.15) + n * 0.035
         out.setdefault("recess", []).append(forecourt.quad([hollow - way * long * 0.4 - UP * 1.15, hollow + way * long * 0.4 - UP * 1.15, hollow + way * long * 0.4 + UP * 1.15, hollow - way * long * 0.4 + UP * 1.15], [[0, 1], [2, 1], [2, 0.3], [0, 0.3]], n))
         out.setdefault("wall_timber", []).extend(hardware.block(hollow + way * long * x + n * 0.06, (way, UP, n), (0.14, 2.3, 0.14)) for x in (-0.4, 0.0, 0.4))
-    elif long > 3 and seen is not BLIND:
-        spot = a * [1, 0, 1] + way * (long - 0.9) + UP * (base + 1.02) + n * 0.03
+    elif doorway is not None:
+        spot = a * [1, 0, 1] + way * doorway[0] + UP * (base + 1.02) + n * 0.03
         out.setdefault("door_house", []).append(forecourt.quad([spot - way * 0.45 - UP * 1.02, spot + way * 0.45 - UP * 1.02, spot + way * 0.45 + UP * 1.03, spot - way * 0.45 + UP * 1.03], [[0, 1], [1, 1], [1, 0], [0, 0]], n))
-        out["wall_concrete"].append(hardware.block(spot * [1, 0, 1] + n * 0.55 + UP * (base - 0.12), (way, UP, n), (1.5, 0.34, 1.1)))
+        merged(out, porch(spot * [1, 0, 1], way, n, base, doorway[1], doorway[3]))
     if seen is BLIND:
         return out, skin
-    merged(out, facade.outdoor(a * [1, 0, 1] + way * long * 0.32 + n * 0.32 + UP * base, way, n))
+    ground = thing.extra.get("steps", [None] * 4)[3]
+    if ground == TAKEN:
+        return out, skin
+    merged(out, facade.outdoor(a * [1, 0, 1] + way * long * 0.32 + n * 0.32 + UP * (base if ground is None else min(ground + 0.02, base)), way, n))
     return out, skin
 
 
@@ -313,6 +417,18 @@ def pictures(picture, grain, bricks):
     out["eave_board"] = picture(np.array([150, 144, 132]) * np.where(np.abs(x * 10 % 1 - 0.5) > 0.48, 0.7, 1.0)[..., None] * (0.85 + 0.15 * grain))
     out["ridge_cap"] = picture(np.array([80, 80, 80]) * (0.8 + 0.2 * grain[:256, :256]))
     out["sash_white"] = picture(np.array([198, 200, 198]) * (0.94 + 0.06 * grain[:64, :64]))
+    size = 512
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size * 8
+    gap = np.minimum(np.minimum(x % 1, 1 - x % 1), np.minimum(y % 1, 1 - y % 1)) * size / 8
+    for name, tone in (("brown", (112, 74, 56)), ("grey", (104, 104, 100)), ("beige", (138, 124, 102)), ("slate", (70, 72, 74))):
+        shade = rng.normal(1.0, 0.07, (8, 8))[y.astype(int), x.astype(int)]
+        base = np.array(tone) * shade[..., None] * (0.8 + 0.2 * grain[:size, :size]) * (1 + 0.05 * noise(rng, (size, size), 1.5))[..., None]
+        base = mixed(base, SOOT, 0.4 * eased(noise(rng, (size, size), 40) + 0.5 * noise(rng, (size, size), 6), 0.2, 2.4))
+        out[f"porch_{name}"] = picture(mixed(base, (112, 108, 98), 0.8 * eased(gap, 2.6, 1.2)))
+    size = 1024
+    base = np.array([118, 114, 104]) * (0.55 + 0.45 * grain) * (1 + 0.06 * noise(rng, (size, size), (30, 90)))[..., None]
+    base = mixed(base, SOOT, 0.6 * eased(noise(rng, (size, size), (90, 9)) + 0.6 * noise(rng, (size, size), 24), 0.2, 2.6))
+    out["porch_side"] = picture(mixed(base, MOSS, 0.4 * eased(noise(rng, (size, size), 34) + 0.5 * noise(rng, (size, size), 5), 0.8, 2.4)))
     door = np.full((512, 256, 3), (74, 56, 44), float) * (1 + 0.08 * noise(rng, (512, 256), (60, 1.5)))[..., None]
     door[:10], door[:, :10], door[:, -10:] = (120, 116, 108), (120, 116, 108), (120, 116, 108)
     door[60:430, 96:104] *= 0.5

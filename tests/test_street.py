@@ -193,3 +193,16 @@ def test_no_mark_for_bicycles_touches_a_painted_line():
 def test_the_sign_with_the_name_of_the_road_stands_along_the_road():
     sign, = [t for t in structures.load(DATA / "structures.csv") if t.kind == "guide" and t.style == "single"]
     assert abs(sign.facing - 272) < 10
+
+
+def test_a_heap_behind_the_sidewalk_does_not_lift_its_back_edge():
+    heap = np.zeros((240, 240), np.float32)
+    raster = Raster(heap, -10.0, 30.0, 0.25)
+    x, y = np.meshgrid(-10 + (np.arange(240) + 0.5) * 0.25, 30 - (np.arange(240) + 0.5) * 0.25)
+    knots = strip()
+    front, back, side, wide, at = pavement.pair(knots)
+    behind = ((np.c_[x.ravel(), y.ravel()] - front[0, :2]) @ side[0]).reshape(x.shape)
+    heap[behind > wide[0] - 0.05] = 0.8
+    settled = pavement.settled(raster, [knots], (0, 0))
+    edge = pavement.surface(front, back, side, wide, at, settled, (0, 0))[0][0].reshape(len(front), 5, 3)[2:-2, -1, 1]
+    assert edge.max() < back[:, 2].max() + 0.05

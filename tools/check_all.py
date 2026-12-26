@@ -33,7 +33,7 @@ def shared_out(files, groups=GROUPS):
 
 def jobs(parts, root=ROOT):
     python = sys.executable
-    out = [("colliders", 12.0, [python, "tools/check_colliders.py"])]
+    out = [("colliders", 12.0, [python, "tools/check_colliders.py"]), ("fit", 10.0, [python, "tools/check_fit.py"]), ("paint", 4.0, [python, "tools/check_paint.py"])]
     out += [(f"objects_{part}", 14.0, [python, "tools/check_objects.py", "--part", part]) for part in parts]
     for k, files in enumerate(shared_out((root / "tests").glob("test_*.py"))):
         out.append((f"tests_{k}", 3.0, [python, "-m", "pytest", "-q", *(str(f.relative_to(root)) for f in files)]))

@@ -104,10 +104,10 @@ def test_the_line_on_the_surveyed_road_never_crosses_the_painted_centre_line(nam
 def shop_tour():
     import sys
 
-    from futatsuzuka import junction
+    from futatsuzuka import junction, land
     from futatsuzuka.grid import Raster
 
-    if not all((CACHE / name).exists() for name in ("road.pkl", "dem.npz", "akigawa.pkl", "akigawa_dem.npz")):
+    if not all((CACHE / name).exists() for name in ("road.pkl", "dem.npz", "akigawa.pkl", "akigawa_dem.npz", "circuit.pkl", "circuit_dem.npz")):
         pytest.skip("needs the surveyed roads")
     sys.path.insert(0, str(CACHE.parent / "tools"))
     import make
@@ -116,8 +116,9 @@ def shop_tour():
     shapes = list(junction.load(CACHE.parent / "data" / "junctions.json").values())
     dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
     road, more = junction.joined(saved["road"], dem), make.Extension("akigawa", shapes)
-    linked = more.road, more.lines["centre"]
-    return {name: lane.tour((road, saved["paint"]), linked, layout, more.ground) for name, layout in track.LAYOUTS.items()}, road, more.road
+    linked, round_road = (more.road, more.lines["centre"]), make.Extension("circuit", [*shapes, *more.shapes], (more.ground, dem))
+    looped, ground = (round_road.road, round_road.lines["centre"]), land.Layered(more.fine, dem, more.ground)
+    return {name: lane.tour((road, saved["paint"]), linked, looped, layout, ground) for name, layout in track.LAYOUTS.items()}, road, more.road, round_road.road
 
 
 @pytest.fixture(scope="module")
@@ -139,8 +140,8 @@ def heading(made, spot):
 def test_nobody_who_keeps_left_is_going_the_wrong_way_between_the_shop_and_the_pass(tours):
     from futatsuzuka.grid import ORIGIN
 
-    made, home, far = tours
-    both = ((far, 60, 2940, -1), (far, 60, 2940, 1))
+    made, home, far, loop = tours
+    both = ((far, 60, 3040, -1), (far, 60, 3040, 1), (loop, 15, 3045, -1), (loop, 15, 3045, 1))
     runs = {"downhill": (*both, (home, 30, 1340, 1)), "uphill": (*both, (home, 30, 1340, -1)), "convenience_store": (*both, (home, 30, 1340, 1), (home, 30, 1340, -1))}
     for name, parts in runs.items():
         for road, first, last, sign in parts:
@@ -177,7 +178,7 @@ def test_the_line_from_the_shop_has_no_gap_or_step(tour):
     gap = np.linalg.norm(np.diff(p, axis=0), axis=1)
     assert np.isfinite(p).all() and gap.max() < 1.7 and gap.min() > 0.9
     assert np.abs(np.diff(p[:, 1]) / gap).max() < 0.12
-    assert 7000 < made.points["length"][-1] < 9500
+    assert 13500 < made.points["length"][-1] < 16500
 
 
 def test_the_replay_cameras_cover_the_whole_way_from_the_shop_and_back(tour):

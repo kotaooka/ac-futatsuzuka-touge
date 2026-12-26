@@ -398,7 +398,8 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
         if kind == "brickwalk":
             from . import footpath
 
-            for key, parts in footpath.parts(knots, floor or under, origin, plain.get(name)).items():
+            others = [line[:, :2] for other, sort, line in rows if other != name and (sort == "brickwalk" or sort.startswith("kerbwalk"))]
+            for key, parts in footpath.parts(knots, floor or under, origin, plain.get(name), others).items():
                 made.setdefault(key, []).extend(parts)
             continue
         if kind == "walkway":

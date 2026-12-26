@@ -301,6 +301,8 @@ def material(name):
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0}, picture)
     if name in ("road_red", "road_worn", "road_green", "road_pale", "road_lemon"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksSpecular": 0}, picture)
+    if name == "gas_ceiling":
+        return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.75, "ksSpecular": 0}, picture)
     values = {**PLAIN, **(SHINY if name in ("rail", "steel", "beam_white", "case_white", "panel_white", "pipe_white", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_sky", "pipe_mint", "band_orange", "orange", "pole_parts", "fence_parts") or name.startswith("sign") else {})}
     return Material(name, "ksPerPixel", {**LEAFY, "ksDiffuse": 0.16} if name in ("hedge", "azalea") else values, picture)
 
@@ -395,7 +397,7 @@ def aerial(cache, area=land.HOME):
     return pickle.loads(path.read_bytes())
 
 
-PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, texture)
+PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, texture)
 
 
 def textures(cache):

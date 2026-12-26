@@ -128,6 +128,9 @@ def curtain(low, top, tile):
     return join([hardware.wound(*flat, side * n.reshape(-1, 3), t.copy()) for side in (1, -1)])
 
 
+HANG = 2.6
+
+
 def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / 0.5), 2) + 1)
     inner, outer = row.offsets
@@ -143,7 +146,10 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
         at, _, z = beside(road, row.side, s, shift)
         if ground:
             z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
-        points.append(to_track(np.c_[at, z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)], origin))
+        z = z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)
+        if k in (0, len(shape) - 1):
+            z = np.maximum(np.minimum(z, level(dem, at, z) - 0.15), z - HANG)
+        points.append(to_track(np.c_[at, z], origin))
     p = np.stack(points, 1)
     along, across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1))], np.r_[0, np.cumsum(np.hypot(np.diff(shape[:, 0]) * wide, np.diff(shape[:, 1])))]
     uv = np.stack(np.broadcast_arrays(along[:, None], across[None]), -1)

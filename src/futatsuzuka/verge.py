@@ -412,13 +412,38 @@ def cleared(rows, z, height, parts=20):
     return z + lift[:, None]
 
 
-def ribbon(line, width, height, origin, tile=1.6, step=0.5):
+SHARP = 3.0
+
+
+def turns(marks, touch=0.02):
+    lines = [(k, points, width, colour) for k, (kind, points, width, colour) in enumerate(marks) if kind == "line"]
+    spots = [(points[end], k, end, points[1 if end == 0 else -2], width, colour) for k, points, width, colour in lines for end in (0, -1)]
+    found = {}
+    if not spots:
+        return found
+    for one, near in zip(spots, cKDTree(np.array([spot[0] for spot in spots])).query_ball_point(np.array([spot[0] for spot in spots]), touch), strict=True):
+        others = [spots[j] for j in near if spots[j][1] != one[1]]
+        if len(others) != 1 or others[0][4:] != one[4:]:
+            continue
+        here, there = (np.asarray(spot[3], float) - spot[0] for spot in (one, others[0]))
+        here, there = here / np.hypot(*here), there / np.hypot(*there)
+        middle = here + there
+        across = here[0] * middle[1] - here[1] * middle[0]
+        if np.hypot(*middle) > 1e-3 and abs(here @ middle) <= SHARP * abs(across):
+            found[one[1], one[2]] = float(here @ middle / across)
+    return found
+
+
+def ribbon(line, width, height, origin, tile=1.6, step=0.5, turned=(0.0, 0.0)):
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
     t = np.unique(np.r_[np.linspace(0, along[-1], max(round(along[-1] / step), 1) + 1), along])
     p = np.stack([np.interp(t, along, line[:, k]) for k in (0, 1)], -1)
     way = np.gradient(p, axis=0)
     side = np.c_[-way[:, 1], way[:, 0]] / np.hypot(*way.T)[:, None] * width / 2
     rows = np.stack([p + k * side for k in (-1, 0, 1)], 1)
+    for end, lean in zip((0, -1), turned, strict=True):
+        ahead = way[end] / np.hypot(*way[end])
+        rows[end] += np.array([-1, 0, 1])[:, None] * ahead * lean * width / 2
     z = cleared(rows, height(rows.reshape(-1, 2)).reshape(-1, 3) + PAINTED, height).ravel()
     spots = to_track(np.c_[rows.reshape(-1, 2), z], origin)
     uv = np.stack([np.tile([0, 0.5, 1], len(t)), np.repeat(t / tile, 3)], -1)
@@ -723,8 +748,8 @@ def bumps(road, marks, surface, dem, origin):
 
 def painted(road, marks, dem, origin):
     height = ground_height(road, dem, origin)
-    made = {}
-    for kind, points, width, colour in marks:
+    made, joined = {}, turns(marks)
+    for k, (kind, points, width, colour) in enumerate(marks):
         if kind == "manhole":
             made.setdefault("manhole", []).append(lid(on_line(road, points)[0], height, origin))
         elif kind == "chevron":
@@ -743,5 +768,5 @@ def painted(road, marks, dem, origin):
         else:
             plan = smooth(points) + origin if kind == "curve" else points + origin
             for line in crossing(plan, width) if kind == "crosswalk" else [plan]:
-                made.setdefault(colour, []).extend(arrow(line, height, origin, kind[6:]) if kind.startswith("arrow") else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin)])
+                made.setdefault(colour, []).extend(arrow(line, height, origin, kind[6:]) if kind.startswith("arrow") else [ribbon(line, BAR if kind == "crosswalk" else width, height, origin, turned=(joined.get((k, 0), 0.0), joined.get((k, -1), 0.0)))])
     return made

@@ -9,6 +9,10 @@ QUAD = np.array([[0, 1, 2], [0, 2, 3]])
 GUARD_LONG, GUARD_HIGH = 2.0, 0.86
 GUARDS = {"beam": (1.55, 0.062, (0.09, 0.34)), "board": (1.1, 0.068, (0.11, 0.37))}
 DISC = 0.3
+CUT = {
+    "crosswalk": ([(0, 0.5), (0.5, 0.1), (0.5, -0.5), (-0.5, -0.5), (-0.5, 0.1)], 0.7, 0.66),
+    "within": ([(-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)], 0.6, 0.16),
+}
 STACK = 0.64
 SHAPES = {"akigawa": (1.56, 0.42, True, True), "nagatabashi": (1.54, 0.42, False, True)}
 TIP = 0.36
@@ -140,11 +144,27 @@ def bumper(foot, axes, style):
     return out
 
 
+def cut(centre, face, ring, wide, tall):
+    ring = np.array(ring, float)
+    p = centre + ring[:, :1] * wide * np.cross(UP, face) + ring[:, 1:] * tall * UP
+    k = np.arange(1, len(ring) - 1)
+    return hardware.wound(p, np.c_[ring[:, 0] + 0.5, 0.5 - ring[:, 1]], np.tile(face, (len(p), 1)), np.c_[np.zeros(len(k), int), k, k + 1])
+
+
 def discs(foot, high, face, style, disc):
     names, bare = style.removesuffix("_bare").split("/"), style.endswith("_bare")
     out = {"steel": [] if bare else [hardware.rod(foot - UP * 0.5, foot + UP * (high + 0.35), 0.035, 10)]}
-    for k, name in enumerate(names):
-        centre = foot + UP * (high - k * STACK) + face * (0.13 if bare else 0.07)
+    y = high
+    for name in names:
+        centre = foot + UP * y + face * (0.13 if bare else 0.07)
+        y -= STACK
+        if name in CUT:
+            ring, wide, tall = CUT[name]
+            centre = centre + UP * (DISC - tall / 2)
+            y += STACK - tall - 0.04
+            out.setdefault(f"sign_{name}", []).append(cut(centre + face * 0.012, face, ring, wide, tall))
+            out["steel"] += [cut(centre, -face, ring, wide, tall), hardware.rod(centre, centre - face * 0.09, 0.02, 6)]
+            continue
         out.setdefault(f"sign_{name}", []).append(disc(centre + face * 0.012, face, 0, DISC))
         out["steel"].append(disc(centre, -face, 0, DISC))
         out["steel"].append(hardware.rod(centre, centre - face * 0.09, 0.02, 6))

@@ -91,8 +91,14 @@ def test_a_bicycle_mark_has_three_arrows_ahead_of_the_rider():
     assert np.count_nonzero(np.diff(front.astype(int)) == 1) == 3
 
 
+def in_a_diamond(bars, k):
+    sides = [bars[j : j + 4] for j in range(max(k - 3, 0), k + 1) if j + 4 <= len(bars)]
+    return any(all(np.hypot(*(side[j][1] - side[(j + 1) % 4][0])) < 0.03 for j in range(4)) for side in sides)
+
+
 def zebra():
-    return [points[:, :2] for folder in (DATA, DATA / "akigawa") for kind, points, *_ in verge.load_marks(folder / "marks.csv") if kind == "bar"]
+    bars = [points[:, :2] for folder in (DATA, DATA / "akigawa") for kind, points, *_ in verge.load_marks(folder / "marks.csv") if kind == "bar"]
+    return [bar for k, bar in enumerate(bars) if not in_a_diamond(bars, k)]
 
 
 def test_both_ends_of_every_zebra_bar_lie_on_a_line():

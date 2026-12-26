@@ -91,7 +91,7 @@ def make_track(out):
     pool.shutdown()
     told("ほかの地区の形", began)
     shade = []
-    folder = track.write_track(out, road, paint, materials, parts.tiled(meshes), textures, fx.config(fx.mists(road, floor), [lamp for branch in branches for lamp in structures.lamps(branch.things, branch.ground, ORIGIN)]), more={name: (kept.with_suffix(".kn5"), read(kept)) for name, kept in ready.items()}, linked=akigawa_part.road, ground=akigawa_part.ground, linked_paint=akigawa_part.lines["centre"], beside=[circuit.path(branches[1].road)], shaped=lambda out: shade.append(subprocess.Popen([sys.executable, str(ROOT / "tools" / "vao.py"), str(out)])))
+    folder = track.write_track(out, road, paint, materials, parts.tiled(meshes), textures, fx.config(fx.mists(road, floor), [lamp for branch in branches for lamp in structures.lamps(branch.things, branch.ground, ORIGIN)]), more={name: (kept.with_suffix(".kn5"), read(kept)) for name, kept in ready.items()}, linked=akigawa_part.road, ground=akigawa_part.ground, linked_paint=akigawa_part.lines["centre"], looped=(branches[1].road, branches[1].lines["centre"]), level=land.Layered(akigawa_part.fine, dem, akigawa_part.ground), beside=[circuit.path(branches[1].road)], shaped=lambda out: shade.append(subprocess.Popen([sys.executable, str(ROOT / "tools" / "vao.py"), str(out)])))
     told("コースのファイル", began)
     if shade[0].wait():
         raise subprocess.CalledProcessError(shade[0].returncode, shade[0].args)

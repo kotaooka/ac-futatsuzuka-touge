@@ -19,3 +19,11 @@ def test_no_window_leans_with_the_roof():
                     assert slant.max() < 0.005, (name, thing.style, thing.points[0])
                     checked += 1
     assert checked > 1000
+
+
+def test_no_window_hood_reaches_up_through_the_eaves():
+    ends = np.array([[0.0, 0.0, 0.0], [12.0, 0.0, 0.0]])
+    for top in (2.3, 2.6, 3.0, 4.6, 5.4):
+        for seed in range(12):
+            made = houses.wall_windows(*ends, 0.0, top, "siding", np.random.default_rng(seed), True, None)
+            assert all(part[0][:, 1].max() < top for parts in made.values() for part in parts), (top, seed)

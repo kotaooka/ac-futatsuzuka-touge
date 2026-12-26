@@ -583,3 +583,20 @@ def test_a_shed_can_have_walls_without_any_window():
     ring = np.array([[0.0, 0, 13.0], [12, 0, 13.0], [12, 8, 13.0], [0, 8, 13.0]])
     made = [houses.house(structures.Thing("house", ring, 10.0, 14.5, f"light/white{more}", 0.0))[0] for more in ("", "+blind")]
     assert "window_pane" in made[0] and "window_pane" not in made[1] and "door_house" not in made[1]
+
+
+def test_no_edging_crosses_the_end_where_another_sidewalk_goes_on():
+    from types import SimpleNamespace
+
+    from futatsuzuka import footpath
+
+    ring = np.array([[0.0, 0.0, 0.11], [6.0, 0.0, 0.11], [6.0, 2.0, 0.0], [3.0, 2.0, 0.0], [0.0, 2.0, 0.0]])
+    ahead = np.array([[6.0, 0.0], [12.0, 0.0], [12.0, 2.0], [6.0, 2.0]])
+
+    def across(others):
+        made = footpath.parts(ring, SimpleNamespace(sample=flat), origin=(0, 0), others=others)
+        spots = np.concatenate([p for p, *_ in made["kerb"]])
+        return ((np.abs(spots[:, 0] - 6.0) < 0.1) & (-spots[:, 2] > 0.5) & (-spots[:, 2] < 1.5)).any()
+
+    assert across([])
+    assert not across([ahead])

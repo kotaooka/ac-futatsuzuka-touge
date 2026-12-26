@@ -247,12 +247,12 @@ def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25):
     return hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))
 
 
-APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "evfloor": (0.0, 0.0)}
+APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "mouth": (2.0, 2.0), "evfloor": (0.0, 0.0), "gas_in": (0.0, 0.0), "gas_slab": (4.0, 4.0)}
 
 
 def apron(line, wide, style, dem, origin):
-    name = {"strip": "kerb_plain", "plain": "walk_plain", "evfloor": "sign_shop_evfloor"}.get(style, style)
-    return {name: [draped(line, wide, dem, origin, APRON[style], 0.045 if style in ("grate", "strip") else 0.036)]}
+    name = {"strip": "kerb_plain", "plain": "walk_plain", "mouth": "walk_mouth", "evfloor": "sign_shop_evfloor", "gas_in": "sign_gas_in"}.get(style, style)
+    return {name: [draped(line, wide, dem, origin, APRON[style], {"grate": 0.045, "strip": 0.045, "gas_in": 0.06}.get(style, 0.036), across=max(5, round(wide / 0.5) + 1))]}
 
 
 def sill(line, high, dem, origin):
@@ -260,7 +260,8 @@ def sill(line, high, dem, origin):
 
     path = dense_edge(np.c_[np.asarray(line, float)[:, :2], np.zeros(len(line))], 0.25)[:, :2]
     way = hardware.unit(np.gradient(path, axis=0))
-    return {"kerb_walk": footpath.kerb(np.c_[path, np.full(len(path), high)], np.c_[-way[:, 1], way[:, 0]], dem, origin)}
+    made = footpath.kerb(np.c_[path, np.full(len(path), high)], np.c_[-way[:, 1], way[:, 0]], dem, origin)
+    return {"kerb_walk": made if high else made[:1]}
 
 
 def flank(f, high):
@@ -562,6 +563,10 @@ def pictures(picture, grain):
     }
     out |= lumber.pictures(picture, grain)
     out["locker_plain"] = picture(np.array([158, 160, 158]) * (0.85 + 0.15 * grain[:256, :256]))
+    slab = np.array([134, 128, 114]) * (0.6 + 0.4 * grain) * (1 + 0.05 * noise(rng, grain.shape[:2], (60, 30)))[..., None]
+    slab = mixed(slab, (72, 67, 58), 0.55 * eased(noise(rng, grain.shape[:2], 34) + 0.5 * noise(rng, grain.shape[:2], 6), 0.1, 2.4))
+    seam = np.abs((np.arange(grain.shape[0]) + 0.5) / grain.shape[0] - 0.5) * grain.shape[0]
+    out["walk_mouth"] = picture(mixed(slab, (48, 45, 40), 0.85 * eased(np.repeat(seam[:, None], grain.shape[1], 1), 3.0, 1.2)))
     out["walk_plain"] = picture(mixed(np.array([92, 88, 81]) * grain, (58, 54, 48), 0.5 * eased(noise(rng, grain.shape[:2], 30) + 0.5 * noise(rng, grain.shape[:2], 5), 0.0, 2.4)))
     return out
 

@@ -16,6 +16,7 @@ GUTTER = 0.36
 ROUND = 0.03
 SLOPE = 1.3
 LEVEL = 0.005
+TOUCH = 0.12
 STEP = 0.25
 JOINT = 0.6
 REPEAT = 4
@@ -142,7 +143,12 @@ def halved(ring, a, b):
     return halves
 
 
-def parts(ring, ground, origin=ORIGIN, plain=None):
+def continued(knots, others):
+    middle = (knots[0, :2] + knots[1, :2]) / 2
+    return any(beside(middle[None], a, b)[0] < TOUCH for ring in others for a, b in zip(ring, np.roll(ring, -1, 0), strict=True))
+
+
+def parts(ring, ground, origin=ORIGIN, plain=None, others=()):
     ring, count = rims(ring)
     front = dense_edge(np.c_[ring[:count, :2], np.zeros(count)], STEP)[:, :2]
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(ring[:count, :2], axis=0).T))]
@@ -153,8 +159,14 @@ def parts(ring, ground, origin=ORIGIN, plain=None):
     ends = [(line[0, :2], line[1, :2], foot) for line, foot in ((knots, front[-1, 2]), (knots[::-1], front[0, 2])) if foot < HIGH / 2]
     rise = risen(front, ends)
     ahead, behind = inward(front), inward(back)
+    sides = [len(knots) > 3 and foot < HIGH / 2 for foot in (front[-1, 2], front[0, 2])]
+    sides = [side or (len(knots) > 3 and continued(line, others)) for side, line in zip(sides, (knots, knots[::-1]), strict=True)]
+    if any(sides):
+        kept = knots[1 if sides[0] else 0 : -1 if sides[1] else None]
+        back = dense_edge(np.c_[kept[:, :2], np.zeros(len(kept))], STEP)[:, :2]
+        behind = inward(back)
     made = [*kerb(front, ahead, ground, origin), *edging(back, behind, rise, ground, origin)]
-    inner = np.vstack([front[:, :2] + ahead * STONE, (back + behind * EDGE)[2:-2]])
+    inner = np.vstack([front[:, :2] + ahead * STONE, (back + behind * EDGE)[0 if sides[0] else 2 : None if sides[1] else -2]])
     way = front[-1, :2] - front[0, :2]
     way = way / np.hypot(*way)
     out = {"kerb": made}

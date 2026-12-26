@@ -55,6 +55,17 @@ def test_a_hedge_keeps_to_its_measured_width():
     assert 0.7 < y.max() < 0.95
 
 
+def test_a_hedge_over_a_drop_reaches_down_to_the_ground():
+    class Drop:
+        def sample(self, x, y, order=1):
+            return np.where(np.asarray(x) > 4.8, -1.5, 0.0)
+
+    made, _ = roadside.gathered(straight(), [row("hedge", 20, 60, "left", [0.3, 1.3])], Drop(), (0, 0))
+    p = np.concatenate([part[0] for part in made["hedge"]])
+    assert p[p[:, 0] > 5.0][:, 1].min() == pytest.approx(-1.65, abs=0.02)
+    assert p[p[:, 0] < 4.6][:, 1].min() > -0.5
+
+
 def test_the_net_is_behind_the_rail():
     made, _ = everything([row("fence", 20, 60, "right", [0.2])])
     assert made["net"][:, 0].max() < -4.4

@@ -12,6 +12,7 @@ from . import (
     circuit,
     divide,
     drawn,
+    floors,
     forest,
     junction,
     kit,
@@ -46,13 +47,22 @@ class Extension:
                 fine = shop.levelled(fine, thing.points[:, :2] + ORIGIN, thing.base)
         self.paths = land.load(folder / "paved.csv")
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
-        self.road, self.lines = self.plan.fitted(saved["road"], *(ends or [fine])), saved["lines"]
+        self.road, self.lines = self.plan.fitted(saved["road"], *(ends or [fine])), self.beside(saved["lines"])
+        wide = land.wide(CACHE, area=self.plan.AREA)
+        walks = [pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS]
+        fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in ("lot", "gravel", "plain") and kind not in pavement.KINDS])
         self.fine = fine
-        self.ground = land.Layered(fine, land.wide(CACHE, area=self.plan.AREA))
+        self.ground = land.Layered(fine, wide)
         self.surface = roadside.load_surface(folder / "surface.csv")
         self.rows = roadside.load(folder / "roadside.csv")
         self.marks = verge.load_marks(folder / "marks.csv")
         self.dividers = build.load_dividers(folder / "centreline.csv")
+
+    def beside(self, lines):
+        fronts = [land.dense_edge(np.c_[front, np.zeros(len(front))], 0.1)[:, :2] for front in pavement.fronts(self.paths)]
+        if not fronts or self.name != "circuit":
+            return lines
+        return lines | {name: pavement.kept(lines[name] - ORIGIN, np.concatenate(fronts)) + ORIGIN for name in ("left", "right")}
 
     @property
     def plan(self):
@@ -75,7 +85,7 @@ class Extension:
         yards = [row for row in self.paths if row[1] in ("lot", "gravel")]
         floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
-        rings = buildings + structures.views(things, road, rows, ORIGIN)
+        rings = buildings + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)
         around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), seen=True)
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]

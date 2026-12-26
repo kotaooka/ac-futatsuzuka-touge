@@ -26,7 +26,10 @@ YEAR = 2026
 GATE_OUT = 1.0
 EXIT = [(-1431.0, -1441.0), (-1436.0, -1432.0), (-1443.0, -1419.5), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
 ENTRY = [(-1437.5, -1393.0), (-1434.0, -1402.0), (-1429.0, -1411.5), (-1424.2, -1420.5), (-1425.0, -1426.0), (-1430.5, -1428.5), (-1436.5, -1426.0), (-1440.5, -1421.0), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
-VISIT = [("far", 1, 34.0, 2952.0), ("yard", ENTRY), ("far", -1, 2978.0, 34.0)]
+VISIT = [("far", 1, 22.0, 3050.0), ("far", -1, 3050.0, 2990.0), ("yard", ENTRY), ("far", -1, 2978.0, 34.0)]
+TOWN_IN = [(-1313.8, -1536.0), (-1329.0, -1525.4), (-1342.2, -1515.4), (-1357.9, -1503.0), (-1374.4, -1490.4), (-1390.2, -1473.6), (-1405.6, -1455.9), (-1415.6, -1438.9), (-1425.6, -1421.9), (-1433.6, -1406.9), (-1439.8, -1395.6)]
+TOWN_OUT = [(-1436.7, -1393.0), (-1430.4, -1405.1), (-1422.4, -1420.1), (-1412.4, -1437.1), (-1402.4, -1454.1), (-1387.8, -1471.4), (-1371.6, -1487.6), (-1356.1, -1500.0), (-1339.8, -1512.6), (-1327.0, -1522.6), (-1312.2, -1532.4)]
+ROUND = [("loop", -1, 3052.0, 10.0), ("yard", TOWN_IN), ("yard", TOWN_OUT), ("loop", 1, 10.0, 3052.0)]
 SIGHTS = [(-1446.0, -1413.0), (-1459.0, -1390.0), (-10.0, 533.0)]
 LAYOUTS = {
     "downhill": {
@@ -34,14 +37,14 @@ LAYOUTS = {
         "text": "T字路からY字路へ、左側車線を下る。",
         "english": "Runs down the left lane from the T-junction to the Y-junction.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
-        "tour": [*VISIT, ("home", 1, 16.0, 1345.0)],
+        "halt": 4, "tour": [*VISIT, ("home", 1, 16.0, 1345.0), *ROUND],
     },
     "uphill": {
         "title": "Futatsuzuka Pass - Uphill",
         "text": "Y字路からT字路へ、左側車線を上る。",
         "english": "Climbs the left lane from the Y-junction to the T-junction.",
-        "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1, "halt": True,
-        "tour": [("home", -1, 1367.0, 20.0), *VISIT],
+        "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1, "halt": 4,
+        "tour": [*ROUND, ("home", -1, 1367.0, 20.0), *VISIT],
     },
     "convenience_store": {
         "title": "Futatsuzuka Pass - Convenience Store Start",
@@ -49,14 +52,14 @@ LAYOUTS = {
         "english": "Free roam from the 17 bays of the convenience store car park, 3 km down the main road from the T-junction. Made for online cruising. Only the downhill run of the pass is timed.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
         "spots": [
-            (-1452.9, -1411.3, 60.6), (-1451.5, -1413.7, 60.6), (-1450.2, -1416.2, 60.6), (-1448.8, -1418.6, 60.6),
-            (-1447.4, -1421.0, 60.6), (-1446.0, -1423.4, 60.6), (-1443.3, -1428.3, 60.6), (-1441.9, -1430.7, 60.6),
-            (-1440.5, -1433.2, 60.6), (-1440.3, -1439.5, 60.6), (-1438.9, -1441.9, 60.6), (-1437.6, -1444.4, 60.6),
-            (-1436.2, -1446.8, 60.6), (-1461.2, -1409.5, 0.0), (-1458.4, -1409.5, 0.0), (-1426.3, -1443.1, 331.6),
+            (-1436.2, -1446.8, 60.6), (-1437.6, -1444.4, 60.6), (-1438.9, -1441.9, 60.6), (-1440.3, -1439.5, 60.6),
+            (-1440.5, -1433.2, 60.6), (-1441.9, -1430.7, 60.6), (-1443.3, -1428.3, 60.6), (-1446.0, -1423.4, 60.6),
+            (-1447.4, -1421.0, 60.6), (-1448.8, -1418.6, 60.6), (-1450.2, -1416.2, 60.6), (-1451.5, -1413.7, 60.6),
+            (-1452.9, -1411.3, 60.6), (-1461.2, -1409.5, 0.0), (-1458.4, -1409.5, 0.0), (-1426.3, -1443.1, 331.6),
             (-1423.0, -1441.4, 329.8),
         ],
         "tour": [
-            ("yard", EXIT), ("far", -1, 2978.0, 34.0), ("home", 1, 16.0, 1352.0), ("home", -1, 1352.0, 16.0), ("far", 1, 34.0, 2958.0),
+            ("yard", EXIT), ("far", -1, 2978.0, 34.0), ("home", 1, 16.0, 1345.0), *ROUND, ("home", -1, 1352.0, 16.0), ("far", 1, 34.0, 3050.0), ("far", -1, 3050.0, 2990.0),
         ],
     },
 }
@@ -218,12 +221,12 @@ def draw_map(roads, folder, origin, beside=(), margin=20, size=1600):
     return image
 
 
-def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_paint=None, ground=None):
+def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_paint=None, ground=None, looped=None):
     touring = linked is not None
     made = {}
     for name, layout in LAYOUTS.items():
         data = out / name / "data"
-        lane = lanes.tour((road, paint), (linked, linked_paint), layout, ground, origin) if touring else lanes.fast_lane(road, paint, layout, origin)
+        lane = lanes.tour((road, paint), (linked, linked_paint), looped, layout, ground, origin) if touring else lanes.fast_lane(road, paint, layout, origin)
         write_ai(out / name / "ai" / "fast_lane.ai", lane)
         write_ai(data / "ideal_line.ai", ideal_line(lane, None if touring else beyond(road, layout, lane, origin)))
         (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
@@ -237,7 +240,7 @@ def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_pai
         list(pool.map(lambda name: write_cameras(out / name / "data", made[name], scene, marks), made))
 
 
-def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=(), shaped=None):
+def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=(), shaped=None, looped=None, level=None):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
@@ -292,7 +295,7 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     if shaped:
         shaped(out)
-    write_lines(out, road, paint, [*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)], origin, linked, linked_paint, ground)
+    write_lines(out, road, paint, [*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)], origin, linked, linked_paint, level or ground, looped)
     if extension:
         (out / "extension").mkdir()
         (out / "extension" / "ext_config.ini").write_text(extension, encoding="utf-8")

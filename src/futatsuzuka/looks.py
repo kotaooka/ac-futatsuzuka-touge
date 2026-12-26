@@ -4,7 +4,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import boulders, footpath, forecourt, fx, metalpaint, pavement, shop, signboards
+from . import (
+    boulders,
+    footpath,
+    forecourt,
+    fx,
+    metalpaint,
+    pavement,
+    shop,
+    signboards,
+    station,
+)
 from . import houses as dwellings
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
 
@@ -112,7 +122,7 @@ def weathered(image, seed, fade=0.12):
 
 
 def signs(font):
-    return {f"sign_{name}": image if name.startswith(("shop_", "ad_", "guide_", "kayakubo", "timed")) else weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
+    return {f"sign_{name}": image if name.startswith(("shop_", "gas_", "ad_", "guide_", "kayakubo", "timed")) else weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
 
 
 def stones(grain, rng, size=1024, count=7, stock=None):
@@ -310,6 +320,23 @@ def walks(stock, size=1024):
     }
 
 
+def rusted(rng, size=2048):
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
+    row = size / 7
+    face = np.array([176, 184, 190]) * (0.97 + 0.05 * np.cos(x * 2 * np.pi / 16))[..., None] * (1 + 0.05 * cloud(rng, (size, size), (300, 14)))[..., None]
+    face *= np.where(y % row < 5, 0.72, 1.0)[..., None] * np.where((x + size / 8 * (y // row % 2)) % (size / 4) < 4, 0.84, 1.0)[..., None]
+    rust = np.zeros((size, size), np.float32)
+    for _ in range(170):
+        at, seam = int(rng.integers(12, size - 12)), int(rng.integers(0, 7))
+        long, wide, deep = int(rng.gamma(2.0, 45) + 12), rng.uniform(1.5, 6), rng.uniform(0.35, 0.95)
+        top = int(seam * row)
+        rows, cols = np.arange(top, min(top + long, size)), np.arange(max(at - 20, 0), min(at + 20, size))
+        run = (rows - top) / long
+        rust[np.ix_(rows, cols)] = np.maximum(rust[np.ix_(rows, cols)], deep * (1 - run[:, None]) ** 0.7 * np.exp(-(((cols - at) / (wide * (1 - 0.5 * run[:, None]))) ** 2)))
+    face = blend(face, np.array([112, 66, 40]), rust[..., None])
+    return picture(blend(face, GRIME, 0.22 * ramp(cloud(rng, (size, size), (260, 10)), 0.4, 2.6)))
+
+
 def houses(stock, concrete, rng):
     out, shape = {}, (1024, 1024)
     stain = cloud(rng, shape, (220, 12))
@@ -325,7 +352,7 @@ def houses(stock, concrete, rng):
     out["wall_tile"] = picture(aged(tile, 0.25))
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
-    out |= shop.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
+    out |= shop.pictures(picture, grain) | station.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
     out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
@@ -520,6 +547,7 @@ def pictures(cache):
     out |= houses(stock, concrete, rng)
     out["pole"] = picture((grey + (concrete - grey) * 0.2) / concrete.mean() * 128)
     tone = photo(stock, "box_profile_metal_sheet").mean(-1, keepdims=True)
+    out["wall_works"] = rusted(np.random.default_rng(71))
     out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
     grain = 0.35 + 0.65 * grey / grey.mean()
     out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "face_cobble": river(stock), "manhole": cover(rng)}

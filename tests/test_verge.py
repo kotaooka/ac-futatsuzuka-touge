@@ -573,3 +573,27 @@ def test_the_arrow_for_straight_and_right_mirrors_the_one_for_left():
     left, right = verge.outline("straight_left"), verge.outline("straight_right")
     assert left[:, 0].min() < -0.5 < 0.5 < right[:, 0].max()
     assert np.allclose(np.sort(left[:, 0]), np.sort(-right[:, 0]))
+
+
+def test_two_lines_that_meet_share_one_mitred_corner():
+    marks = [("line", np.array([[0.0, 0.0], [4.0, 0.0]]), 0.2, "white"), ("line", np.array([[4.0, 0.0], [4.0, 3.0]]), 0.2, "white")]
+    level = lambda spots: np.zeros(len(spots))
+    joined = verge.turns(marks)
+    first, second = (verge.ribbon(line, width, level, (0, 0), turned=(joined.get((k, 0), 0.0), joined.get((k, -1), 0.0)))[0] for k, (_, line, width, _) in enumerate(marks))
+    plan = lambda p: {tuple(np.round([x, -z], 3)) for x, _, z in p}
+    assert {(4.1, -0.1), (3.9, 0.1)} <= plan(first) & plan(second)
+
+
+def test_the_diamonds_have_whole_corners():
+    checked = 0
+    for folder in ("akigawa", "circuit"):
+        bars = [points[:, :2] for kind, points, *_ in verge.load_marks(DATA / folder / "marks.csv") if kind == "bar" and len(points) == 4]
+        for k in range(len(bars) - 3):
+            group = bars[k : k + 4]
+            if not all(np.hypot(*(group[j][1] - group[(j + 1) % 4][0])) < 0.03 for j in range(4)):
+                continue
+            tips = np.array([bar[0] for bar in group])
+            assert 4.5 < np.hypot(*(tips[0] - tips[2])) < 5.5 and 1.2 < np.hypot(*(tips[1] - tips[3])) < 1.8
+            assert all(np.hypot(*(group[j][2] - group[(j + 1) % 4][3])) < 0.03 for j in range(4))
+            checked += 1
+    assert checked >= 23

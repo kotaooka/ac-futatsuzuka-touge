@@ -180,7 +180,7 @@ def off(spots, blocks, grow=0.8):
         near = ((spots[:, :2] > ring.min(0) - grow) & (spots[:, :2] < ring.max(0) + grow)).all(1)
         k = np.flatnonzero(near)
         if len(k):
-            keep[k] = ~inside_polygon(spots[k, :2], ring) & (cKDTree(rim).query(spots[k, :2])[0] > grow)
+            keep[k] &= ~inside_polygon(spots[k, :2], ring) & (cKDTree(rim).query(spots[k, :2])[0] > grow)
     return spots[keep]
 
 
