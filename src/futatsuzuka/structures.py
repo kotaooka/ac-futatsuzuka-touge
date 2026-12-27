@@ -520,6 +520,9 @@ def movable(a, b, face, style):
     return made
 
 
+REACH = 1.5
+
+
 def notice(foot, low, face, style):
     wide, high, legs = NOTICES[style]
     right = np.cross(UP, face)
@@ -602,6 +605,11 @@ def graves(path, high, dem, origin):
         tall = high * (0.85 + 0.3 * (k * 7 % 5) / 4)
         parts += [hardware.block(at + UP * 0.12, axes, (1.0, 0.5, 1.1)), hardware.block(at + UP * 0.45, axes, (0.55, 0.25, 0.55)), hardware.block(at + UP * (0.55 + tall / 4), axes, (0.3, tall / 2, 0.3))]
     return {"grave": parts}
+
+
+def rims(foot):
+    side = np.cross(hardware.unit((foot[-1] - foot[0]) * [1, 0, 1]), UP) * PANEL / 2
+    return side, -side
 
 
 def solar(path, high, dem, origin):
@@ -825,7 +833,7 @@ def gathered(things, dem, origin, kit=None):
             hits.append(roadside.barrier(line))
         elif thing.kind in ("graves", "solar"):
             got = {"graves": graves, "solar": solar}[thing.kind](thing.points, thing.high, dem, origin)
-            hits += got["grave"] if thing.kind == "graves" else [roadside.barrier(foot, high=thing.high)]
+            hits += got["grave"] if thing.kind == "graves" else [roadside.barrier(foot + side, high=thing.high) for side in rims(foot)]
         elif thing.kind == "retaining":
             got, line = retaining(thing.points, thing.high, thing.style, dem, origin)
             hits.append(roadside.barrier(line))
@@ -842,9 +850,11 @@ def gathered(things, dem, origin, kit=None):
             hits += [] if "shared" in thing.style else [post(foot[0], 0.15)]
         elif thing.kind == "notice":
             got = notice(foot[0], thing.high, face, thing.style)
-            if NOTICES[thing.style][2] or thing.high < 0.5:
-                right = np.cross(UP, face) * NOTICES[thing.style][0] * 0.38
+            legs = NOTICES[thing.style][2] or thing.high < 0.5
+            right = np.cross(UP, face) * NOTICES[thing.style][0] * 0.38
+            if legs:
                 hits += [post(foot[0] + right * k, 0.12, 2.0) for k in (-1, 1)]
+            if legs or thing.high < REACH:
                 wide, tall, _ = NOTICES[thing.style]
                 hits.append(hardware.block(foot[0] + UP * (thing.high + tall - 0.5) / 2, (hardware.unit(right), UP, face), (wide, thing.high + tall + 0.5, 0.1)))
         elif thing.kind == "monument":
@@ -908,7 +918,7 @@ def gathered(things, dem, origin, kit=None):
             for at in foot:
                 for name, parts in garden.topiary(at, thing.base or 1.0, thing.high, thing.style).items():
                     got.setdefault(name, []).extend(parts)
-                hits.append(post(at, 0.15))
+                hits.append(post(at, (thing.base or 1.0) * 1.2, thing.high))
         elif thing.kind == "rock":
             got = garden.rock(foot[0], thing.base or 1.0, thing.high)
             hits.append(post(foot[0], (thing.base or 1.0) * 1.3))
@@ -1030,6 +1040,7 @@ def gathered(things, dem, origin, kit=None):
             for x in (-0.5, 0.5):
                 line = at + np.cross(np.array([0.0, 1.0, 0.0]), face) * x * long
                 hits.append(roadside.barrier(np.array([line, line - face * thing.base]), high=2.2))
+            hits.append(roadside.barrier(at - face * thing.base + np.cross(UP, face) * np.array([[-0.5], [0.5]]) * long, high=2.2))
         elif thing.kind == "namestone":
             got = plant.namestone(foot[0], face, thing.high)
             hits.append(roadside.barrier(foot[0] + np.cross(np.array([0.0, 1.0, 0.0]), face) * np.array([[-1.8], [0.0], [1.8]]), high=thing.high))

@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -29,3 +30,10 @@ def test_the_nearest_distance_is_the_same_when_far_points_are_dropped_first():
     points, spots = dice.uniform(-50, 50, (30000, 3)), dice.uniform(-5, 5, (40, 3))
     true = cKDTree(points).query(spots)[0]
     assert np.array_equal(check_colliders.nearest(points, spots, true.max() + 0.01), true)
+
+
+def test_a_wall_counts_as_unseen_only_where_nothing_is_drawn_beside_it():
+    drawn = SimpleNamespace(points=np.array([[0.0, 0, 0], [10, 0, 0], [10, 3, 0], [0, 3, 0]]), triangles=np.array([[0, 1, 2], [0, 2, 3]]))
+    spots = np.array([[x, 1.0, 0.1] for x in np.arange(0.5, 20, 1.0)])
+    assert (check_colliders.unshown(spots, [drawn]) == (spots[:, 0] > 10.5)).all()
+    assert check_colliders.unshown(spots, []).all()

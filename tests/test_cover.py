@@ -76,3 +76,16 @@ def test_two_sided_notice_hides_its_posts_between_the_panels():
     made = structures.notice(np.zeros(3), 0.75, face, "school_way")
     front, back = (part[0][:, 2] for part in made["sign_school_way"])
     assert all(back.min() < part[0][:, 2].min() and part[0][:, 2].max() < front.max() for part in made["steel"])
+
+
+class Flat:
+    def sample(self, e, n, order=1):
+        return np.zeros(np.shape(e))
+
+
+@pytest.mark.parametrize("row", [("solar", [[0, 0], [12, 0]], 0.0, 1.9, "", 180.0), ("notice", [[0, 0]], 0.0, 0.7, "gas_mark", 0.0), ("workshop", [[0, 0], [9, 0]], 5.0, 4.0, "", 180.0), ("topiary", [[0, 0]], 1.2, 1.3, "round", 0.0)])
+def test_a_car_stops_at_everything_it_can_reach(row):
+    kind, points, base, high, style, facing = row
+    made, hits = structures.gathered([structures.Thing(kind, np.array(points, float), base, high, style, facing)], Flat(), (0, 0))
+    seen, felt = (np.concatenate([part[0] for part in parts])[:, [0, 2]] for parts in ([p for group in made.values() for p in group], hits))
+    assert (np.abs(seen.min(0) - felt.min(0)) < 0.75).all() and (np.abs(seen.max(0) - felt.max(0)) < 0.75).all()

@@ -19,7 +19,10 @@ def test_the_plant_stands_on_the_ground_and_is_as_high_as_measured():
     points = np.concatenate([part[0] for parts in made.values() for part in parts])
     assert 174 < points[:, 1].min() < 175
     assert 15 < points[:, 1].max() - 175 < 18
-    assert len(hits) == 2
+    tanks, stilts = hits[:2], hits[2:]
+    assert len(tanks) == 2 and stilts
+    rust = np.concatenate([part[0] for part in made["plant_rust"]])
+    assert all(np.abs(rust - leg[0].mean(0)).sum(1).min() < 6 for leg in stilts)
 
 
 def test_every_part_has_an_area_and_an_outward_face():

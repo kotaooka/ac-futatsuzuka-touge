@@ -104,7 +104,9 @@ def built(thing, foot, face):
         ends.append((a, b))
     a, b = (ends[0][0] + ends[1][0]) / 2, (ends[0][1] + ends[1][1]) / 2
     across = hardware.unit(np.cross(UP, b - a))
-    made["plant_rust"] += legs(a, b, min(foot[2:, 1]), across, 1.1)
+    stilts = legs(a, b, min(foot[2:, 1]), across, 1.1)
+    made["plant_rust"] += stilts
+    hits += stilts
     for spot in foot[:2]:
         ring = np.array([spot + RADIUS * np.array([np.cos(t), 0, np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 9)])
         hits.append(hardware.slab(ring - UP * 0.5, ring + UP * 3.0))

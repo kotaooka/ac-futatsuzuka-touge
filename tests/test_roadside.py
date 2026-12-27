@@ -151,7 +151,8 @@ def test_grass_keeps_off_the_road_and_out_of_the_hedge():
 def test_every_texture_is_made():
     names = {name.removesuffix(".dds") for name in build.textures(DATA.parent / "cache")}
     used = {m.name for m in build.furnished(straight(1366.0), roadside.load(DATA / "roadside.csv"), structures.load(DATA / "structures.csv"), verge.load_marks(DATA / "marks.csv"), Flat(), [], (0, 0), kit.load(DATA.parent / "cache"))[0]}
-    assert used <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names
+    shown = {build.material(name).textures["txDiffuse"].removesuffix(".dds") for name in used}
+    assert shown <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names
 
 
 def test_no_sign_pole_or_mirror_stands_inside_a_cut_slope_or_wall():

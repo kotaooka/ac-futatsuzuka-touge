@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from futatsuzuka import akigawa, hardware, junction, structures
 from futatsuzuka.grid import ORIGIN
-from futatsuzuka.kn5 import read_kn5
+from futatsuzuka.kn5 import SOLID, read_kn5
 from futatsuzuka.mesh import inside_polygon, inside_road
 
 SOFT = ("OBJ_wire", "OBJ_net", "OBJ_spray", "OBJ_tuft", "OBJ_white", "OBJ_yellow", "OBJ_manhole", "OBJ_gutter", "OBJ_flag", "OBJ_fence_parts", "OBJ_pole_parts", "OBJ_arm", "OBJ_lamp")
@@ -57,6 +57,26 @@ def nearest(points, spots, reach):
     return cKDTree(np.concatenate(kept)).query(spots)[0]
 
 
+def unshown(spots, meshes, reach=0.6, cell=2.0):
+    if not len(spots):
+        return np.zeros(0, bool)
+    cells = np.unique(np.floor(spots[:, [0, 2]] / cell).astype(int), axis=0)
+    centres = cKDTree((cells + 0.5) * cell * [1, -1] + ORIGIN)
+    left = np.ones(len(spots), bool)
+    for m in meshes:
+        flat = m.points[:, [0, 2]] * [1, -1] + ORIGIN
+        half = np.hypot(*np.ptp(flat, axis=0)) / 2
+        if centres.query((flat.max(0) + flat.min(0)) / 2)[0] > half + 2 * cell:
+            continue
+        points, tris = beside(m, centres, 2 * cell)
+        some = np.flatnonzero(left)
+        if not len(tris) or not len(some):
+            continue
+        q = sampled(points, tris, 0.25)[0]
+        left[some[cKDTree(q).query(spots[some], distance_upper_bound=reach)[0] < reach]] = False
+    return left
+
+
 def main():
     parts = [(read_kn5(next((ROOT / "build").glob(f"*/*_{name}.kn5"))), pickle.loads((ROOT / "cache" / f"{kept}.pkl").read_bytes())["road"], junction.load(ROOT / folder / "junctions.json").values()) for name, kept, folder in (("ground", "road", "data"), ("akigawa", "akigawa", "data/akigawa"), ("circuit", "circuit", "data/circuit"))]
     branches = [clipped(part[1], (part[1].s > low) & (part[1].s < high)) for part, low, high in zip(parts[1:], (40, 20), (akigawa.END, parts[2][1].s[-1] - 30), strict=True)]
@@ -81,6 +101,7 @@ def main():
         spots = np.concatenate([spots, g[inside_polygon(g, shape)]])
     at = np.c_[spots[:, 0] - ORIGIN[0], ORIGIN[1] - spots[:, 1]]
     y = level(at)
+    report.tell("ゲームが感じない面（1 つの形で 65,535 面を超えた分）", [(float(len(m.triangles)), m.name, m.points[0]) for m in model.meshes if m.name.startswith("1") and len(m.triangles) > SOLID])
     report.tell("路面に穴がある所", [(1.0, "1ROAD", np.array([p[0], 0.0, p[1]])) for p in at[~np.isfinite(y)]])
     tall = scene([stretched(m) for m in walls if m.name.startswith("1WALL_RIM")])
     origin = np.c_[at[:, 0], y + 0.6, at[:, 1]]
@@ -89,7 +110,8 @@ def main():
     gone, open_ways = [], 0
 
     def looked(way):
-        flat, high = np.minimum(cast(rim, origin, way, 1600.0), cast(floor, origin, way, 1600.0)), cast(tall, origin, way, 1600.0)
+        flat = np.min([cast(some, origin + [0, up, 0], way, 1600.0) for some in (rim, floor) for up in (0.0, 0.3)], axis=0)
+        high = cast(tall, origin, way, 1600.0)
         return [(1600.0, "外周", p) for p in origin[~np.isfinite(flat) & (high < 40)]], int((~np.isfinite(high)).sum())
 
     with ThreadPoolExecutor(8) as pool:
@@ -132,7 +154,10 @@ def main():
     with ThreadPoolExecutor(6) as pool:
         over, hung = (np.concatenate(some) for some in zip(*pool.map(paved, range(0, len(low), BATCH)), strict=True))
     print("      門の扉と札の所（高さ 0.05〜2 m）：", int((over & hung).sum()))
-    report.tell("舗装の上に出た見えない壁", [(high[k], "1WALL", p[k]) for k in low[over & ~hung]])
+    held = low[over & ~hung]
+    unseen = held[unshown(p[held], [m for m in model.meshes if m.renderable and not m.name.startswith("1")])]
+    print("      舗装の上にある当たりのうち、見える物が近くにある所：", len(held) - len(unseen))
+    report.tell("舗装の上に出た見えない壁", [(high[k], "1WALL", p[k]) for k in unseen])
     began = timed("over", began)
     edges = cKDTree(np.concatenate([whole.left, whole.right, *shapes]))
     held, ghosts = cKDTree(p[(high > -0.5) & (high < 2.0)]), []
