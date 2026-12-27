@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -15,6 +15,8 @@ from futatsuzuka.grid import ORIGIN
 CACHE = ROOT / "cache"
 WEST, EAST, SOUTH, NORTH = -1640, 620, -1880, 700
 WIDE = 1500
+PAPER = (238, 241, 234)
+NEAR, FAR, EDGE = 230, 380, 90
 FONT = CACHE / "fonts" / "ZenKakuGothicNew-Bold.ttf"
 SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0). Road position: © OpenStreetMap contributors (ODbL)"
 PLACES = (
@@ -45,22 +47,49 @@ def shaded(z, step):
     return np.clip(base * (0.35 + 0.75 * np.clip(light, 0, 1.2))[..., None], 0, 255)
 
 
+def faded(picture, seen, roads, step):
+    line = Image.new("L", picture.shape[1::-1], 255)
+    pen = ImageDraw.Draw(line)
+    for road in roads:
+        pen.line([((x - WEST) / step, (NORTH - y) / step) for x, y in road], fill=0, width=3)
+    away = distance_transform_edt(np.asarray(line) > 0) * step
+    inside = distance_transform_edt(np.pad(seen, 1, constant_values=True))[1:-1, 1:-1] * step
+    keep = np.minimum(np.clip((FAR - away) / (FAR - NEAR), 0, 1), np.clip(inside / EDGE, 0, 1))
+    keep = (keep * keep * (3 - 2 * keep))[..., None]
+    return picture * keep + np.array(PAPER) * (1 - keep)
+
+
+def heads(road, gap=330.0):
+    road = np.asarray(road, float)
+    walked = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(road, axis=0).T))])
+    for s in np.arange(gap / 2, walked[-1], gap):
+        a, b = (np.array([np.interp(q, walked, road[:, k]) for k in (0, 1)]) for q in (s - 8, s + 8))
+        yield (a + b) / 2, (b - a) / np.hypot(*(b - a))
+
+
 def main(out):
     step = (EAST - WEST) / WIDE
     z, seen = ground(step)
     picture = shaded(z, step)
-    picture[~seen] = (222, 226, 216)
-    image = Image.fromarray(picture.astype(np.uint8)).resize((WIDE * 2, picture.shape[0] * 2), Image.LANCZOS)
-    draw = ImageDraw.Draw(image)
-    at = lambda p: [((x - WEST) / step * 2, (NORTH - y) / step * 2) for x, y in p]
     home, akigawa, loop = (pickle.loads((CACHE / f"{name}.pkl").read_bytes())["road"].centre - ORIGIN for name in ("road", "akigawa", "circuit"))
     town = np.array(track.TOWN_IN)
     loop = np.concatenate([town[::-1], loop, [(33.6, -573.5), (29.5, -566.0), home[-1]]])
+    picture = faded(picture, seen, (home, akigawa, loop), step)
+    image = Image.fromarray(picture.astype(np.uint8)).resize((WIDE * 2, picture.shape[0] * 2), Image.LANCZOS)
+    draw = ImageDraw.Draw(image)
+    at = lambda p: [((x - WEST) / step * 2, (NORTH - y) / step * 2) for x, y in p]
     roads = ((akigawa, "Main road (Akigawa-kaido)  3.1 km", "#ffffff"), (loop, "Nagatabashi-dori and the climb back  3.0 km", "#ffd34d"), (home, "Futatsuzuka Pass  1.4 km", "#ff6a3d"))
     for road, _, _ in roads:
         draw.line(at(road), fill="#25302a", width=26, joint="curve")
     for road, _, colour in roads:
         draw.line(at(road), fill=colour, width=15, joint="curve")
+    up = akigawa[::-1] if np.hypot(*(akigawa[0] - home[0])) < np.hypot(*(akigawa[-1] - home[0])) else akigawa
+    down = home if np.hypot(*(home[0] - up[-1])) < np.hypot(*(home[-1] - up[-1])) else home[::-1]
+    back = loop[::-1] if np.hypot(*(loop[-1] - down[-1])) < np.hypot(*(loop[0] - down[-1])) else loop
+    for road in (up, down, back):
+        for spot, way in heads(road):
+            side = np.array([-way[1], way[0]])
+            draw.polygon(at([spot + way * 17, spot - way * 11 + side * 15, spot - way * 5, spot - way * 11 - side * 15]), fill="#25302a")
     font, small, tiny = (ImageFont.truetype(str(FONT), size) for size in (46, 40, 26))
     for name, spot, (right, down) in PLACES:
         (x, y), = at([spot])
@@ -74,6 +103,8 @@ def main(out):
         draw.line([(60, y + 30), (170, y + 30)], fill="#25302a", width=26)
         draw.line([(60, y + 30), (170, y + 30)], fill=colour, width=15)
         draw.text((200, y), name, font=font, fill="#17201b", stroke_width=6, stroke_fill="#f4f6ee")
+    draw.polygon([(145, 312), (90, 290), (103, 312), (90, 334)], fill="#25302a")
+    draw.text((200, 282), "Direction of Full Lap", font=font, fill="#17201b", stroke_width=6, stroke_fill="#f4f6ee")
     high = image.size[1]
     long = 500 / step * 2
     draw.line([(60, high - 100), (60 + long, high - 100)], fill="#17201b", width=10)

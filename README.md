@@ -24,6 +24,10 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 
 Every road can be driven in every layout.
 
+## Course map
+
+The arrows show the direction of Full Lap. Full Lap Reverse goes the other way.
+
 ![Map of the whole course](docs/images/course-map.jpg)
 
 ## Install

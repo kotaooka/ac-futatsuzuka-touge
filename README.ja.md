@@ -24,6 +24,10 @@
 
 どのレイアウトでも、全部の道を走れます。
 
+## コース図
+
+矢印は Full Lap の進む向きです。Full Lap Reverse は逆に回ります。
+
 ![コースの全体図](docs/images/course-map.jpg)
 
 ## 入れ方
