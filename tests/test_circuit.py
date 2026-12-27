@@ -243,7 +243,7 @@ def test_signals_look_at_the_cars_they_are_for():
     line = circuit.load(DATA / "lanes.csv", origin=(0, 0))["centre"]
     way = np.gradient(line, axis=0)
     lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and "bunkanomori" not in thing.style]
-    assert len(lamps) == 10
+    assert len(lamps) == 11
     for lamp in lamps:
         tip = lamp.points[-1][:2]
         near = np.hypot(*(line - tip).T).argmin()
