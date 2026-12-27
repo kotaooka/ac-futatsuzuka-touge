@@ -12,6 +12,7 @@ LEAF_REACH = 35.0
 SKIP = ("FAR_meadow", "LINE")
 LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR")
 THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "net_white", "net_black", "net_birds", "navi", "kerb_orange", "creeper", "flag", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale")
+VEILS = ("net", "net_white", "net_black", "net_birds", "spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "creeper")
 FLOOR = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER")
 PAVED = ("1ROAD",)
 SHIFT = 1 << 20
@@ -79,13 +80,13 @@ def tallest(columns, heights):
 class Scene:
     def __init__(self, meshes=(), around=None, reach=REACH, size=VOXEL):
         self.size = size
-        solid, paved, columns, heights = [], [], [], []
+        solid, paved, columns, heights, veils = [], [], [], [], []
         tree = None if around is None else cKDTree(np.asarray(around, float)[:, [0, 2]])
 
         def read(m):
-            solid, paved, columns, heights = [], [], [], []
-            if not m.renderable or m.name.startswith(SKIP) or m.material in THIN or not len(m.triangles):
-                return solid, paved, columns, heights
+            solid, paved, columns, heights, veils = [], [], [], [], []
+            if not m.renderable or m.name.startswith(SKIP) or (m.material in THIN and m.material not in VEILS) or not len(m.triangles):
+                return solid, paved, columns, heights, veils
             p = np.asarray(m.points, float)
             t = np.asarray(m.triangles, np.int64)
             leafy = m.name.startswith(LEAVES)
@@ -96,11 +97,11 @@ class Scene:
                 far = (min(reach, LEAF_REACH) if leafy else reach) + spread
                 t = t[tree.query(middle[:, [0, 2]], distance_upper_bound=far.max() + 1)[0] <= far]
                 if not len(t):
-                    return solid, paved, columns, heights
+                    return solid, paved, columns, heights, veils
             floor = m.name.startswith(FLOOR)
             for q in scatter(p, t, size * (1.0 if leafy else 0.7)):
                 cell = np.floor(q / size).astype(np.int64) + SHIFT
-                solid.append(np.unique((cell[:, 0] << 42) | (cell[:, 1] << 21) | cell[:, 2]))
+                (veils if m.material in VEILS else solid).append(np.unique((cell[:, 0] << 42) | (cell[:, 1] << 21) | cell[:, 2]))
                 if floor:
                     column = (cell[:, 0] << 21) | cell[:, 2]
                     top = tallest(column, q[:, 1])
@@ -108,13 +109,14 @@ class Scene:
                     heights.append(top[1])
                     if m.name.startswith(PAVED):
                         paved.append(top[0])
-            return solid, paved, columns, heights
+            return solid, paved, columns, heights, veils
 
         with ThreadPoolExecutor(8) as pool:
             for found in pool.map(read, meshes):
-                for kept, more in zip((solid, paved, columns, heights), found, strict=True):
+                for kept, more in zip((solid, paved, columns, heights, veils), found, strict=True):
                     kept += more
         self.solid = np.unique(np.concatenate(solid)) if solid else np.zeros(0, np.int64)
+        self.veils = np.unique(np.concatenate(veils)) if veils else np.zeros(0, np.int64)
         self.paved = np.unique(np.concatenate(paved)) if paved else np.zeros(0, np.int64)
         self.columns, self.heights = tallest(
             np.concatenate(columns) if columns else np.zeros(0, np.int64), np.concatenate(heights) if heights else np.zeros(0)
@@ -131,6 +133,10 @@ class Scene:
     def blocked(self, points):
         cell = self.cells(points)
         return self.held(self.solid, (cell[..., 0] << 42) | (cell[..., 1] << 21) | cell[..., 2])
+
+    def veiled(self, points):
+        cell = self.cells(points)
+        return self.held(self.veils, (cell[..., 0] << 42) | (cell[..., 1] << 21) | cell[..., 2])
 
     def on_road(self, points):
         cell = self.cells(points)
@@ -228,7 +234,8 @@ def crowded(scene, eyes, aims, gap=0.35):
     across, rise = (x.ravel() for x in np.meshgrid(np.linspace(-0.45, 0.45, 7), (-0.08, 0.06, 0.2), indexing="ij"))
     rays = way[:, None] + right[:, None] * across[:, None] + up[:, None] * rise[:, None]
     steps = np.arange(gap * 2, OPEN, gap)
-    return scene.blocked(eyes[:, None, None] + rays[:, :, None] * steps[:, None]).any(2).mean(1)
+    at = eyes[:, None, None] + rays[:, :, None] * steps[:, None]
+    return (scene.blocked(at) | scene.veiled(at)).any(2).mean(1)
 
 
 def pick(course, scene, a, cap, look, least, far):
@@ -246,12 +253,12 @@ def pick(course, scene, a, cap, look, least, far):
     last = np.where(good.any(1), len(idx) - 1 - np.argmax(good[:, ::-1], 1), 0)
     span = s[idx[last]] - s[a]
     outside = (course["radius"][j] < BEND) & (-course["direction"][j] * sign > 0)
-    score = span + 6.0 * outside + 5.0 * course["busy"][j] - height - 0.05 * np.abs(s[j] - s[a] - 0.75 * cap) - CROWD * crowded(scene, eye, course["target"][(a + idx[last]) // 2])
+    score = span + 6.0 * outside + 5.0 * course["busy"][j] - height - 0.05 * np.abs(s[j] - s[a] - 0.75 * cap) - CROWD * np.maximum(crowded(scene, eye, course["target"][a]), crowded(scene, eye, course["target"][(a + idx[last]) // 2]))
     best = int(np.argmax(score))
     if span[best] >= least:
         return eye[best], int(idx[last[best]]), float(share[best, last[best]])
     count = min(len(idx), max(2, int(np.searchsorted(s[idx], s[a] + least)) + 1))
-    best = int(np.argmax(share[:, count - 1] - 0.01 * height))
+    best = int(np.argmax(share[:, count - 1] - 0.01 * height - 0.4 * crowded(scene, eye, course["target"][(a + idx[count - 1]) // 2])))
     return eye[best], int(idx[count - 1]), float(share[best, count - 1])
 
 
