@@ -16,9 +16,10 @@ MODELS = {"modular_electricity_poles": ("pieces_diff",), "modular_chainlink_fenc
 MAPS = ("Diffuse", "nor_dx")
 FONT = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
 FONTS = {
-    "zenmarugothic": ("ZenMaruGothic-Bold.ttf",), "zenkakugothicnew": ("ZenKakuGothicNew-Medium.ttf", "ZenKakuGothicNew-Bold.ttf"), "mplus1p": ("MPLUS1p-Black.ttf",),
+    "zenmarugothic": ("ZenMaruGothic-Bold.ttf",), "zenkakugothicnew": ("ZenKakuGothicNew-Medium.ttf", "ZenKakuGothicNew-Bold.ttf"), "mplus1p": ("MPLUS1p-Black.ttf",), "mplusrounded1c": ("MPLUSRounded1c-Regular.ttf",),
     "mochiypopone": ("MochiyPopOne-Regular.ttf",), "yujiboku": ("YujiBoku-Regular.ttf",), "archivonarrow": ("ArchivoNarrow[wght].ttf",),
 }
+TERMS = {"mplusrounded1c": "METADATA.pb"}
 
 
 def download(url):
@@ -65,4 +66,4 @@ def fetch_all(cache, get=download):
     for family, files in FONTS.items():
         for name in files:
             fetch(FONT + f"{family}/{urllib.parse.quote(name)}", cache / "fonts" / name, get=get)
-        fetch(FONT + f"{family}/OFL.txt", cache / "fonts" / f"OFL-{family}.txt", get=get)
+        fetch(FONT + f"{family}/{TERMS.get(family, 'OFL.txt')}", cache / "fonts" / f"OFL-{family}.txt", get=get)

@@ -85,7 +85,7 @@ CREDITS AND DATA
 - Distant hills: made from GSI Tiles (elevation tiles), Geospatial Information Authority of Japan. https://maps.gsi.go.jp/development/ichiran.html
 - Textures, fittings and grass: Poly Haven (CC0). https://polyhaven.com/
 - Leaves: ambientCG (CC0). https://ambientcg.com/
-- Lettering on signs: Zen Maru Gothic, Zen Kaku Gothic New, M PLUS 1p, Mochiy Pop One, Yuji Boku and Archivo Narrow (SIL Open Font License 1.1)
+- Lettering on signs: Zen Maru Gothic, Zen Kaku Gothic New, M PLUS 1p, M PLUS Rounded 1c, Mochiy Pop One, Yuji Boku and Archivo Narrow (SIL Open Font License 1.1)
 
 These organisations have not checked or endorsed this track. This is an unofficial track and is not affiliated with Kunos Simulazioni.
 
