@@ -15,6 +15,9 @@ track, layout, models, cars, seconds, out = sys.argv[1], sys.argv[2], sys.argv[3
 laps = sys.argv[7] if len(sys.argv) > 7 else "1"
 if b"acs.exe" in subprocess.run(["tasklist"], capture_output=True, check=True).stdout:
     raise SystemExit("RUNNING")
+slots = int(json.loads((GAME / "content/tracks" / track / "ui" / layout / "ui_track.json").read_text(encoding="utf-8"))["pitboxes"])
+if cars > slots:
+    raise SystemExit(f"{cars} cars, {slots} pit boxes")
 models = models.split(",")
 skins = {m: sorted(x.name for x in (GAME / "content/cars" / m / "skins").iterdir()) for m in models}
 race = DOCS / "cfg" / "race.ini"
