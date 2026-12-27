@@ -89,3 +89,38 @@ def test_a_car_stops_at_everything_it_can_reach(row):
     made, hits = structures.gathered([structures.Thing(kind, np.array(points, float), base, high, style, facing)], Flat(), (0, 0))
     seen, felt = (np.concatenate([part[0] for part in parts])[:, [0, 2]] for parts in ([p for group in made.values() for p in group], hits))
     assert (np.abs(seen.min(0) - felt.min(0)) < 0.75).all() and (np.abs(seen.max(0) - felt.max(0)) < 0.75).all()
+
+
+def corner(name, ring, high=1.0):
+    ring = np.array(ring, float)
+    k = np.arange(1, len(ring) - 1)
+    return Mesh(name, np.c_[ring[:, 0], np.full(len(ring), high), ring[:, 1]], np.zeros((len(ring), 2)), np.c_[np.zeros(len(k), int), k, k + 1], "m")
+
+
+def area(meshes):
+    return sum(np.linalg.norm(np.cross(m.points[m.triangles][:, 1] - m.points[m.triangles][:, 0], m.points[m.triangles][:, 2] - m.points[m.triangles][:, 0]), axis=1).sum() / 2 for m in meshes)
+
+
+def test_a_narrowing_sliver_between_a_yard_and_a_walk_is_paved():
+    walk = corner("1ROAD_PLAIN_000", [[0, 0], [10, 0], [10, 2], [0, 2]])
+    yard = corner("1ROAD_SIDE_000", [[0, 2], [10, 2.7], [10, 8], [0, 8]], 1.02)
+    ground = plate("1GROUND_000", 12.0, 13, 1.03)
+    made = cover.joined([walk, yard, ground])
+    assert 3.2 < area(made) < 6.6
+    points = np.concatenate([m.points for m in made])
+    points = points[(points[:, 0] > 0) & (points[:, 0] < 10)]
+    assert (points[:, 1] > 1.03).all() and points[:, 1].max() < 1.05
+
+
+def test_an_even_strip_of_grass_and_a_steep_bank_stay_as_they_are():
+    walk = corner("1ROAD_PLAIN_000", [[0, 0], [10, 0], [10, 2], [0, 2]])
+    assert cover.joined([walk, corner("1ROAD_SIDE_000", [[0, 2.6], [10, 2.6], [10, 8], [0, 8]])]) == []
+    assert cover.joined([walk, corner("1ROAD_SIDE_000", [[0, 2], [10, 2.7], [10, 8], [0, 8]], 2.5)]) == []
+
+
+def test_clearing_the_ground_never_opens_a_hole_beside_the_paving():
+    yard = corner("1ROAD_SIDE_000", [[1.03, 1.03], [6.97, 1.03], [6.97, 6.97], [1.03, 6.97]])
+    ground = plate("1GROUND_000", 10.0, 41, 1.05)
+    out = cover.Floor(cover.cleared([yard, ground]), None)
+    x, z = np.meshgrid(np.arange(0.51, 9.5, 0.037), np.arange(0.51, 9.5, 0.037))
+    assert np.isfinite(out.sample(x + ORIGIN[0], ORIGIN[1] - z)).all()

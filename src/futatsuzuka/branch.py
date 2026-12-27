@@ -120,7 +120,8 @@ class Extension:
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]
-        meshes = parts.tiled(cover.cleared(meshes))
+        meshes = cover.cleared(meshes)
+        meshes = parts.tiled(meshes + cover.joined(meshes))
         meshes += seams(floor, getattr(plan, "SEAMS", ()))
         for mesh in meshes:
             mesh.name += f"_{self.name[:2]}"
