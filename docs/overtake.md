@@ -60,6 +60,8 @@ TRACK
 
 ![Drugstore on Nagatabashi-dori](images/course-drugstore.jpg)
 
+![Bunkanomori junction](images/course-bunkanomori.jpg)
+
 ![Bend on the loop](images/course-loop-bend.jpg)
 
 ![Forest on the loop](images/course-loop-forest.jpg)

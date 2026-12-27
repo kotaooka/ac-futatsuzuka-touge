@@ -11,7 +11,7 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 ![A bend below a stone retaining wall](docs/images/course-stone-wall.jpg)
 
 - Track name: Futatsuzuka Pass (folder `ko_futatsuzuka_pass`)
-- Roads: the pass, about 1.4 km (falling 54 m, 7.6 to 10.2 m wide for most of its length); the main road, about 3.1 km; Nagatabashi-dori and the climb back to the pass, about 3.0 km
+- Roads: the pass, about 1.4 km (falling 54 m, 7.6 to 10.2 m wide for most of its length); the main road, about 3.1 km; Nagatabashi-dori and the climb back to the pass, about 3.3 km
 - Summer scenery
 
 | Layout | How it runs | Timed | Cars |
@@ -26,7 +26,7 @@ Every road can be driven in every layout.
 
 ## Course map
 
-The arrows show the direction of Full Lap. Full Lap Reverse goes the other way.
+The arrows show the direction of Full Lap, and the graph shows its elevation. Full Lap Reverse goes the other way.
 
 ![Map of the whole course](docs/images/course-map.jpg)
 
@@ -72,6 +72,9 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 <tr>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="The drugstore on Nagatabashi-dori" width="100%"><br>The drugstore on Nagatabashi-dori</td>
 <td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="Fuel station at night" width="100%"><br>Fuel station at night</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="Bunkanomori junction on Nagatabashi-dori" width="100%"><br>Bunkanomori junction on Nagatabashi-dori</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="A bend on the way up to the pass" width="100%"><br>A bend on the way up to the pass</td>

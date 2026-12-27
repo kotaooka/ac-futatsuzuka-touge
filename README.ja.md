@@ -11,7 +11,7 @@
 ![石積みの擁壁の下のカーブ](docs/images/course-stone-wall.jpg)
 
 - コース名：Futatsuzuka Pass（フォルダ名 `ko_futatsuzuka_pass`）
-- 道：二ツ塚峠 約 1.4 km（標高差 54 m、道幅はほとんどの区間で 7.6〜10.2 m）、秋川街道 約 3.1 km、永田橋通りから峠へ上がる道 約 3.0 km
+- 道：二ツ塚峠 約 1.4 km（標高差 54 m、道幅はほとんどの区間で 7.6〜10.2 m）、秋川街道 約 3.1 km、永田橋通りから峠へ上がる道 約 3.3 km
 - 季節は夏
 
 | レイアウト | 走り方 | 計測 | 台数 |
@@ -26,7 +26,7 @@
 
 ## コース図
 
-矢印は Full Lap の進む向きです。Full Lap Reverse は逆に回ります。
+矢印は Full Lap の進む向き、下の図はその高低です。Full Lap Reverse は逆に回ります。
 
 ![コースの全体図](docs/images/course-map.jpg)
 
@@ -72,6 +72,9 @@
 <tr>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="永田橋通りの薬局" width="100%"><br>永田橋通りの薬局</td>
 <td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="夜のガソリンスタンド" width="100%"><br>夜のガソリンスタンド</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="ふもとから峠へ上がるカーブ" width="100%"><br>ふもとから峠へ上がるカーブ</td>
