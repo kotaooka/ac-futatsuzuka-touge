@@ -18,7 +18,7 @@ The real place: [see it on Google Maps](https://www.google.com/maps?q=35.7576,13
 |---|---|---|---|
 | Downhill | From the T-junction to the Y-junction in the left lane | 1.26 km | 4 |
 | Uphill | From the Y-junction to the T-junction in the left lane | 1.26 km | 4 |
-| Kayakubo | Free roam from the convenience store car park by the Kayakubo junction, made for online meets | The downhill of the pass only | 17 |
+| Kayakubo | Free roam from the convenience store car park by the Kayakubo junction, made for online meets | The downhill of the pass only | 18 |
 | Full Lap | Laps of the main road, the pass downhill and Nagatabashi-dori, using the whole width of the road | 7.6 km a lap | 12 |
 | Full Lap Reverse | The Full Lap the other way round: Nagatabashi-dori, the pass uphill and the main road | 7.6 km a lap | 12 |
 
