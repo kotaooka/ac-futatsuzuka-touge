@@ -172,7 +172,7 @@ def facilities(font):
     out["large_permit"] = permit
     ahead = plate(font, (512, 1280), LEMON, [("大型車両通行禁止", 208, 78, 116, INK), ("（許可車両を除く）", 92, 370, 74, INK)])
     ImageDraw.Draw(ahead).polygon([(370, 58), (282, 196), (312, 196), (312, 1080), (428, 1080), (428, 196), (458, 196)], fill=BLUE)
-    write(ahead, font, "700m先構内道路につき", 370, 150, 80, WHITE)
+    write(ahead, font, "700m先構内道路につき", 370, 150, 73, WHITE)
     write(ahead, font, "日　の　出　町", 256, 1136, 34, INK, upright=False)
     write(ahead, font, "ご理解とご協力をお願いします", 256, 1188, 32, INK, upright=False, width=440)
     write(ahead, font, "通り抜けの車は徐行してください", 256, 1238, 32, INK, upright=False, width=440)
