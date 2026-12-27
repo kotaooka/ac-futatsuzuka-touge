@@ -371,3 +371,13 @@ def test_no_row_of_trees_stands_where_the_near_ground_is():
     cells = np.arange((len(g) - 1) ** 2)
     points = land.stands(x, y, x * 0.5, cells, np.ones(x.shape), taken=lambda spots: spots[:, 0] < 0)[0]
     assert len(points) and points[:, 0].min() > -2
+
+
+def test_a_lot_does_not_lie_under_another_lot():
+    square = np.array([[0.0, 0.0], [12.0, 0.0], [12.0, 12.0], [0.0, 12.0]])
+    flat = Slope()
+    lots = [(land.lot_parts(s, flat, np.zeros(2)), s) for s in (square, square * [1.0, 0.7] + [6.0, 1.5])]
+    first, second = land.bared(lots)
+    assert len(first[3]) == len(lots[0][0][3])
+    middle = second[0][second[3]].mean(1)
+    assert len(middle) and middle[:, 0].min() > 10.0

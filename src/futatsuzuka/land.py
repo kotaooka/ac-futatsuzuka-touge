@@ -399,9 +399,25 @@ def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
     if floor:
         roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
-    lots = [lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths) for _, kind, k in rows if kind in YARDS]
+    kept = bared([(lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths), k[:, :2]) for _, kind, k in rows if kind in YARDS])
+    lots = [part for part in kept if len(part[3])]
     lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
+
+
+def bared(lots):
+    out = []
+    for i, (part, _) in enumerate(lots):
+        p, uv, normal, tris = part
+        flat = np.c_[p[:, 0], -p[:, 2]]
+        hidden = np.zeros(len(tris), bool)
+        for _, shape in lots[:i]:
+            if (flat.min(0) > shape.max(0)).any() or (flat.max(0) < shape.min(0)).any():
+                continue
+            under = inside_polygon(flat, shape)
+            hidden |= under[tris].all(1) & inside_polygon(flat[tris].mean(1), shape)
+        out.append((p, uv, normal, tris[~hidden]))
+    return out
 
 
 class Below:
@@ -480,19 +496,21 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     made = {}
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     plain = {name: knots[:, :2] for name, kind, knots in rows if kind == "plain"}
-    for name, kind, knots in rows:
+    from . import pavement
+
+    free, _ = pavement.loose(rows)
+    yards = []
+    for i, (name, kind, knots) in enumerate(rows):
         if kind == "plain":
             continue
         if kind in YARDS:
             part = lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes)
             if not np.isfinite(part[0]).all():
                 raise ValueError(f"{name}: the ground has no height under part of it")
-            made.setdefault(YARDS[kind], []).append(part)
+            yards.append((YARDS[kind], part, knots[:, :2]))
             continue
         if kind.startswith("kerbwalk"):
-            from . import pavement
-
-            for key, parts in pavement.parts(kind, knots, floor or under, origin).items():
+            for key, parts in pavement.parts(kind, knots, floor or under, origin, tuple(free[i])).items():
                 made.setdefault(key, []).extend(parts)
             continue
         if kind == "brickwalk":
@@ -515,6 +533,9 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
             out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
+    for (key, *_), part in zip(yards, bared([(part, shape) for _, part, shape in yards]), strict=True):
+        if len(part[3]):
+            made.setdefault(key, []).append(part)
     for key in YARDS.values():
         if key in made:
             made[key] = tucked(made[key], shapes, origin)

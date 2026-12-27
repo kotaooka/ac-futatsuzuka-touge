@@ -23,6 +23,10 @@ PAINT = 0.004
 DRAIN = 22.0
 BRIM = 0.3
 CLEAR = 0.6
+NOSE = 0.7
+TAPER = 1.5
+MEET = 0.35
+TOUCH = 0.6
 
 
 def pair(knots):
@@ -116,10 +120,10 @@ def outline(knots):
     return np.asarray(knots, float)[:, :2]
 
 
-def painted(line, side, ground, origin):
+def painted(line, side, ground, origin, free=(False, False)):
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
     out = []
-    for start in np.arange(0.4, run[-1] - DASH, DASH + GAP):
+    for start in np.arange(NOSE + 0.1 if free[0] else 0.4, run[-1] - DASH - (NOSE if free[1] else 0), DASH + GAP):
         at = np.linspace(start, start + DASH, 5)
         piece = np.stack([np.interp(at, run, line[:, k]) for k in range(3)], -1)
         if piece[:, 2].min() < 0.07:
@@ -139,11 +143,98 @@ def painted(line, side, ground, origin):
     return out
 
 
-def surface(front, back, side, wide, at, ground, origin):
+def loose(rows):
+    strips = [(i, pair(knots)) for i, (_, kind, knots) in enumerate(rows) if kind in KINDS]
+    ends = [(i, k, (front[k, :2] + back[k, :2]) / 2) for i, (front, back, *_) in strips for k in (0, -1)]
+    rings = [np.asarray(knots, float)[:, :2] for _, kind, knots in rows if kind == "brickwalk"]
+    out, met = {i: [True, True] for i, _ in strips}, []
+    for a, (i, k, spot) in enumerate(ends):
+        for b, (j, other, there) in enumerate(ends):
+            if i != j and np.hypot(*(spot - there)) < MEET:
+                out[i][k] = False
+                met += [((i, k), (j, other))] if a < b else []
+        if any(footpath.beside(spot[None], p, q)[0] < TOUCH for ring in rings for p, q in zip(ring, np.roll(ring, -1, 0), strict=True)):
+            out[i][k] = False
+    return out, met
+
+
+def eased(rows):
+    free, met = loose(rows)
+    made = {i: pair(rows[i][2]) for i in free}
+
+    def bent(i, k, column, level, reach, lower=False):
+        front, back, *_, at = made[i]
+        line = (front, back)[column]
+        gap = np.clip((at if k == 0 else at[-1] - at) / min(reach, at[-1] / 2), 0, 1)
+        share = 1 - gap * gap * (3 - 2 * gap)
+        new = line[:, 2] + (level - line[k, 2]) * share
+        line[:, 2] = np.minimum(new, line[:, 2]) if lower else new
+
+    for (i, k), (j, other) in met:
+        for column in (0, 1):
+            level = (made[i][column][k, 2] + made[j][column][other, 2]) / 2
+            bent(i, k, column, level, TAPER)
+            bent(j, other, column, level, TAPER)
+    for i, ends in free.items():
+        for k in (0, -1):
+            if ends[k]:
+                bent(i, k, 1, min(made[i][0][k, 2] + 0.01, made[i][1][k, 2]), TAPER, True)
+    return [(name, kind, np.r_[made[i][0], made[i][1][::-1]] if i in made else knots) for i, (name, kind, knots) in enumerate(rows)]
+
+
+def nose(run, corner):
+    left = np.clip(corner - run, 0, corner)
+    return corner - np.sqrt(np.maximum(corner**2 - left**2, 0))
+
+
+def rounded(front, back, side, wide, at, free):
+    corner = [min(NOSE, wide[k] * 0.4, at[-1] * 0.2) if ends else 0.0 for k, ends in zip((0, -1), free, strict=True)]
+    turn = 1 - np.cos(np.radians(np.linspace(0, 90, 7)))
+    stone = footpath.STONE
+
+    def stations(edge):
+        first = [edge + (corner[0] - edge) * turn] if free[0] else [[0.0]]
+        last = [at[-1] - edge - (corner[1] - edge) * turn[::-1]] if free[1] else [[at[-1]]]
+        low, high = first[0][-1], last[0][0]
+        inner = at[(at > low + 0.1) & (at < high - 0.1)]
+        return np.concatenate([first[0], inner, last[0]])
+
+    def laid(run, edge):
+        lines = [np.stack([np.interp(run, at, line[:, k]) for k in range(line.shape[1])], -1) for line in (front, back, side)]
+        inset = np.zeros(len(run))
+        for size, ends, gap in zip(corner, free, (run, at[-1] - run), strict=True):
+            if ends:
+                inset = np.maximum(inset, nose(gap - edge, size - edge))
+        return *lines, np.interp(run, at, wide), inset
+
+    top_run, rim_run = stations(stone), stations(0.0)
+    f, b, s, w, inset = laid(top_run, stone)
+    top = (f, b, s, w, top_run, inset + stone)
+    f, _, s, w, inset = laid(rim_run, 0.0)
+    pieces, sides, places = [f[:, :2] + s * inset[:, None]], [s], [np.c_[rim_run, inset]]
+    for k, ends in ((0, free[0]), (-1, free[1])):
+        if ends:
+            off = np.linspace(inset[k], w[k], max(round((w[k] - inset[k]) / 0.25), 1) + 1)[1:]
+            line = f[k, :2] + s[k] * off[:, None]
+            way = f[1 if k == 0 else -1, :2] - f[0 if k == 0 else -2, :2]
+            way = way - s[k] * (way @ s[k])
+            inner = np.tile(way / np.hypot(*way) * (1 if k == 0 else -1), (len(off), 1))
+            block = (line, inner, np.c_[np.full(len(off), rim_run[k]), off])
+            if k == 0:
+                pieces, sides, places = ([part[::-1], *old] for part, old in zip(block, (pieces, sides, places), strict=True))
+            else:
+                pieces, sides, places = ([*old, part] for part, old in zip(block, (pieces, sides, places), strict=True))
+    line, inner, place = (np.concatenate(part) for part in (pieces, sides, places))
+    normal = footpath.inward(line)
+    return top, line, normal * np.sign((normal * inner).sum(1).mean()), place
+
+
+def surface(front, back, side, wide, at, ground, origin, inset=None):
     low = ground.sample(*(front[:, :2] + origin).T)
     first, last = low + front[:, 2] + LIFT, low + back[:, 2] + LIFT
-    share = np.linspace(0, 1, 5)[None]
-    off = footpath.STONE + (wide[:, None] - footpath.STONE) * share
+    start = np.full(len(at), footpath.STONE) if inset is None else inset
+    off = start[:, None] + (wide - start)[:, None] * np.linspace(0, 1, 5)
+    share = (off - footpath.STONE) / (wide[:, None] - footpath.STONE)
     plan = front[:, None, :2] + side[:, None] * off[..., None]
     rough = ground.sample((plan[..., 0] + origin[0]).ravel(), (plan[..., 1] + origin[1]).ravel()).reshape(off.shape)
     z = first[:, None] + (last - first)[:, None] * share
@@ -159,10 +250,22 @@ def surface(front, back, side, wide, at, ground, origin):
     return top, hardware.wound(lip.reshape(-1, 3), band.reshape(-1, 2), out, hardware.lattice(len(lip), 2))
 
 
-def ended(front, back, side, ground, origin):
+def rimmed(front, back, wide, at, line, place, ground, origin):
+    run, off = place.T
+    here = np.stack([np.interp(run, at, front[:, k]) for k in range(3)], -1)
+    low = ground.sample(*(here[:, :2] + origin).T)
+    share = np.clip((off - footpath.STONE) / (np.interp(run, at, wide) - footpath.STONE), 0, 1)
+    under = ground.sample(*(line + origin).T)
+    high = low + here[:, 2] + (np.interp(run, at, back[:, 2]) - here[:, 2]) * share
+    return np.c_[line, np.maximum(high - under, 0.012)]
+
+
+def ended(front, back, side, ground, origin, free=(False, False)):
     out = []
     low = ground.sample(*(front[:, :2] + origin).T)
     for i, sign in ((0, -1), (-1, 1)):
+        if free[i]:
+            continue
         way = np.array([side[i, 1], -side[i, 0]])
         run = front[1 if i == 0 else -1, :2] - front[0 if i == 0 else -2, :2]
         way = way if way @ run * sign > 0 else -way
@@ -184,14 +287,20 @@ def drains(front, side, at, ground, origin):
     return out
 
 
-def parts(kind, knots, ground, origin=ORIGIN):
+def parts(kind, knots, ground, origin=ORIGIN, free=(False, False)):
     front, back, side, wide, at = pair(knots)
-    top, lip = surface(front, back, side, wide, at, ground, origin)
-    made = {"kerb": [*footpath.kerb(front, side, ground, origin), lip, *ended(front, back, side, ground, origin)], TOPS.get(kind, "plainwalk"): [top]}
+    if any(free):
+        shape, line, inner, place = rounded(front, back, side, wide, at, free)
+        top, lip = surface(*shape[:5], ground, origin, shape[5])
+        kerb = footpath.kerb(rimmed(front, back, wide, at, line, place, ground, origin), inner, ground, origin)
+    else:
+        top, lip = surface(front, back, side, wide, at, ground, origin)
+        kerb = footpath.kerb(front, side, ground, origin)
+    made = {"kerb": [*kerb, lip, *ended(front, back, side, ground, origin, free)], TOPS.get(kind, "plainwalk"): [top]}
     grates = drains(front, side, at, ground, origin)
     if grates:
         made["grate"] = grates
-    paint = painted(front, side, ground, origin) if kind.endswith("orange") else []
+    paint = painted(front, side, ground, origin, free) if kind.endswith("orange") else []
     if paint:
         made["kerb_orange"] = paint
     return made

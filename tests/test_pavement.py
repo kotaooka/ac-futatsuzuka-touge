@@ -53,3 +53,30 @@ def test_the_racing_line_keeps_away_from_the_kerb_of_a_walk():
 
     assert len(lap.barriers([Mesh("1KERB_WALK_000_ak")])) > 0
     assert len(lap.barriers([Mesh("1KERB_000")])) == 0
+
+
+def test_the_end_of_a_walk_is_rounded_and_the_kerb_goes_round_it():
+    front = [(x, 0.0, 0.13) for x in np.arange(0, 21.0)]
+    knots = front + [(x, 2.4, 0.15) for x, _, _ in front[::-1]]
+    made = pavement.parts("kerbwalk", knots, Level(), (0, 0), (True, True))
+    top = np.concatenate([part[0] for part in made["plainwalk"]])
+    kerb = np.concatenate([part[0] for part in made["kerb"]])
+    corner = (kerb[:, 0] < 0.15) & (kerb[:, 2] > -0.15) & (kerb[:, 1] > 0.05)
+    assert not corner.any()
+    assert top[:, 0].min() > pavement.footpath.STONE - 1e-6 and top[:, 0].max() < 20 - pavement.footpath.STONE + 1e-6
+    along = kerb[(np.abs(kerb[:, 0]) < 0.02) & (kerb[:, 1] > 0.1)]
+    assert -along[:, 2].min() > 2.3
+    assert np.isfinite(kerb).all() and np.isfinite(top).all()
+
+
+def test_a_walk_comes_down_at_its_open_end_and_meets_its_neighbour_level():
+    def strip(first, last, rise):
+        front = [(x, 0.0, 0.13) for x in np.arange(first, last + 1.0)]
+        return np.array(front + [(x, 2.0, rise) for x, _, _ in front[::-1]])
+
+    rows = pavement.eased([("a", "kerbwalk", strip(0, 20, 0.30)), ("b", "kerbwalk", strip(20, 40, 0.14))])
+    free, _ = pavement.loose(rows)
+    assert free == {0: [True, False], 1: [False, True]}
+    (_, back_a, *_), (_, back_b, *_) = (pavement.pair(knots) for _, _, knots in rows)
+    assert abs(back_a[-1, 2] - back_b[0, 2]) < 1e-6
+    assert back_a[0, 2] < 0.15 and back_a[len(back_a) // 2, 2] == 0.30

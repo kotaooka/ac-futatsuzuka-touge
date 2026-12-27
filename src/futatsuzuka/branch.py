@@ -51,7 +51,7 @@ class Extension:
                 fine = shop.levelled(fine, thing.points[:, :2] + ORIGIN, thing.base)
         fine = land.lidded(fine, land.lids(folder / "lids.csv"))
         fine, self.things = structures.terraced(fine, self.things)
-        self.paths = land.load(folder / "paved.csv")
+        self.paths = pavement.eased(land.load(folder / "paved.csv"))
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
         strips = [knots for _, kind, knots in self.paths if kind in pavement.KINDS]
         self.road = pavement.lowered(self.plan.fitted(saved["road"], *(ends or [fine])), fine, strips)

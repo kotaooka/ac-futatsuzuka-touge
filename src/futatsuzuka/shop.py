@@ -17,7 +17,7 @@ DOOR = (11.7, 14.3)
 PLATE = 15.3
 OUT = 0.35
 BACK = 8.6
-STRIPES = ((0.07, 0.22, ORANGE), (0.29, 0.55, GREEN), (0.62, 0.75, RED))
+STRIPES = ((0.10, 0.25, ORANGE), (0.37, 0.62, GREEN), (0.75, 0.90, RED))
 RAILS = (1.5, 4.0, 6.4, 8.8, 15.6, 17.6, 19.5)
 FLAGS = (5.0, 7.4, 15.55)
 POSTS = (9.45, 17.2)
@@ -77,10 +77,9 @@ def rounded(extra=0.0, count=13):
     share = np.where(turn > 0, 0.72, 0.28)
     rise = HEAD + 0.28 * tall + share * tall * np.sin(turn) / np.sin(np.radians(80))
     push = BULGE * np.cos(turn) ** 0.45 + extra
-    run = np.r_[0, np.cumsum(np.hypot(np.diff(rise), np.diff(push)))]
     lean = np.gradient(np.c_[push, rise], axis=0)
     normal = np.c_[-lean[:, 1], lean[:, 0]]
-    return rise, push, run / run[-1], normal / np.linalg.norm(normal, axis=1)[:, None]
+    return rise, push, (rise[0] - rise) / (rise[0] - rise[-1]), normal / np.linalg.norm(normal, axis=1)[:, None]
 
 
 def rolled(f, start, stop, along, out, extra=0.0, tile=PANEL):
@@ -92,21 +91,45 @@ def rolled(f, start, stop, along, out, extra=0.0, tile=PANEL):
     return hardware.wound(p.reshape(-1, 3), np.c_[u.ravel(), np.repeat(share, 2)], n, hardware.lattice(len(rise), 2))
 
 
-def cheek(f, spot, face, extra=0.0):
+PLAIN = 0.31
+RIM = 0.045
+
+
+def cheek(f, spot, face, extra=0.0, plain=False):
     rise, push, share, _ = rounded(extra)
     p = np.array([f.at(*spot(o, y)) for y, o in zip(rise, push, strict=True)] + [f.at(*spot(0.0, HEAD)), f.at(*spot(0.0, FASCIA))])
     k = np.arange(len(p) - 1)
     uv = np.c_[np.full(len(p), 0.5), np.r_[share, 1.0, 0.0]]
+    if plain:
+        uv[:, 1] = PLAIN
     middle = np.append(p, p.mean(0)[None], 0)
     fan = np.c_[np.full(len(p), len(p)), np.r_[k, len(p) - 1], np.r_[k + 1, 0]]
-    return hardware.wound(middle, np.r_[uv, [[0.5, 0.5]]], np.tile(face, (len(middle), 1)), fan)
+    return hardware.wound(middle, np.r_[uv, [[0.5, PLAIN if plain else 0.5]]], np.tile(face, (len(middle), 1)), fan)
 
 
 def canopy(f, long):
-    front = rolled(f, lambda o, y: (BRICKS, y, OUT + o), lambda o, y: (long + o, y, OUT + o), f.way, f.out)
-    side = rolled(f, lambda o, y: (long + o, y, OUT + o), lambda o, y: (long + o, y, -CORNER), -f.out, f.way)
-    ends = [cheek(f, lambda o, y: (BRICKS, y, OUT + o), -f.way), cheek(f, lambda o, y: (long + o, y, -CORNER), -f.out)]
-    return [front, side, *ends]
+    x0, x1 = PLATE - BADGE, PLATE + BADGE
+    panels = lambda run: run / max(round(run / PANEL), 1)
+    front = [
+        rolled(f, lambda o, y: (BRICKS, y, OUT + o), lambda o, y: (x0, y, OUT + o), f.way, f.out, tile=panels(x0 - BRICKS)),
+        rolled(f, lambda o, y: (x0, y, OUT + o), lambda o, y: (x1, y, OUT + o), f.way, f.out, tile=x1 - x0),
+        rolled(f, lambda o, y: (x1, y, OUT + o), lambda o, y: (long + o, y, OUT + o), f.way, f.out, tile=panels(long + BULGE - x1)),
+    ]
+    side = rolled(f, lambda o, y: (long + o, y, OUT + o), lambda o, y: (long + o, y, -CORNER), -f.out, f.way, tile=panels(CORNER + OUT + BULGE))
+    ends = [cheek(f, lambda o, y: (BRICKS - 0.014, y, OUT + o), -f.way, plain=True), cheek(f, lambda o, y: (long + o, y, -CORNER - 0.014), -f.out, plain=True)]
+    return [*front, side, *ends]
+
+
+def rims(f, long):
+    over = 0.012
+    out = []
+    for a, b, run, look in (
+        (lambda o, y: (BRICKS - 0.01, y, OUT + o), lambda o, y: (BRICKS + RIM, y, OUT + o), f.way, f.out),
+        (lambda o, y: (long + o, y, RIM - CORNER), lambda o, y: (long + o, y, -CORNER - 0.01), -f.out, f.way),
+    ):
+        first, last = (a, b) if run is f.way else (b, a)
+        out += [rolled(f, a, b, run, look, over), cheek(f, first, -run if run is f.way else run, over), cheek(f, last, run if run is f.way else -run, over)]
+    return out
 
 
 def eaves(f, long, high):
@@ -164,7 +187,7 @@ def store(corners, base, high):
         "roof_flat": [f.level((0, long - BACKED), high + 0.105, (-deep, OUT - BACKED), 1, METRE)],
         "shop_eaves": eaves(f, long, high),
         "sign_shop_plate": [logo],
-        "beam_white": cheeks,
+        "beam_white": [*cheeks, *rims(f, long)],
         "sign_shop_small": [f.pane((x - 0.2, x + 0.2), (1.14, 1.58), 0.013) for x in (middle - 0.65, middle + 0.65)],
         "sign_shop_quiet": [f.pane((0.35, 2.05), (1.0, 1.85), OUT + 0.02)],
         "sign_shop_name": [f.pane((DOOR[0] - 2.2, DOOR[1] + 0.6), (HEAD - 0.52, HEAD - 0.03), 0.075)],
@@ -198,12 +221,12 @@ def store(corners, base, high):
 def lamps(corners, base):
     f = Front(corners, base)
     front = hardware.unit(f.at(0, 0, 1) - f.at(0, 0, 0))
-    return [(f.at(x, HEAD - 0.1, OUT + 0.3), hardware.unit(front * 0.75 - UP * 0.66), 165, 26, 0.065) for x in np.linspace(BRICKS + 1.5, f.long - 1.5, 5)]
+    return [(f.at(x, HEAD - 0.1, OUT + 0.3), hardware.unit(front * 0.75 - UP * 0.66), 165, 26, 0.04) for x in np.linspace(BRICKS + 1.5, f.long - 1.5, 5)]
 
 
 def tower_lamps(foot, high, face, turned):
     side = np.cross(UP, turned)
-    return [(foot + UP * (high - 1.1) + look * k * 0.6, look * k, 170, 14, 0.03) for look in (face,) for k in (-1, 1)] + [(foot + side * 0.7 + UP * 2.45 + turned * k * 0.5, turned * k, 170, 11, 0.02) for k in (-1, 1)]
+    return [(foot + UP * (high - 1.1) + look * k * 0.6, look * k, 170, 14, 0.02) for look in (face,) for k in (-1, 1)] + [(foot + side * 0.7 + UP * 2.45 + turned * k * 0.5, turned * k, 170, 11, 0.014) for k in (-1, 1)]
 
 
 def levelled(dem, ring, base, inset=0.5, deep=0.15):
@@ -344,10 +367,10 @@ def pipes(foot, high=0.8, style=""):
 
 def pictures(picture, blend_noise):
     out = {}
-    band = Image.new("RGB", (256, 256), WHITE)
+    band = Image.new("RGB", (512, 512), WHITE)
     for low, high, ink in STRIPES:
-        ImageDraw.Draw(band).rectangle([0, int(low * 256), 256, int(high * 256)], fill=ink)
-    ImageDraw.Draw(band).rectangle([0, 0, 1, 256], fill=(150, 150, 146))
+        ImageDraw.Draw(band).rectangle([10, round(low * 512), 501, round(high * 512)], fill=ink)
+    ImageDraw.Draw(band).rectangle([0, 0, 2, 512], fill=(150, 150, 146))
     out["shop_band"] = band
     film = Image.new("RGB", (512, 64), (226, 228, 224))
     pen = ImageDraw.Draw(film)

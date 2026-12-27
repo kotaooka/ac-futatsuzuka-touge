@@ -437,12 +437,6 @@ def boards(fitted, bold, black, narrow, brush):
     fitted(clinic, black, "P", 256, 760, 190, white)
     fitted(clinic, bold, "専用駐車場", 256, 930, 80, white, 460)
     out["clinic_sign"] = clinic
-    way = Image.new("RGB", (512, 2048), (246, 206, 24))
-    for k, letter in enumerate("通学路あり"):
-        fitted(way, black, letter, 256, 190 + 250 * k, 240, (24, 60, 150))
-    for k, letter in enumerate("速度落とせ"):
-        fitted(way, black, letter, 256, 1460 + 125 * k, 120, (206, 36, 40))
-    out["school_way"] = way
     stop = Image.new("RGB", (1024, 512), (234, 234, 228))
     fitted(stop, bold, "無断駐車・無断進入", 512, 110, 96, (30, 30, 34), 940)
     fitted(stop, black, "立入禁止", 512, 310, 230, (196, 32, 36), 940)

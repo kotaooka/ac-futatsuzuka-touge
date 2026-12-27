@@ -7,6 +7,7 @@ from .crossing import SHAPES, TIP
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
 BROWN, ZINC = (46, 34, 30), (176, 178, 176)
 STONE, SKY, CRIMSON = (118, 118, 116), (24, 92, 160), (190, 24, 36)
+LEMON = (236, 226, 62)
 HALL, CEMETERY, GARDEN, HOME, CORPORATION, LANDFILL = "ひのき斎場", "ひのき霊園", "メモリーガーデンパーク", "山の音の家", "山の音会", "谷津沢処分場"
 STORE = "エイト‐イレブン"
 TURNED = "ー〜"
@@ -169,13 +170,17 @@ def facilities(font):
     ImageDraw.Draw(permit).rectangle([410, 30, 480, 994], fill=BLUE)
     write(permit, font, "ここから構内道路につき", 445, 60, 66, WHITE)
     out["large_permit"] = permit
-    ahead = plate(font, (256, 1024), (228, 220, 40), [], (228, 220, 40))
-    ImageDraw.Draw(ahead).polygon([(150, 24), (24, 150), (76, 150), (76, 800), (224, 800), (224, 150), (240, 150)], fill=BLUE)
-    write(ahead, font, "700m", 150, 200, 58, WHITE, upright=False)
-    write(ahead, font, "先構内道路につき", 150, 250, 62, WHITE)
-    write(ahead, font, "通り抜けの車は徐行", 128, 880, 30, INK, upright=False, width=230)
-    write(ahead, font, "日の出町", 128, 950, 40, INK, upright=False)
+    ahead = plate(font, (512, 1280), LEMON, [("大型車両通行禁止", 208, 78, 116, INK), ("（許可車両を除く）", 92, 370, 74, INK)])
+    ImageDraw.Draw(ahead).polygon([(370, 58), (282, 196), (312, 196), (312, 1080), (428, 1080), (428, 196), (458, 196)], fill=BLUE)
+    write(ahead, font, "700m先構内道路につき", 370, 150, 80, WHITE)
+    write(ahead, font, "日　の　出　町", 256, 1136, 34, INK, upright=False)
+    write(ahead, font, "ご理解とご協力をお願いします", 256, 1188, 32, INK, upright=False, width=440)
+    write(ahead, font, "通り抜けの車は徐行してください", 256, 1238, 32, INK, upright=False, width=440)
     out["yard_ahead"] = ahead
+    out["school_way"] = plate(font, (512, 1120), LEMON, [("通学路あります", 368, 40, 142, BLUE), ("速度を落として下さい", 150, 40, 100, CRIMSON)])
+    out["walk_care"] = plate(font, (512, 1120), LEMON, [
+        ("歩行者に注意", 256, 90, 68, INK, {**flat, "width": 420}), ("この先カーブ", 256, 190, 68, INK, {**flat, "width": 420}), ("歩く人・自転車が", 256, 420, 60, CRIMSON, {**flat, "width": 430}),
+        ("通ります", 256, 510, 70, CRIMSON, flat), ("ゆっくり", 256, 620, 96, CRIMSON, flat), ("走ってください", 256, 730, 62, CRIMSON, {**flat, "width": 430}), ("日の出町", 256, 960, 56, INK, flat)])
     out["way_in"] = entrance(font)
     home = plate(font, (1024, 805), (240, 240, 236), [
         ("社会福祉法人 ひのき会", 512, 74, 62, WHITE, flat), ("特別養護老人ホーム", 512, 214, 66, INK, flat), ("ひのきの里", 512, 350, 140, (24, 110, 100), flat),
@@ -765,7 +770,7 @@ def boards(font):
     lime = (22, 112, 74)
     mark = store_mark()
     face = Image.new("RGB", (1536, 1024), WHITE)
-    face.paste(store_mark(512, framed=False).resize((960, 960), Image.LANCZOS), (288, 10))
+    face.paste(store_mark(512, framed=False).resize((960, 960), Image.LANCZOS), (288, 31))
     out["shop_plate"] = face.resize((512, 512), Image.LANCZOS)
     pop, black, bold = (kin(font, style) for style in ("pop", "black", "bold"))
     pill = Image.new("RGB", (512, 256), WHITE)
