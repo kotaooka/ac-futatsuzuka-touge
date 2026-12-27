@@ -71,14 +71,7 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="The drugstore on Nagatabashi-dori" width="100%"><br>The drugstore on Nagatabashi-dori</td>
-<td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="Fuel station at night" width="100%"><br>Fuel station at night</td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="Bunkanomori junction on Nagatabashi-dori" width="100%"><br>Bunkanomori junction on Nagatabashi-dori</td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="A bend on the way up to the pass" width="100%"><br>A bend on the way up to the pass</td>
-<td width="50%"><img src="docs/images/course-loop-forest.jpg" alt="A bend in the cedar forest" width="100%"><br>A bend in the cedar forest</td>
+<td width="50%"><img src="docs/images/course-bunkanomori.jpg" alt="Bunkanomori junction on Nagatabashi-dori" width="100%"><br>Bunkanomori junction on Nagatabashi-dori</td>
 </tr>
 </table>
 

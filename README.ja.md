@@ -71,14 +71,7 @@
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="永田橋通りの薬局" width="100%"><br>永田橋通りの薬局</td>
-<td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="夜のガソリンスタンド" width="100%"><br>夜のガソリンスタンド</td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="ふもとから峠へ上がるカーブ" width="100%"><br>ふもとから峠へ上がるカーブ</td>
-<td width="50%"><img src="docs/images/course-loop-forest.jpg" alt="杉林の中のカーブ" width="100%"><br>杉林の中のカーブ</td>
+<td width="50%"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
 </tr>
 </table>
 
