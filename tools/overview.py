@@ -1,9 +1,10 @@
+import json
 import pickle
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import (
     distance_transform_edt,
     gaussian_filter,
@@ -15,29 +16,45 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from futatsuzuka import land, track
-from futatsuzuka.grid import ORIGIN
+from futatsuzuka.grid import ORIGIN, to_plane
 
 CACHE = ROOT / "cache"
-WEST, EAST, SOUTH, NORTH = -1800, 800, -1960, 760
-WIDE, STRIP = 1600, 330
+WEST, EAST, SOUTH, NORTH = -1720, 720, -1900, 680
+WIDE, RIM, FOOT = 1520, 40, 300
 BIG = 2
-INK, NIGHT, LIGHT, DIM = (13, 20, 23), (9, 14, 17), (238, 243, 240), (160, 178, 177)
-PASS, BACK, MAIN = (255, 92, 46), (255, 196, 61), (214, 232, 236)
-SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0) and GSI Tiles. Road position: © OpenStreetMap contributors (ODbL)"
+PAPER, INK, GREY = (252, 251, 246), (34, 34, 34), (110, 110, 106)
+BROWN, WATER, WOOD, HOUSE, ROAD = (186, 146, 104), (132, 178, 206), (226, 234, 212), (190, 186, 178), (168, 166, 160)
+RED = (208, 38, 32)
+SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0) and GSI Tiles. Roads, rivers and buildings: © OpenStreetMap contributors (ODbL)"
 JUNCTIONS = (
-    ("二ツ塚峠", "T-junction / Downhill start", (3, 530), (1, 0)),
-    ("Y-junction", "Uphill start", (24, -556), (1, 0)),
-    ("かやくぼ", "Kayakubo", (-1400, -1372), (1, -1.1)),
+    ("二ツ塚峠", "T-junction, Downhill start", (3, 530), (1, 0)),
+    ("Y字路", "Y-junction, Uphill start", (24, -556), (1, 0)),
+    ("かやくぼ", "Kayakubo", (-1400, -1372), (1, -1)),
     ("坂本", "Sakamoto", (-1171, -704), (1, 0)),
-    ("玉の内", "Tamanouchi", (-767, -420), (1, -1.1)),
+    ("玉の内", "Tamanouchi", (-767, -420), (1, -1)),
     ("西平井", "Nishihirai", (147, -1684), (0, -1)),
-    ("文化の森入口", "Bunkanomori", (281, -1658), (1, -0.8)),
+    ("文化の森入口", "Bunkanomori", (281, -1658), (1, -1)),
 )
-SHOPS = (("Convenience store", (-1452, -1408), (-1, -1)), ("Fuel", (236, -1640), (0, 1)), ("Fuel", (-20, -1680), (0, 1)), ("Pharmacy", (-318, -1606), (0, -1)))
+SHOPS = (("Convenience store", (-1452, -1408), (-1, -1)), ("Fuel", (236, -1640), (0, 1)), ("Fuel", (-20, -1680), (0, 1.4)), ("Pharmacy", (-318, -1606), (0, -1)))
+NAMES = (("秋川街道", (-1238, -935), -80), ("永田橋通り", (-690, -1465), 8), ("平井川", (-1025, -1690), 0))
+MINOR = {"secondary": 7, "primary": 7, "tertiary": 6, "unclassified": 4, "residential": 4, "service": 3}
 
 
-def face(size, name="ZenKakuGothicNew-Bold.ttf"):
-    return ImageFont.truetype(str(CACHE / "fonts" / name), size * BIG)
+def face(size, weight="Medium"):
+    return ImageFont.truetype(str(CACHE / "fonts" / f"ZenKakuGothicNew-{weight}.ttf"), int(size * BIG))
+
+
+def ways():
+    out = {}
+    for name in ("osm.json", "osm_akigawa.json"):
+        found = json.loads((CACHE / name).read_text(encoding="utf-8"))["elements"]
+        spots = {e["id"]: (e["lat"], e["lon"]) for e in found if e["type"] == "node"}
+        for e in found:
+            if e["type"] == "way" and e.get("tags"):
+                at = np.array([spots[n] for n in e["nodes"] if n in spots])
+                if len(at) > 1:
+                    out[e["id"]] = (e["tags"], np.stack(to_plane(at[:, 0], at[:, 1]), -1).reshape(-1, 2) - ORIGIN)
+    return list(out.values())
 
 
 def ground(step):
@@ -71,76 +88,87 @@ def contours(z, step, every, wide):
     return np.clip(wide - off / np.maximum(np.hypot(dx, dy), 0.05) / step + 0.5, 0, 1)
 
 
-def terrain(z, step, roads):
-    dy, dx = np.gradient(gaussian_filter(z, 1.2), step)
-    light = (1 + 0.9 * dx + 0.9 * dy) / np.sqrt(1 + dx**2 + dy**2) / np.sqrt(2.62)
-    tall = np.clip((z - 165) / 190, 0, 1)[..., None]
-    base = np.array([20, 35, 38]) * (1 - tall) + np.array([42, 74, 68]) * tall
-    picture = base * (0.3 + 1.25 * np.clip(light, 0, 1.1))[..., None]
+def relief(z, step):
+    dy, dx = np.gradient(gaussian_filter(z, 2), step)
+    light = (1 + 0.6 * dx + 0.6 * dy) / np.sqrt(1 + dx**2 + dy**2) / np.sqrt(1.72)
+    steep = np.clip((gaussian_filter(np.hypot(dx, dy), 14) - 0.16) / 0.16, 0, 1)[..., None]
+    picture = np.array(PAPER) * (1 - steep) + np.array(WOOD) * steep
+    picture = picture * (0.80 + 0.20 * np.clip(light / 0.76, 0, 1.0))[..., None]
     picture = np.stack([zoom(picture[..., k], BIG, order=1) for k in range(3)], -1)
-    fine = zoom(gaussian_filter(z, 2.5), BIG, order=1)
-    lines = np.maximum(0.20 * contours(fine, step / BIG, 10, 0.7), 0.42 * contours(fine, step / BIG, 50, 1.1))[..., None]
-    picture = picture * (1 - lines) + np.array([150, 205, 190]) * lines
-    mask = Image.new("L", picture.shape[1::-1], 255)
-    pen = ImageDraw.Draw(mask)
-    for road in roads:
-        pen.line([((x - WEST) / step * BIG, (NORTH - y) / step * BIG) for x, y in road], fill=0, width=3)
-    away = distance_transform_edt(np.asarray(mask) > 0) * step / BIG
-    keep = (0.42 + 0.58 * np.exp(-((away / 420) ** 2)))[..., None]
-    return picture * keep + np.array(INK) * (1 - keep)
+    fine = zoom(gaussian_filter(z, 3), BIG, order=1)
+    lines = np.maximum(0.5 * contours(fine, step / BIG, 10, 0.6), 0.85 * contours(fine, step / BIG, 50, 1.2))[..., None]
+    return picture * (1 - lines) + np.array(BROWN) * lines
 
 
-def heads(road, gap=430.0):
+def stroke(draw, line, colour, wide):
+    draw.line(line, fill=colour, width=int(wide))
+    for x, y in line:
+        draw.ellipse([x - wide / 2, y - wide / 2, x + wide / 2, y + wide / 2], fill=colour)
+
+
+def words(draw, spot, text, font, fill=INK, anchor="la", edge=3):
+    draw.text(spot, text, font=font, fill=fill, anchor=anchor, stroke_width=edge * BIG, stroke_fill=PAPER)
+
+
+def turned(image, spot, text, font, angle, fill):
+    wide, high = (int(v) + 16 * BIG for v in font.getbbox(text)[2:])
+    label = Image.new("RGBA", (wide, high), (*PAPER, 0))
+    ImageDraw.Draw(label).text((wide / 2, high / 2), text, font=font, fill=fill, anchor="mm", stroke_width=3 * BIG, stroke_fill=PAPER)
+    label = label.rotate(angle, Image.BICUBIC, expand=True)
+    image.paste(label, (int(spot[0] - label.width / 2), int(spot[1] - label.height / 2)), label)
+
+
+def heads(road, gap=520.0):
     walked = length(road)
-    for s in np.arange(gap / 2, walked[-1], gap):
+    for s in np.arange(gap / 2, walked[-1] - 120, gap):
         a, b = (np.array([np.interp(q, walked, road[:, k]) for k in (0, 1)]) for q in (s - 8, s + 8))
         yield (a + b) / 2, (b - a) / np.hypot(*(b - a))
-
-
-def words(draw, spot, text, font, fill, anchor="la", edge=3):
-    draw.text(spot, text, font=font, fill=fill, anchor=anchor, stroke_width=edge * BIG, stroke_fill=INK)
-
-
-def tagged(draw, x, y, top, under, side, big, small):
-    right, down = side
-    left = {1: x + 17 * BIG, 0: x, -1: x - 17 * BIG}[right]
-    anchor = {1: "l", 0: "m", -1: "r"}[right]
-    high = y - 21 * BIG - down * 27 * BIG
-    if right == 0:
-        high = y + 13 * BIG
-    words(draw, (left, high), top, big, LIGHT, anchor + "a")
-    words(draw, (left, high + 27 * BIG), under, small, DIM, anchor + "a", 2)
 
 
 def profile(draw, parts, heights, box):
     left, top, right, bottom = box
     whole = sum(length(p)[-1] for p, _ in parts)
-    low, high = 160, 320
+    low, high = 160, 310
     put = lambda s, h: (left + s / whole * (right - left), bottom - (h - low) / (high - low) * (bottom - top))
-    small = face(15)
-    for h in (180, 220, 260, 300):
+    small = face(14)
+    for h in (200, 250, 300):
         y = put(0, h)[1]
-        draw.line([(left, y), (right, y)], fill=(38, 52, 55), width=BIG)
-        draw.text((left - 10 * BIG, y), f"{h}", font=small, fill=DIM, anchor="rm")
-    start = 0.0
+        draw.line([(left, y), (right, y)], fill=(214, 211, 202), width=BIG)
+        draw.text((left - 8 * BIG, y), f"{h}", font=small, fill=GREY, anchor="rm")
+    start, joins = 0.0, []
     for (road, colour), z in zip(parts, heights, strict=True):
         s = length(road) + start
-        line = [put(a, b) for a, b in zip(s, z, strict=True)]
-        draw.polygon([(line[0][0], bottom), *line, (line[-1][0], bottom)], fill=tuple(int(c * 0.30 + n * 0.70) for c, n in zip(colour, NIGHT, strict=True)))
-        draw.line(line, fill=colour, width=5 * BIG, joint="curve")
+        draw.line([put(a, b) for a, b in zip(s, z, strict=True)], fill=colour, width=(5 if colour == RED else 3) * BIG, joint="curve")
+        joins.append((start, z[0]))
         start = s[-1]
+    for (s, h), name in zip(joins, ("かやくぼ", "二ツ塚峠", "Y字路"), strict=True):
+        x, y = put(s, h)
+        draw.line([(x, y), (x, bottom)], fill=GREY, width=BIG)
+        words(draw, (x + (4 * BIG if s == 0 else 0), y - (18 if s == 0 else 9) * BIG), f"{name} {h:.0f} m", face(15), INK, "ls" if s == 0 else "ms", 2)
+    draw.line([(left, bottom), (right, bottom)], fill=INK, width=BIG)
     for k in range(int(whole / 1000) + 1):
         x = put(k * 1000, low)[0]
-        draw.line([(x, bottom), (x, bottom + 7 * BIG)], fill=DIM, width=BIG)
-        draw.text((x, bottom + 11 * BIG), f"{k} km", font=small, fill=DIM, anchor="ma")
+        draw.line([(x, bottom), (x, bottom + 6 * BIG)], fill=INK, width=BIG)
+        draw.text((x, bottom + 9 * BIG), f"{k} km" if k else "0", font=small, fill=GREY, anchor="ma")
     return whole
 
 
-def stroke(draw, line, colour, wide):
-    r = wide / 2
-    draw.line(line, fill=colour, width=wide)
-    for x, y in line:
-        draw.ellipse([x - r, y - r, x + r, y + r], fill=colour)
+def surroundings(draw, at):
+    found = ways()
+    for tags, line in found:
+        if "building" in tags and len(line) > 2:
+            draw.polygon(at(line), fill=HOUSE)
+        elif tags.get("natural") == "water" and len(line) > 2:
+            draw.polygon(at(line), fill=WATER)
+    for tags, line in found:
+        wide = {"river": 7, "stream": 3}.get(tags.get("waterway"))
+        if wide:
+            stroke(draw, at(even(line, 6.0, 1.0)), WATER, wide * BIG)
+    for edge, colour in ((2, ROAD), (0, (255, 255, 255))):
+        for tags, line in found:
+            wide = MINOR.get(tags.get("highway"))
+            if wide:
+                stroke(draw, at(line), colour, (wide + edge) * BIG)
 
 
 def main(out):
@@ -154,73 +182,77 @@ def main(out):
     down = even(home if near(home[0], up[-1]) < near(home[-1], up[-1]) else home[::-1])
     back = even(loop[::-1] if near(loop[-1], down[-1]) < near(loop[0], down[-1]) else loop)
     join = int(np.argmin(np.hypot(*(up - back[-1]).T)))
-    parts = ((up[join:], MAIN), (down, PASS), (back, BACK))
-    picture = terrain(z, step, (up, down, back))
-    high = picture.shape[0]
-    image = Image.new("RGB", (WIDE * BIG, high + STRIP * BIG), NIGHT)
-    image.paste(Image.fromarray(picture.clip(0, 255).astype(np.uint8)), (0, 0))
+    parts = ((up[join:], INK), (down, RED), (back, INK))
+    sheet = Image.fromarray(relief(z, step).clip(0, 255).astype(np.uint8))
     at = lambda p: [((x - WEST) / step * BIG, (NORTH - y) / step * BIG) for x, y in p]
-    glow = Image.new("RGB", image.size)
-    pen = ImageDraw.Draw(glow)
+    draw = ImageDraw.Draw(sheet)
+    surroundings(draw, at)
+    for road, colour in (*parts, (up[: join + 1], INK)):
+        stroke(draw, at(road), PAPER, (16 if colour == RED else 13) * BIG)
+    stroke(draw, at(up[: join + 1]), GREY, 4 * BIG)
     for road, colour in parts:
-        pen.line(at(road), fill=tuple(int(c * (0.75 if colour == PASS else 0.42)) for c in colour), width=30 * BIG, joint="curve")
-    glow = glow.resize((image.size[0] // 4, image.size[1] // 4)).filter(ImageFilter.GaussianBlur(7 * BIG)).resize(image.size, Image.BILINEAR)
-    image = Image.fromarray((255 - (255 - np.asarray(image, np.uint16)) * (255 - np.asarray(glow, np.uint16)) // 255).astype(np.uint8))
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([0, high, image.size[0], image.size[1]], fill=NIGHT)
-    stroke(draw, at(up[: join + 1]), INK, 14 * BIG)
-    stroke(draw, at(up[: join + 1]), (120, 140, 143), 6 * BIG)
-    for road, _ in parts:
-        stroke(draw, at(road), INK, 17 * BIG)
-    for road, colour in parts:
-        stroke(draw, at(road), colour, (12 if colour == PASS else 9) * BIG)
+        stroke(draw, at(road), colour, (10 if colour == RED else 7) * BIG)
     for road, colour in parts:
         for spot, way in heads(road):
             side = np.array([-way[1], way[0]])
-            draw.polygon(at([spot + way * 25, spot - way * 17 + side * 22, spot - way * 7, spot - way * 17 - side * 22]), fill=LIGHT, outline=INK, width=2 * BIG)
-    big, small, shop = face(24), face(17), face(17)
+            room = [min(np.hypot(*(road - (spot + side * 34 * k + way * 30 * e)).T).min() for e in (-1, 0, 1)) for k in (1, -1)]
+            spot = spot + side * (34 if room[0] >= room[1] - 1 else -34)
+            draw.line(at([spot - way * 30, spot + way * 24]), fill=colour, width=3 * BIG)
+            draw.polygon(at([spot + way * 40, spot + way * 12 + side * 11, spot + way * 12 - side * 11]), fill=colour)
+    for text, spot, angle in NAMES:
+        turned(sheet, at([spot])[0], text, face(19), angle, (70, 120, 156) if text.endswith("川") else INK)
     for name, spot, side in SHOPS:
         (x, y), = at([spot])
-        draw.rounded_rectangle([x - 6 * BIG, y - 6 * BIG, x + 6 * BIG, y + 6 * BIG], 2 * BIG, fill=(120, 205, 190), outline=INK, width=2 * BIG)
-        spot = {1: (x + 14 * BIG, y), 0: (x, y - side[1] * 20 * BIG), -1: (x - 14 * BIG, y + 4 * BIG)}[side[0]]
-        words(draw, spot, name, shop, (150, 218, 205), {1: "lm", 0: "mm", -1: "rm"}[side[0]], 2)
-    for name, under, spot, side in JUNCTIONS:
+        draw.rectangle([x - 5 * BIG, y - 5 * BIG, x + 5 * BIG, y + 5 * BIG], fill=INK, outline=PAPER, width=BIG)
+        words(draw, (x + side[0] * 4 * BIG, y - side[1] * 19 * BIG), name, face(15), INK, "rm" if side[0] else "mm", 2)
+    for name, under, spot, (right, down_) in JUNCTIONS:
         (x, y), = at([spot])
-        r = 9 * BIG
-        draw.ellipse([x - r, y - r, x + r, y + r], fill=INK, outline=LIGHT, width=4 * BIG)
-        tagged(draw, x, y, name, under, side, big, small)
-    left = 56 * BIG
-    words(draw, (left - 3 * BIG, 40 * BIG), "二ツ塚峠", face(92), LIGHT)
-    words(draw, (left, 158 * BIG), "FUTATSUZUKA PASS", face(37), PASS)
-    draw.text((left, 210 * BIG), "Hinode, Tokyo", font=face(21), fill=DIM)
-    lengths = {MAIN: "3.1 km", PASS: "1.4 km", BACK: "3.3 km"}
-    for k, (name, colour) in enumerate((("Futatsuzuka Pass", PASS), ("Nagatabashi-dori and the climb back", BACK), ("Main road (Akigawa-kaido)", MAIN))):
-        y = (276 + k * 38) * BIG
-        draw.line([(left, y), (left + 44 * BIG, y)], fill=colour, width=9 * BIG)
-        words(draw, (left + 60 * BIG, y), lengths[colour], face(20), LIGHT, "lm", 2)
-        words(draw, (left + 134 * BIG, y), name, face(20), (190, 204, 202), "lm", 2)
-    y = (276 + 3 * 38) * BIG
-    draw.polygon([(left + 32 * BIG, y), (left + 10 * BIG, y - 10 * BIG), (left + 16 * BIG, y), (left + 10 * BIG, y + 10 * BIG)], fill=LIGHT)
-    words(draw, (left + 60 * BIG, y), "Direction of Full Lap", face(20), (190, 204, 202), "lm", 2)
-    x, y = image.size[0] - 62 * BIG, 72 * BIG
-    draw.polygon([(x, y - 30 * BIG), (x + 13 * BIG, y + 14 * BIG), (x, y + 5 * BIG), (x - 13 * BIG, y + 14 * BIG)], fill=LIGHT)
-    draw.text((x, y + 20 * BIG), "N", font=face(20), fill=LIGHT, anchor="ma")
-    long = 500 / step * BIG
-    x, y = image.size[0] - 56 * BIG, high - 34 * BIG
-    draw.line([(x - long, y - 8 * BIG), (x - long, y), (x, y), (x, y - 8 * BIG)], fill=LIGHT, width=3 * BIG)
-    words(draw, (x - long / 2, y - 12 * BIG), "500 m", face(17), LIGHT, "ms", 2)
+        r = 7 * BIG
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=PAPER, outline=INK, width=3 * BIG)
+        left, high = x + 15 * BIG * right, y - 20 * BIG - down_ * 24 * BIG
+        anchor = "la" if right else "ma"
+        words(draw, (left, high), name, face(21, "Bold"), INK, anchor)
+        words(draw, (left, high + 25 * BIG), under, face(14), GREY, anchor, 2)
+    wide, tall = sheet.size
+    x, y, right, low = 18 * BIG, 18 * BIG, 424 * BIG, 226 * BIG
+    draw.rectangle([x, y, right, low], fill=PAPER, outline=INK, width=BIG)
+    draw.text((x + 18 * BIG, y + 12 * BIG), "二ツ塚峠 コース図", font=face(27, "Bold"), fill=INK)
+    draw.text((x + 18 * BIG, y + 50 * BIG), "Futatsuzuka Pass, Hinode, Tokyo", font=face(16), fill=GREY)
+    for k, (text, colour) in enumerate((("Futatsuzuka Pass  1.4 km", RED), ("Rest of the Full Lap  6.2 km", INK), ("Direction of Full Lap  (7.6 km a lap)", None))):
+        line = y + (96 + k * 30) * BIG
+        if colour:
+            draw.line([(x + 18 * BIG, line), (x + 60 * BIG, line)], fill=colour, width=(10 if colour == RED else 7) * BIG)
+        else:
+            draw.line([(x + 18 * BIG, line), (x + 50 * BIG, line)], fill=INK, width=3 * BIG)
+            draw.polygon([(x + 62 * BIG, line), (x + 46 * BIG, line - 7 * BIG), (x + 46 * BIG, line + 7 * BIG)], fill=INK)
+        draw.text((x + 76 * BIG, line), text, font=face(17), fill=INK, anchor="lm")
+    draw.text((x + 18 * BIG, y + 178 * BIG), "Contour interval 10 m", font=face(14), fill=GREY)
+    x, y = wide - 40 * BIG, 34 * BIG
+    draw.line([(x, y), (x, y + 56 * BIG)], fill=INK, width=2 * BIG)
+    draw.polygon([(x, y - 4 * BIG), (x, y + 22 * BIG), (x - 9 * BIG, y + 22 * BIG)], fill=INK)
+    words(draw, (x, y + 58 * BIG), "N", face(17, "Bold"), INK, "ma", 2)
+    long = 100 / step * BIG
+    x, y = 24 * BIG, tall - 30 * BIG
+    draw.rectangle([x - 8 * BIG, y - 28 * BIG, x + long * 5 + 34 * BIG, y + 16 * BIG], fill=PAPER)
+    for k in range(5):
+        draw.rectangle([x + k * long, y, x + (k + 1) * long, y + 7 * BIG], fill=INK if k % 2 == 0 else PAPER, outline=INK, width=BIG)
+    for k, text in ((0, "0"), (5, "500 m")):
+        draw.text((x + k * long, y - 5 * BIG), text, font=face(14), fill=INK, anchor="ms" if k else "ls")
     heights = []
     for road, _ in parts:
         r, c = ((NORTH - road[:, 1]) / step).astype(int), ((road[:, 0] - WEST) / step).astype(int)
         heights.append(gaussian_filter1d(gaussian_filter(z, 1)[r, c], 8, mode="nearest"))
-    draw.line([(0, high), (image.size[0], high)], fill=(45, 62, 65), width=2 * BIG)
-    draw.text((left, high + 26 * BIG), "FULL LAP  7.6 km", font=face(26), fill=LIGHT)
-    draw.text((left + 250 * BIG, high + 32 * BIG), "Elevation (m), from Kayakubo", font=face(18), fill=DIM)
-    box = (left + 44 * BIG, high + 88 * BIG, image.size[0] - left, high + 252 * BIG)
-    whole = profile(draw, parts, heights, box)
+    image = Image.new("RGB", (wide + 2 * RIM * BIG, tall + (RIM + FOOT) * BIG), PAPER)
+    image.paste(sheet, (RIM * BIG, RIM * BIG))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([RIM * BIG, RIM * BIG, RIM * BIG + wide, RIM * BIG + tall], outline=INK, width=2 * BIG)
+    base = RIM * BIG + tall
+    draw.text((RIM * BIG, base + 22 * BIG), "Full Lap の高低（m）", font=face(18, "Bold"), fill=INK)
+    draw.text((RIM * BIG + 200 * BIG, base + 25 * BIG), "Elevation of the Full Lap", font=face(15), fill=GREY)
+    whole = profile(draw, parts, heights, ((RIM + 38) * BIG, base + 76 * BIG, RIM * BIG + wide, base + 218 * BIG))
     print("lap", round(whole), "m", [round(length(road)[-1]) for road, _ in parts], [(round(float(h.min())), round(float(h.max()))) for h in heights])
-    draw.text((left, image.size[1] - 20 * BIG), SOURCE, font=face(12), fill=DIM, anchor="ls")
-    image.resize((WIDE, image.size[1] // BIG), Image.LANCZOS).save(out, quality=90)
+    draw.text((RIM * BIG, image.size[1] - 16 * BIG), SOURCE, font=face(12), fill=GREY, anchor="ls")
+    image.resize((image.size[0] // BIG, image.size[1] // BIG), Image.LANCZOS).save(out, quality=90)
 
 
 if __name__ == "__main__":
