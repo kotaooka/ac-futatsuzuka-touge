@@ -27,16 +27,16 @@ BROWN, WATER, WOOD, HOUSE, ROAD = (186, 146, 104), (132, 178, 206), (226, 234, 2
 RED = (208, 38, 32)
 SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0) and GSI Tiles. Roads, rivers and buildings: © OpenStreetMap contributors (ODbL)"
 JUNCTIONS = (
-    ("二ツ塚峠", "T-junction, Downhill start", (3, 530), (1, 0)),
-    ("Y字路", "Y-junction, Uphill start", (24, -556), (1, 0)),
-    ("かやくぼ", "Kayakubo", (-1400, -1372), (1, -1)),
-    ("坂本", "Sakamoto", (-1171, -704), (1, 0)),
-    ("玉の内", "Tamanouchi", (-767, -420), (1, -1)),
-    ("西平井", "Nishihirai", (147, -1684), (0, -1)),
-    ("文化の森入口", "Bunkanomori", (281, -1658), (1, -1)),
+    ("Futatsuzuka Pass", "二ツ塚峠  T-junction, Downhill start", (3, 530), (1, 0)),
+    ("Y-junction", "Uphill start", (24, -556), (1, 0)),
+    ("Kayakubo", "かやくぼ", (-1400, -1372), (1, -1)),
+    ("Sakamoto", "坂本", (-1171, -704), (1, 0)),
+    ("Tamanouchi", "玉の内", (-767, -420), (1, -1)),
+    ("Nishihirai", "西平井", (147, -1684), (0, -1)),
+    ("Bunkanomori", "文化の森入口", (281, -1658), (1, -1)),
 )
 SHOPS = (("Convenience store", (-1452, -1408), (-1, -1)), ("Fuel", (236, -1640), (0, 1)), ("Fuel", (-20, -1680), (0, 1.4)), ("Pharmacy", (-318, -1606), (0, -1)))
-NAMES = (("秋川街道", (-1238, -935), -80), ("永田橋通り", (-690, -1465), 8), ("平井川", (-1025, -1690), 0))
+NAMES = (("Akigawa-kaido", (-1238, -935), -80), ("Nagatabashi-dori", (-690, -1465), 8), ("Hirai River", (-1025, -1690), 0))
 MINOR = {"secondary": 7, "primary": 7, "tertiary": 6, "unclassified": 4, "residential": 4, "service": 3}
 
 
@@ -141,10 +141,11 @@ def profile(draw, parts, heights, box):
         draw.line([put(a, b) for a, b in zip(s, z, strict=True)], fill=colour, width=(5 if colour == RED else 3) * BIG, joint="curve")
         joins.append((start, z[0]))
         start = s[-1]
-    for (s, h), name in zip(joins, ("かやくぼ", "二ツ塚峠", "Y字路"), strict=True):
+    for (s, h), name in zip(joins, ("Kayakubo", "Futatsuzuka Pass", "Y-junction"), strict=True):
         x, y = put(s, h)
         draw.line([(x, y), (x, bottom)], fill=GREY, width=BIG)
-        words(draw, (x + (4 * BIG if s == 0 else 0), y - (18 if s == 0 else 9) * BIG), f"{name} {h:.0f} m", face(15), INK, "ls" if s == 0 else "ms", 2)
+        middle = name == "Futatsuzuka Pass"
+        words(draw, (x + (0 if middle else 4 * BIG), y - (18 if s == 0 else 9) * BIG), f"{name} {h:.0f} m", face(15), INK, "ms" if middle else "ls", 2)
     draw.line([(left, bottom), (right, bottom)], fill=INK, width=BIG)
     for k in range(int(whole / 1000) + 1):
         x = put(k * 1000, low)[0]
@@ -200,7 +201,7 @@ def main(out):
             draw.line(at([spot - way * 30, spot + way * 24]), fill=colour, width=3 * BIG)
             draw.polygon(at([spot + way * 40, spot + way * 12 + side * 11, spot + way * 12 - side * 11]), fill=colour)
     for text, spot, angle in NAMES:
-        turned(sheet, at([spot])[0], text, face(19), angle, (70, 120, 156) if text.endswith("川") else INK)
+        turned(sheet, at([spot])[0], text, face(19), angle, (70, 120, 156) if text.endswith("River") else INK)
     for name, spot, side in SHOPS:
         (x, y), = at([spot])
         draw.rectangle([x - 5 * BIG, y - 5 * BIG, x + 5 * BIG, y + 5 * BIG], fill=INK, outline=PAPER, width=BIG)
@@ -216,8 +217,8 @@ def main(out):
     wide, tall = sheet.size
     x, y, right, low = 18 * BIG, 18 * BIG, 424 * BIG, 226 * BIG
     draw.rectangle([x, y, right, low], fill=PAPER, outline=INK, width=BIG)
-    draw.text((x + 18 * BIG, y + 12 * BIG), "二ツ塚峠 コース図", font=face(27, "Bold"), fill=INK)
-    draw.text((x + 18 * BIG, y + 50 * BIG), "Futatsuzuka Pass, Hinode, Tokyo", font=face(16), fill=GREY)
+    draw.text((x + 18 * BIG, y + 12 * BIG), "Futatsuzuka Pass", font=face(29, "Bold"), fill=INK)
+    draw.text((x + 18 * BIG, y + 50 * BIG), "二ツ塚峠  Course map, Hinode, Tokyo", font=face(16), fill=GREY)
     for k, (text, colour) in enumerate((("Futatsuzuka Pass  1.4 km", RED), ("Rest of the Full Lap  6.2 km", INK), ("Direction of Full Lap  (7.6 km a lap)", None))):
         line = y + (96 + k * 30) * BIG
         if colour:
@@ -247,8 +248,7 @@ def main(out):
     draw = ImageDraw.Draw(image)
     draw.rectangle([RIM * BIG, RIM * BIG, RIM * BIG + wide, RIM * BIG + tall], outline=INK, width=2 * BIG)
     base = RIM * BIG + tall
-    draw.text((RIM * BIG, base + 22 * BIG), "Full Lap の高低（m）", font=face(18, "Bold"), fill=INK)
-    draw.text((RIM * BIG + 200 * BIG, base + 25 * BIG), "Elevation of the Full Lap", font=face(15), fill=GREY)
+    draw.text((RIM * BIG, base + 22 * BIG), "Elevation of the Full Lap (m)", font=face(18, "Bold"), fill=INK)
     whole = profile(draw, parts, heights, ((RIM + 38) * BIG, base + 76 * BIG, RIM * BIG + wide, base + 218 * BIG))
     print("lap", round(whole), "m", [round(length(road)[-1]) for road, _ in parts], [(round(float(h.min())), round(float(h.max()))) for h in heights])
     draw.text((RIM * BIG, image.size[1] - 16 * BIG), SOURCE, font=face(12), fill=GREY, anchor="ls")
