@@ -94,3 +94,16 @@ def test_the_workshop_is_open_to_the_road_and_keeps_its_things_under_the_roof():
     everything = np.concatenate([part[0] for parts in made.values() for part in parts])
     assert np.abs(everything[:, 0]).max() < 3.75 and everything[:, 2].max() < 0.6 and everything[:, 2].min() > -9.7
     assert everything[:, 1].max() < 4.1
+
+
+def test_stacked_pipes_have_an_inside_and_ends():
+    a, b = np.array([0.0, 1, 0]), np.array([6.0, 1, 0])
+    parts = plant.hollow(a, b, 0.3, 0.04)
+    seen = np.concatenate([np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]) for p, _, _, f in parts])
+    middle = np.concatenate([p[f].mean(1) for p, _, _, f in parts])
+    kept = np.concatenate([n[f].mean(1) for _, _, n, f in parts])
+    assert ((seen * kept).sum(1) > 0).all()
+    side = np.abs(kept[:, 0]) < 0.5
+    out = (kept * (middle - [0, 1, 0]) * [0, 1, 1]).sum(1)
+    assert (out[side] > 0).any() and (out[side] < 0).any()
+    assert {round(float(x), 2) for x in kept[~side, 0]} == {-1.0, 1.0}

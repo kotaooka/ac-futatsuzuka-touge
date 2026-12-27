@@ -124,3 +124,23 @@ def test_clearing_the_ground_never_opens_a_hole_beside_the_paving():
     out = cover.Floor(cover.cleared([yard, ground]), None)
     x, z = np.meshgrid(np.arange(0.51, 9.5, 0.037), np.arange(0.51, 9.5, 0.037))
     assert np.isfinite(out.sample(x + ORIGIN[0], ORIGIN[1] - z)).all()
+
+
+def square(size, inner):
+    paved = np.ones((size, size), bool)
+    middle = slice((size - inner) // 2, (size + inner) // 2)
+    paved[middle, middle] = False
+    return paved
+
+
+@pytest.mark.parametrize(("wide", "filled"), [(3.0, True), (5.0, False)])
+def test_only_a_small_bare_patch_in_the_paving_is_filled(wide, filled):
+    cells = round(12 / cover.FINE)
+    paved = square(cells, round(wide / cover.FINE))
+    middle = cells // 2
+    assert bool(cover.hollow(paved, paved)[middle, middle]) == filled
+
+
+def test_a_patch_beside_a_road_with_no_yard_stays_bare():
+    paved = square(round(12 / cover.FINE), round(3 / cover.FINE))
+    assert not cover.hollow(paved, np.zeros_like(paved)).any()

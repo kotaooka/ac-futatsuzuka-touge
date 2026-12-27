@@ -26,6 +26,7 @@ WIDE = {"conifer": 0.33, "leafy": 0.66}
 WOODED = (0.64, -2.99, -0.73, 2.0, 2.86)
 STILL = 40.0
 SHRUB = 1.7
+SPRAWL = 0.6
 CROWD = 6
 LEAFY = 0.008
 STEEP = 1.2
@@ -283,7 +284,9 @@ def shrubs(road, shapes, blocks, tall, ground, photo, reach=30.0, seed=12):
     slope = np.hypot(level[0] - level[1], level[2] - level[3]) / 1.6
     green, _ = canopy.greenness(photo, spots, reach=0.8, step=0.4)
     spots = spots[(slope < STEEP) & (green > LEAFY)]
-    return off(spots[~on_paving(road, shapes, spots[:, :2], 0.75)], blocks)
+    spots = spots[~on_paving(road, shapes, spots[:, :2], 0.75)]
+    room = cKDTree(np.concatenate(rims(road, shapes))).query(spots[:, :2])[0]
+    return off(spots[room > SPRAWL * spots[:, 2]], blocks)
 
 
 def vines(road, shapes, blocks, held, ground, reach=16.0, step=0.55, size=1.15, origin=ORIGIN, seed=14):

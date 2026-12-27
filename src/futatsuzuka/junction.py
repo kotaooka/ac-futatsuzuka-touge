@@ -20,18 +20,51 @@ def load(path, origin=ORIGIN):
     return {name: np.array(points) + origin for name, points in json.loads(Path(path).read_text(encoding="utf-8")).items()}
 
 
-def calmed(dem, shapes):
+def calmed(dem, shapes, smooth=SMOOTH, ease=EASE):
     image = Image.new("1", dem.array.shape[::-1])
     for shape in shapes:
         row, col = dem.index(shape[:, 0], shape[:, 1])
         ImageDraw.Draw(image).polygon(list(zip(col.tolist(), row.tolist())), fill=1)
     mask = np.asarray(image)
     good = np.isfinite(dem.array) & mask
-    weight = gaussian_filter(good.astype(float), SMOOTH / dem.cell)
-    soft = gaussian_filter(np.where(good, dem.array, 0).astype(float), SMOOTH / dem.cell) / np.maximum(weight, 1e-6)
-    share = np.clip(distance_transform_edt(mask) * dem.cell / EASE, 0, 1)
+    weight = gaussian_filter(good.astype(float), smooth / dem.cell)
+    soft = gaussian_filter(np.where(good, dem.array, 0).astype(float), smooth / dem.cell) / np.maximum(weight, 1e-6)
+    share = np.clip(distance_transform_edt(mask) * dem.cell / ease, 0, 1)
     out = np.where(good, dem.array * (1 - share) + soft * share, dem.array)
     return Raster(out.astype(np.float32), dem.west, dem.north, dem.cell)
+
+
+def masked(dem, shapes, box=None):
+    top, left, rows, cols = box or (0, 0, *dem.array.shape)
+    image = Image.new("1", (cols, rows))
+    for shape in shapes:
+        row, col = dem.index(shape[:, 0], shape[:, 1])
+        ImageDraw.Draw(image).polygon(list(zip((col - left).tolist(), (row - top).tolist())), fill=1)
+    return np.asarray(image)
+
+
+def rimmed(dem, yards, kept, deep=0.75, out=0.5, least=0.08):
+    array = dem.array.copy()
+    fixed, laid = masked(dem, kept), masked(dem, yards)
+    margin = round((out + 1) / dem.cell)
+    for yard in yards:
+        row, col = dem.index(yard[:, 0], yard[:, 1])
+        top, left = max(int(row.min()) - margin, 0), max(int(col.min()) - margin, 0)
+        rows, cols = min(int(row.max()) + margin + 1, array.shape[0]) - top, min(int(col.max()) + margin + 1, array.shape[1]) - left
+        if rows < 3 or cols < 3:
+            continue
+        window = slice(top, top + rows), slice(left, left + cols)
+        mine = masked(dem, [yard], (top, left, rows, cols))
+        part = array[window]
+        inner = (distance_transform_edt(mine) * dem.cell >= deep) & np.isfinite(part)
+        if not inner.any():
+            continue
+        near = distance_transform_edt(~inner, return_distances=False, return_indices=True)
+        level = gaussian_filter(part[tuple(near)].astype(float), 1.0)
+        band = (mine & ~inner) | ((distance_transform_edt(~mine) * dem.cell <= out) & ~laid[window])
+        share = np.clip((np.abs(level - part) - least) / least, 0, 1) * (band & ~fixed[window])
+        array[window] = np.where(share > 0, part * (1 - share) + level * share, part)
+    return Raster(array, dem.west, dem.north, dem.cell)
 
 
 def raised(points, road, dem, reach=BLEND):

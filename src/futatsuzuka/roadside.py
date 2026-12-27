@@ -431,6 +431,30 @@ def beside_fence(rows, clear=0.37):
     return out
 
 
+GROWN = ("hedge", "thicket", "ivy")
+
+
+def trimmed(road, rows, shapes, room=0.3, least=0.8):
+    out = []
+    for row in rows:
+        if row.kind not in GROWN or row.end <= row.start:
+            out.append(row)
+            continue
+        s = np.linspace(row.start, row.end, max(int((row.end - row.start) / 0.1), 2))
+        left, right = (np.stack([np.interp(s, road.s, side[:, k]) for k in (0, 1)], -1) for side in (road.left, road.right))
+        away = left - right if row.side == "left" else right - left
+        away /= np.hypot(*away.T)[:, None]
+        edge = left if row.side == "left" else right
+        spots = np.stack([edge + away * (offset + more) for offset in (row.offsets.min(), row.offsets.mean(), row.offsets.max()) for more in (-room, 0, room)], 1)
+        free = ~np.any([inside_polygon(spots.reshape(-1, 2), shape).reshape(spots.shape[:2]).any(1) for shape in shapes], 0) if len(shapes) else np.ones(len(s), bool)
+        edges = np.flatnonzero(np.diff(np.r_[False, free, False].astype(int))).reshape(-1, 2)
+        for first, last in edges:
+            start, end = s[first] + (room if first else 0), s[last - 1] - (room if last < len(s) else 0)
+            if end - start >= least:
+                out.append(replace(row, start=float(start), end=float(end)))
+    return out
+
+
 def gathered(road, rows, dem, origin, kit=None):
     made, hits, tops = {}, [], {}
     for row in rows:

@@ -222,6 +222,14 @@ def booth(foot, face, wide=0.92, high=2.25):
     return made
 
 
+def hollow(a, b, radius, thick, sides=16):
+    way = b - a
+    long = np.linalg.norm(way)
+    points, uv, normals, faces = hardware.rod(a, b, radius - thick, sides)
+    ends = [hardware.lathe(at, look, [radius, radius - thick], [0.0, 0.0], sides, u=(0.0, 0.3), v=[0.0, thick / long]) for at, look in ((a, -way), (b, way))]
+    return [hardware.rod(a, b, radius, sides), (points, uv, -normals, faces[:, ::-1]), *ends]
+
+
 def stock(foot, wide, high, style):
     a, b = foot
     way = hardware.unit((b - a) * [1, 0, 1])
@@ -238,7 +246,7 @@ def stock(foot, wide, high, style):
             for k in range(count):
                 off = across * ((k - (count - 1) / 2) * 2 * reach) + UP * (reach + 0.08 + row * reach * 1.74)
                 skew = way * (0.12 * ((k * 7 + row * 3) % 5 - 2))
-                rolls.append(hardware.rod(a + off + skew, b + off + skew, reach * 0.98, 12))
+                rolls += hollow(a + off + skew, b + off + skew, reach * 0.98, reach * 0.14)
         beds = [hardware.block(a + (b - a) * f + UP * 0.0, (across, UP, way), (wide, 0.16, 0.1), uv=(0.5, 0.5), spread=0.3) for f in (0.15, 0.5, 0.85)]
         return {"sash_dark": rolls, "wall_concrete": beds}
     count = max(int(long / 1.9), 1)

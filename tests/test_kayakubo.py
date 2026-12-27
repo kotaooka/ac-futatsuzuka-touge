@@ -233,7 +233,10 @@ def test_the_road_goes_on_past_the_bend_and_joins_the_round_road():
     assert inside_polygon(middle, store).all()
     assert np.hypot(*(np.mean(circuit.BEGIN, 0) - middle[-1])) < 3
     shut = [thing for folder in ("akigawa", "circuit") for thing in structures.load(DATA / folder / "structures.csv") if thing.kind == "closure"]
-    assert min(np.hypot(*(thing.points[:, :2].mean(0) - middle[-1])) for thing in shut) > 100
+    ends = np.concatenate([structures.evened(thing.points, 0.5) for thing in shut])
+    assert not inside_polygon(ends, store).any()
+    way = np.concatenate([np.linspace(a, b, 40) for a, b in itertools.pairwise(middle)])
+    assert min(np.hypot(*(way - spot).T).min() for spot in ends) > 15
 
 
 def test_the_steel_fence_stands_right_behind_the_sidewalk():

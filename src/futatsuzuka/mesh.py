@@ -377,3 +377,8 @@ def split_by_chunk(points, tris, chunk):
                 continue
             out.append((int(c), used, inv.reshape(-1, 3)))
     return out
+
+
+def facing_up(p, tris):
+    turn = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1].sum()
+    return tris if turn > 0 else tris[:, ::-1]

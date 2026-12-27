@@ -115,6 +115,15 @@ def outdoor(at, way, n, flip=1):
     return {"trim_white": [body], "grille": [ring], "sash_dark": [*feet, seam]}
 
 
+def bracket(at, way, n, reach=0.5, drop=0.34):
+    axes = way, UP, n
+    out = []
+    for k in (-0.28, 0.28):
+        root = at + way * k
+        out += [hardware.block(root + n * reach / 2 - UP * 0.02, axes, (0.04, 0.04, reach)), hardware.block(root + n * 0.03 - UP * drop / 2, axes, (0.04, drop, 0.04)), hardware.rod(root + n * 0.03 - UP * (drop - 0.03), root + n * (reach - 0.06) - UP * 0.04, 0.014, 6)]
+    return {"steel": out}
+
+
 def duct(at, n, high=0.95, reach=0.4, radius=0.09):
     turn = np.linspace(0, np.pi / 2 + 0.5, 7)
     bend = [at + UP * (high + np.sin(a) * 0.16) + n * (0.16 - np.cos(a) * 0.16) for a in turn]

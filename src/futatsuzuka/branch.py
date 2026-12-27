@@ -17,6 +17,7 @@ from . import (
     dwelling,
     floors,
     forest,
+    gorge,
     hardware,
     junction,
     kit,
@@ -24,18 +25,23 @@ from . import (
     land,
     parts,
     pavement,
+    plots,
+    river,
     roadside,
     shop,
+    span,
     structures,
     verge,
 )
 from .grid import ORIGIN, Raster
+from .mesh import facing_up
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "cache"
 BRANCHES = {"akigawa": akigawa, "circuit": circuit}
 FELLED = 1.5
-MADE = ("tiles", "areas", "handoff")
+EVEN = 2.0, 0.7
+MADE = ("tiles", "areas", "lands", "handoff")
 
 
 class Extension:
@@ -50,9 +56,15 @@ class Extension:
         for thing in self.things:
             if thing.kind == "store":
                 fine = shop.levelled(fine, thing.points[:, :2] + ORIGIN, thing.base)
-        fine = land.lidded(fine, land.lids(folder / "lids.csv"))
-        fine, self.things = structures.terraced(fine, self.things)
+        lids = land.lids(folder / "lids.csv")
+        fine = land.lidded(fine, lids)
+        rivers = river.load(ROOT / "data" / "rivers.csv")
+        fine = river.carved(fine, rivers.values())
+        self.rivers = self.streams(rivers)
         self.paths = pavement.eased(land.load(folder / "paved.csv"))
+        level = [(knots[:, :2], land.under(knots[:, :2], lids)) for _, kind, knots in self.paths if kind in land.PARKED]
+        fine = junction.calmed(fine, [yard + ORIGIN for yard, own in level if not own], *EVEN)
+        fine, self.things = structures.terraced(fine, self.things)
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
         strips = [knots for _, kind, knots in self.paths if kind in pavement.KINDS]
         fine = pavement.bermed(fine, strips, [*self.shapes, *crossing, *(structures.strip(thing.extra["slab"], 0.3, 0.6, ORIGIN) for thing in self.things if thing.kind == "masonry")], saved["road"])
@@ -60,15 +72,23 @@ class Extension:
         self.lines = self.beside(saved["lines"])
         wide = land.wide(CACHE, area=self.plan.AREA)
         walks = [pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS]
+        laid = [*self.shapes, *crossing, *walks, *floors.corridor(self.road), *(land.outline(kind, knots) for _, kind, knots in self.paths if kind not in pavement.KINDS and kind != "plain"), *(structures.strip(thing.extra["slab"], 1.0, 2.0, ORIGIN) for thing in self.things if thing.kind == "masonry")]
+        fine = plots.tidied(fine, self.things, laid, self.road)
+        fine = land.lidded(fine, [lid for _, own in level for lid in own])
+        fine = junction.rimmed(fine, [yard + ORIGIN for yard, _ in level], [*self.shapes, *crossing, *walks, *floors.corridor(self.road, 0.3)])
+        fine = gorge.propped(fine, self.things, self.kept, self.road)
         fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in (*land.YARDS, "plain") and kind not in pavement.KINDS])
+        fine, self.things = plots.fronted(structures.backed(fine, self.things), self.things, walks, self.road)
         middle = self.road.centre - ORIGIN
         for thing in self.things:
             if thing.kind == "house":
                 thing.extra["far"] = bool(np.hypot(*(middle - thing.points[:, :2].mean(0)).T).min() > dwelling.NEAR_ROAD)
         self.fine = fine
         self.ground = land.Layered(fine, wide)
+        self.gaps = gorge.gaps(self.things)
+        self.below = land.Layered(river.carved(gorge.beneath(fine, self.things, self.kept), rivers.values()), wide)
         self.surface = roadside.load_surface(folder / "surface.csv")
-        self.rows = roadside.load(folder / "roadside.csv")
+        self.rows = roadside.trimmed(self.road, roadside.load(folder / "roadside.csv"), [*self.shapes, *crossing])
         self.marks = verge.load_marks(folder / "marks.csv")
         self.dividers = build.load_dividers(folder / "centreline.csv")
 
@@ -77,6 +97,11 @@ class Extension:
         if not fronts or self.name != "circuit":
             return lines
         return lines | {name: pavement.kept(lines[name] - ORIGIN, np.concatenate(fronts)) + ORIGIN for name in ("left", "right")}
+
+    def streams(self, rivers, split=-1000.0):
+        north = {name: line[:, 1] > split for name, line in rivers.items()}
+        kept = {name: line[north[name]] if self.name == "akigawa" else line[np.convolve(~north[name], [1, 1], "same") > 0] for name, line in rivers.items()}
+        return {name: line for name, line in kept.items() if len(line) > 1}
 
     @property
     def felled(self):
@@ -93,6 +118,20 @@ class Extension:
         return [*self.shapes, *(yard + ORIGIN for yard in yards + structures.forecourts(self.things))]
 
     @property
+    def kept(self):
+        return [*self.shapes, *(land.outline(kind, knots) for _, kind, knots in self.paths if kind in land.YARDS), *(pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS)]
+
+    @property
+    def brooks(self):
+        near = (self.road.centre - ORIGIN)[:, :2]
+        spots = [river.close(line, near) + ORIGIN for line in self.rivers.values()]
+        return [some for some in spots if len(some)]
+
+    @property
+    def opened(self):
+        return [(gap.ring + ORIGIN, gorge.sheet(gap, self.below, self.kept)) for gap in self.gaps]
+
+    @property
     def plan(self):
         return BRANCHES[self.name]
 
@@ -101,7 +140,9 @@ class Extension:
         if not table.exists():
             return None
         far = drawn.Floor(land.outer(CACHE, ground=land.Layered(everywhere, self.ground)))
-        return forest.reached(forest.load(table), self.ground, far, land.around(CACHE))
+        spots, kind, near = forest.load(table)
+        clear = forest.off(np.c_[spots[:, :2], np.arange(len(spots))], homes() + [strip for line in self.rivers.values() for strip in river.strips(line)], 1.0)[:, 2].astype(int)
+        return forest.reached((spots[clear], kind[clear], near[clear]), self.ground, far, land.around(CACHE))
 
     def built(self, home, everywhere):
         plan, side = self.plan, self.plan.side(True)
@@ -109,19 +150,30 @@ class Extension:
         buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house", "store", "premises")]
         slabs = [thing.extra["slab"] for thing in things if thing.kind == "masonry"]
         faces = [structures.strip(slab, 0.3, 0.6, ORIGIN) for slab in slabs]
-        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings + faces, others=[row for row in self.paths if row[1] in land.YARDS], side=side, everywhere=True, area=plan.AREA, faces=[structures.strip(slab, structures.FRONT, 0.05, ORIGIN) for slab in slabs])
+        materials, meshes, textures = build.ground(road, self.lines, self.dividers, self.fine, shapes, self.surface, CACHE, whole_dem=self.ground, rings=buildings + faces, others=[row for row in self.paths if row[1] in land.YARDS], side=side, everywhere=True, area=plan.AREA, faces=[structures.strip(slab, structures.FRONT, structures.CAPPED, ORIGIN) for slab in slabs], below=self.opened, brooks=self.brooks)
         beneath = land.Layered(home, self.ground)
         solid = [m for m in meshes if m.name.startswith("1")]
         yards = [row for row in self.paths if row[1] in land.YARDS]
-        floor = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
+        lower = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
+        paved = build.sheets_of(self.paths, self.ground, ORIGIN, lower, shapes)
+        floor = drawn.Floor(solid + [mesh for mesh in paved if mesh.name.startswith("1")], beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
-        rings = buildings + faces + self.felled + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)
-        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), laid=self.ground, seen=True)
+        rings = homes() + [strip for line in self.rivers.values() for strip in river.strips(line, 0.5)] + [ring + ORIGIN for ring in [*span.outlines(things, 0.4), *(gap.ring for gap in self.gaps)]] + faces + self.felled + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)
+        around = build.scenery(road, divide.Held(divide.Held(self.ground, side), divide.Side(np.array(plan.SURVEYED, float) + ORIGIN, True)), shapes, self.paths, rings, CACHE, rows, floor=floor, buildings=buildings, poles=build.masts(road, rows, things, floor), lines=build.fences(road, rows, things, floor), sheets=plan.SHEETS, area=plan.AREA, far=False, trees=self.trees(everywhere), paved=paved, seen=True)
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]
-        meshes = cover.cleared(meshes)
-        meshes = parts.tiled(meshes + cover.joined(meshes))
+        meshes = parts.tiled(cover.sealed(meshes))
+        middle = (road.centre - ORIGIN)[:, :2]
+        bare = drawn.Floor([m for m in meshes if m.name.startswith("1GROUND")], self.below)
+        rocks = []
+        for name, line in self.rivers.items():
+            meshes += river.surface(name, line, bare, middle)
+            rocks += river.stones(line, river.crossed(line, middle), bare)
+        walls = [part for gap in self.gaps for part in gorge.abutments(gap, floor, self.below)]
+        meshes += parts.merge("1WALL_ABUTMENT", "wall_concrete", walls) if walls else []
+        meshes += parts.merge("RIVER_STONES", "crag", rocks) if rocks else []
+        materials += [build.material(name) for name in ("water", "face_cobble", "crag", "wall_concrete") if name not in {known.name for known in materials}]
         meshes += seams(floor, getattr(plan, "SEAMS", ()))
         for mesh in meshes:
             mesh.name += f"_{self.name[:2]}"
@@ -132,9 +184,10 @@ class Extension:
         return {name: data for name, data in textures.items() if name in used}, materials, meshes
 
 
-def facing_up(p, tris):
-    turn = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1].sum()
-    return tris if turn > 0 else tris[:, ::-1]
+def homes(data=ROOT / "data"):
+    kinds = ("block", "hip", "house", "store", "premises", "office")
+    tables = [data / "structures.csv", *(data / name / "structures.csv" for name in BRANCHES)]
+    return [thing.points[:, :2] + ORIGIN for table in tables for thing in structures.load(table) if thing.kind in kinds and len(thing.points) > 3]
 
 
 def seams(floor, lines, wide=0.7, deep=0.035, origin=ORIGIN):
@@ -199,6 +252,24 @@ def stamp(*things, root=ROOT, cache=CACHE):
             hold.update(f"{path.relative_to(cache)}{size.st_size}{size.st_mtime_ns}".encode())
     hashed(hold, things, {})
     return hold.hexdigest()[:24]
+
+
+def surveyed(name, crossing, ends=(), cache=CACHE):
+    folder = Path(cache) / "lands"
+    folder.mkdir(parents=True, exist_ok=True)
+    inputs = [*(Path(cache) / f"{one}.pkl" for one in BRANCHES), *sorted((ROOT / "data").glob("*.*"))]
+    roads = [hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs]
+    kept = folder / f"{name}_{stamp(name, list(crossing), list(ends), roads, cache=Path(cache))}.pkl"
+    if kept.exists():
+        return read(kept)
+    made = Extension(name, crossing, ends)
+    part = kept.with_suffix(f".{os.getpid()}.part")
+    with open(part, "wb") as file:
+        pickle.dump(made, file, protocol=5)
+    part.replace(kept)
+    for old in sorted(folder.glob(f"{name}_*.pkl"), key=lambda path: path.stat().st_mtime)[:-3]:
+        old.unlink(missing_ok=True)
+    return made
 
 
 def grown(branch, home, everywhere, cache=CACHE):

@@ -193,8 +193,8 @@ def test_no_mark_for_bicycles_touches_a_painted_line():
 
 
 def test_the_sign_with_the_name_of_the_road_stands_along_the_road():
-    sign, = [t for t in structures.load(DATA / "structures.csv") if t.kind == "guide" and t.style == "single"]
-    assert abs(sign.facing - 272) < 10
+    signs = [t for t in structures.load(DATA / "structures.csv") if t.kind == "guide" and t.style == "single"]
+    assert sorted(sign.facing for sign in signs) == [170, 271, 285]
 
 
 def test_a_heap_behind_the_sidewalk_does_not_lift_its_back_edge():

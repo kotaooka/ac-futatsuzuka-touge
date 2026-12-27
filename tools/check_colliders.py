@@ -139,7 +139,7 @@ def main():
     high = p[:, 1] - level(p[:, [0, 2]])
     far = [thing for name in ("akigawa", "circuit") for thing in structures.load(ROOT / "data" / name / "structures.csv")]
     gates = [structures.evened(t.points, 0.05) + ORIGIN for t in structures.load(ROOT / "data" / "structures.csv") if t.kind == "gate"]
-    gates += [structures.evened(t.points, 0.05) + ORIGIN if len(t.points) > 1 else t.points[:, :2] + ORIGIN for t in far if t.kind in ("pipes", "pickets", "garden", "mound", "tower", "signal", "walk", "pole", "guide", "discs", "streetlight", "gantry", "stand", "screen")]
+    gates += [structures.evened(t.points[:, :2], 0.05) + ORIGIN if len(t.points) > 1 else t.points[:, :2] + ORIGIN for t in far if t.kind in ("pipes", "pickets", "garden", "mound", "tower", "signal", "walk", "pole", "guide", "discs", "streetlight", "gantry", "stand", "screen")]
     gates += [land_across(t) + ORIGIN for t in far if t.kind == "notice"]
     gates += [land_across(t, 1.15) + ORIGIN for t in far if t.kind == "guard"]
     inner = [t.points[:, :2] + ORIGIN for t in far if t.kind == "store"]

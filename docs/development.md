@@ -75,10 +75,12 @@ uv run python tools/make.py track --install
   - 点群の無い所の建物は高さを目測で書く。ほかに `graves`（墓石の列）、`solar`（太陽光パネル）、`retaining`（石積み。背後の地面より高くは積まない）
 - `data/structures.csv` の `logs`（丸太の山。`style` は「長さx幅」、`high` は高さ、`facing` は長い辺に直角の向き）・`crate`（赤い枠の木の箱。`base` は幅）・`cones`（コーンの列）・`stand`（町の案内板）は `lumber.py`、`sill`（車の出入り口の低い縁石と側溝。`high` は段の高さ）は `forecourt.py`、`ivy`（柵にからむツタ。`base` は幅）は `yard.py` が作る
 - 航空写真を地面に貼るとき、青い屋根やシートの色は土の色に置き換える（`land.summer`）
-- `data/structures.csv` の `closure`：通行止めのコーンの列。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
+- `data/structures.csv` の `closure`：通行止めのコーンの列。看板は道路工事で使う置き型（折りたたみ脚と重しの土のう）で、地面には挿さない。緑の鉄枠の「車両通行止」（`closing.iron`）と青い樹脂枠の「工事中」（`closing.resin`）を置き、`style` に `right` か `left` を書くと、山形の矢印板（`closing.folded`）をその向きで足す。コーンの間が 4 つ以上ある列には工事の案内板も付く。文面と会社名は架空。`points` は列の両端、`facing` は看板の表が向く方角。交差点の舗装の外に置き、T 字路の東西は 2 組目の矢印より先に置く。看板の絵は `signboards.closed`、作りは `closing.py`
 - `data/paved.csv`：コースの先に続く道（`road`、点は「東:北:幅」）と駐車場など（輪郭の「東:北」）。`lot` はアスファルト、`gravel` は砂利（材質 `gravel`、当たりは `1ROAD_GRAVEL`）、`concrete` はコンクリートの敷地（材質 `yard_concrete`、当たりは `1ROAD_CONCRETE`）、`field` は畑（材質 `soil`、当たりは `1ROAD_SOIL`）、`walkway` は縁石で `land.KERB`（0.15 m）高くした歩道（上面と縁の面、当たりは `1ROAD_WALK`）。施設の入口は、コースの縁まで `lot` か `gravel` を伸ばしてつなぎ、入口にかかる沿道の物（ガードレール・生け垣・縁石）は入口の `s` を外して置く
 
 ### 建物の床と玄関
+
+`data/rivers.csv` は川の線（位置・水面の高さ・幅）。線は OpenStreetMap で探し、水面は標高データから読んだ。`river.py` が地形を川の形に掘り、水面・川底・石を作る。`gorge.py` は、標高データで土手のように埋まっている橋（`bridge` と `deck`）の下をくり抜き、橋台を足す。舗装の形（交差点・歩道・敷地）の所は掘らない。水面の材質 `water` は CSP の `WATER` で映り込みを付ける。CSP が無くても色だけの水面になる。
 
 秋川街道と 1 周の道の建物は、`structures.csv` の `base` をそのまま使わない。点群から出した値は地面の一番低い所より下で、玄関が埋まるため。`floors.py` が読み込みのときに次の順で決める。
 
@@ -158,6 +160,8 @@ AC は、車に一番近い走行ライン（`fast_lane.ai`）の向きと車の
 - 敷地や脇道の舗装が重なる所は、`land.bared` が後の行の下に隠れる面を消す。舗装のあいだに残った土の三角は、航空写真で舗装と分かる所だけを `paved.csv` の `corner_…` で埋める。生け垣・畑・斜面は埋めない
 - 小さな物：`booth`（電話ボックス）、`vending`（自動販売機）、`stock`（資材の山。点は両端、`base` は幅、様式は `pipes`・`forms`）、看板の様式 `school_way`。1 周の道の並木は `data/circuit/trees.csv`
 - 塀と柵の線（`structures.settled`）：点を結んだ線は、角を残して 3 m の幅でならす。足元の高さは、前後 4 m の地面から求めた傾きにそろえる（地面が 0.3 m 以上埋めるときは幅を狭める）。ブロック塀とパネルの段は 0.2 m（ブロック 1 段）ごとで、地面が次の段まで上がった所にだけ付く（`forecourt.stepped`）。ほかの塀は段を付けず、傾きに沿わせる。金網（`net`）は平面の線をならさない。脇道と車の出入口では、行を分けて口を空ける
+- 壁から地面が出ないようにする処理：石垣（`masonry`）は、地面の処理が全部終わった後に `structures.backed` で壁の内側と天端の裏 0.35 m までを足元より低くする。歩道まで 1.5 m 以内の塀は、`plots.fronted` で前の土を歩道の高さまで下げ、下げた分だけ塀を下へ伸ばす
+- 生垣と茂み（`hedge`・`thicket`・`ivy`）は、交差点と脇道の舗装にかかる部分を `roadside.trimmed` で切る。行を分けて書かなくてよい
 - `namestone`（施設名の石。向きは `facing`）、`workshop`（間口の開いた整備工場。点は前の 2 点、`base` は奥行き）
 - `oldpump`：屋根の無い所に残った、使われていない給油機。塀の様式 `stucco` は白い塗り壁。`concrete`・`split`・`slats` に `+pickets` を付けると、上に白い柵が載る
 - `masonry`：土手の前に立てる石積みの擁壁。点は壁の足元、`base` は土手の上の端を探す奥行き（m）。高さと傾きは標高から求め、面から出る土は `structures.terraced` が地形のほうを削る。点に 3 つ目の値を書くと、それが壁の高さ（m）になり、ほぼ垂直に立って後ろを土で埋める（土手のほうが壁より高い所に使う）。様式は `dark`（黒ずんだ谷積み）・`stone`（苔のある谷積み）・`cobble`（丸い川石）・`salmon`（塗り壁）に、`+cap`（コンクリートの笠）・`+pickets`（上の黒い柵）・`+ivy`（上から垂れるツタ）を足す

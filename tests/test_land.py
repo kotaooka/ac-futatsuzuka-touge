@@ -373,11 +373,49 @@ def test_no_row_of_trees_stands_where_the_near_ground_is():
     assert len(points) and points[:, 0].min() > -2
 
 
+def area(part):
+    p, tris = part[0], part[3]
+    return np.abs(np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1]).sum() / 2
+
+
 def test_a_lot_does_not_lie_under_another_lot():
     square = np.array([[0.0, 0.0], [12.0, 0.0], [12.0, 12.0], [0.0, 12.0]])
-    flat = Slope()
-    lots = [(land.lot_parts(s, flat, np.zeros(2)), s) for s in (square, square * [1.0, 0.7] + [6.0, 1.5])]
-    first, second = land.bared(lots)
-    assert len(first[3]) == len(lots[0][0][3])
-    middle = second[0][second[3]].mean(1)
-    assert len(middle) and middle[:, 0].min() > 10.0
+    rows = [("a", "lot", square), ("b", "gravel", square * [1.0, 0.7] + [6.0, 1.5]), ("c", "road", square)]
+    (_, first), (_, second) = land.yards(rows, Slope(), (0, 0))
+    assert area(first) == pytest.approx(144.0, rel=1e-6)
+    assert area(second) == pytest.approx(6.0 * 8.4, rel=1e-6)
+    assert second[0][second[3]][:, :, 0].min() == pytest.approx(12.0, abs=1e-6)
+
+
+def test_a_yard_is_cut_along_the_exact_shape_of_a_bent_junction():
+    yard = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 15.0], [0.0, 15.0]])
+    bent = np.array([[-2.0, -2.0], [22.0, -2.0], [22.0, 3.0], [12.0, 3.0], [10.0, 8.0], [7.0, 5.0], [-2.0, 4.0]])
+    part = land.lot_parts(yard, Slope(), (0, 0))
+    cut = land.carved(part, bent)
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(0.025, 20, 0.05), np.arange(0.025, 15, 0.05)))
+    kept = ~inside_polygon(np.c_[x, y], bent)
+    assert area(cut) == pytest.approx(kept.mean() * 300.0, rel=2e-3)
+    floor = drawn.Floor([Mesh("lane", cut[0], cut[1], cut[3], "lane")], None, (0, 0))
+    seen = np.isfinite(floor.sample(x, y))
+    assert (seen != kept).mean() < 0.004
+    whole = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    assert floor.sample(x[seen], y[seen]) == pytest.approx(whole.sample(x[seen], y[seen]), abs=1e-3)
+
+
+def test_a_yard_meets_the_junction_at_the_same_height():
+    yard = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 15.0], [0.0, 15.0]])
+    mouth = np.array([[-5.0, -5.0], [25.0, -5.0], [25.0, 4.0], [-5.0, 5.0]])
+    ((_, part),) = land.yards([("a", "lot", yard)], Slope(), (0, 0), [mouth], floor=land.Lifted(Slope(), 0.12))
+    x, y = part[0][:, 0], -part[0][:, 2]
+    line = 5.0 - (x + 5.0) / 30.0
+    over = part[0][:, 1] - Slope().sample(x, y)
+    rim = np.abs(y - line) < 1e-3
+    assert rim.sum() > 10 and over[rim] == pytest.approx(0.12, abs=0.006)
+    assert over[y > line + 3.1] == pytest.approx(land.LIFT, abs=1e-6)
+
+
+
+def test_a_yard_with_its_own_lid_is_told_from_the_rest():
+    yard = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], float)
+    whole, corner = (np.c_[yard * size - 0.1, np.full(4, 5.0)] for size in (1.05, 0.3))
+    assert [len(land.under(yard, [lid])) for lid in (whole, corner)] == [1, 0]

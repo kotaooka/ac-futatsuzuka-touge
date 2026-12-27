@@ -90,3 +90,23 @@ def test_a_strip_lies_under_the_joint_of_two_roads():
     turn = np.cross(made.points[made.triangles[:, 1]] - made.points[made.triangles[:, 0]], made.points[made.triangles[:, 2]] - made.points[made.triangles[:, 0]])
     assert (turn[:, 1] > 0).all()
     assert made.points[:, 2].min() < -0.3 and made.points[:, 2].max() > 0.3
+
+
+def test_the_ground_of_a_branch_is_worked_out_once_and_again_after_a_change(tmp_path, monkeypatch):
+    made = []
+
+    def survey(name, crossing, ends):
+        made.append(name)
+        return SimpleNamespace(name=name, crossing=crossing)
+
+    monkeypatch.setattr(branch, "Extension", survey)
+    for one in branch.BRANCHES:
+        (tmp_path / f"{one}.pkl").write_bytes(b"1")
+    ring = np.zeros((3, 2))
+    first = branch.surveyed("akigawa", [ring], cache=tmp_path)
+    again = branch.surveyed("akigawa", [ring], cache=tmp_path)
+    assert made == ["akigawa"] and np.array_equal(first.crossing[0], again.crossing[0])
+    branch.surveyed("akigawa", [ring + 1], cache=tmp_path)
+    (tmp_path / "circuit.pkl").write_bytes(b"2")
+    branch.surveyed("akigawa", [ring], cache=tmp_path)
+    assert len(made) == 3

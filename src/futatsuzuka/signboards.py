@@ -1,7 +1,19 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import fittings, lumber, premises, station
+from . import (
+    corners,
+    crossroads,
+    fittings,
+    lumber,
+    premises,
+    premium,
+    station,
+    wayside_d,
+    wayside_e,
+    wayside_f,
+    wayside_g,
+)
 from .crossing import SHAPES, TIP
 
 YELLOW, INK, WHITE, RED, BLUE = (228, 178, 30), (26, 26, 28), (226, 226, 220), (196, 34, 34), (28, 66, 150)
@@ -242,20 +254,86 @@ def facilities(font):
     return out
 
 
+def upright(image, font, text, x, top, low, high, ink, wide=None, heavy=0):
+    step = (low - top) / len(text)
+    for k, letter in enumerate(text):
+        fitted(image, font, letter, x, top + step * (k + 0.5), high, ink, wide, ((heavy, ink),) if heavy else ())
+
+
+def barred(draw, x, y, r):
+    draw.ellipse([x - r, y - r, x + r, y + r], fill=PLACARD, outline=SIGNAL_RED, width=max(int(r * 0.03), 2))
+    a, b = r * 0.93, r * 0.68
+    draw.ellipse([x - a, y - a, x + a, y + a], fill=SIGNAL_RED)
+    draw.ellipse([x - b, y - b, x + b, y + b], fill=PLACARD)
+    k = (a + b) / 2 * 2**-0.5
+    draw.line([(x - k, y - k), (x + k, y + k)], fill=SIGNAL_RED, width=int(a - b))
+
+
+PLACARD, SIGNAL_RED, SIGNAL_BLUE, FLUOR, REPAIR_BLUE = (232, 233, 230), (206, 30, 28), (34, 52, 132), (212, 226, 32), (0, 74, 158)
+
+
+def placard(font, words, left, right):
+    image = Image.new("RGB", (1100, 2800), PLACARD)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([30, 30, 1069, 2769], outline=SIGNAL_RED, width=26)
+    draw.line([(30, 2440), (1069, 2440)], fill=SIGNAL_RED, width=22)
+    barred(draw, 550, 400, 330)
+    upright(image, font, words, 550, 800, 2390, 330, SIGNAL_RED, 330, 2)
+    upright(image, font, right, 890, 780, 780 + 172 * len(right), 160, SIGNAL_BLUE)
+    upright(image, font, left, 210, 2380 - 172 * len(left), 2380, 160, SIGNAL_BLUE)
+    return image.resize((512, 1024), Image.LANCZOS)
+
+
+def slim(font, black):
+    image = Image.new("RGB", (550, 2600), FLUOR)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([50, 60, 499, 330], outline=INK, width=14)
+    fitted(image, black, "ご迷惑を", 275, 142, 96, INK, 400)
+    fitted(image, black, "おかけします", 275, 250, 96, INK, 410)
+    upright(image, black, "この先", 275, 380, 920, 170, INK, 170)
+    upright(image, black, "工事中", 275, 980, 2350, 410, INK, 410)
+    draw.rectangle([40, 2400, 509, 2500], fill=INK)
+    fitted(image, black, "UNDER CONSTRUCTION", 275, 2450, 60, FLUOR, 430)
+    return image.resize((256, 1024), Image.LANCZOS)
+
+
+def fold(way):
+    image = Image.new("RGB", (2048, 1024), SIGNAL_RED)
+    draw = ImageDraw.Draw(image)
+    tip, wings, r = (290, 512), ((790, 200), (790, 824)), 62
+    for wing in wings:
+        draw.line([tip, wing], fill=PLACARD, width=2 * r)
+        draw.ellipse([wing[0] - r, wing[1] - r, wing[0] + r, wing[1] + r], fill=PLACARD)
+    draw.ellipse([tip[0] - r, tip[1] - r, tip[0] + r, tip[1] + r], fill=PLACARD)
+    draw.polygon([tip, (842, 234), (744, 385), (744, 639), (842, 790)], fill=PLACARD)
+    draw.rectangle([740, 385, 1690, 639], fill=PLACARD)
+    for x in (120, 1928):
+        draw.rounded_rectangle([x - 32, 390, x + 32, 634], 32, fill=(196, 198, 196))
+    image = image.resize((512, 256), Image.LANCZOS)
+    return image if way == "left" else image.transpose(Image.FLIP_LEFT_RIGHT)
+
+
+def repair(font, bold, black):
+    image = Image.new("RGB", (1600, 2040), PLACARD)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([18, 18, 1581, 2021], outline=INK, width=16)
+    draw.rectangle([48, 48, 1551, 210], fill=REPAIR_BLUE)
+    fitted(image, black, "ご迷惑をおかけします", 800, 129, 128, PLACARD, 1360)
+    fitted(image, black, "舗装の傷みを", 800, 420, 220, REPAIR_BLUE, 1300)
+    fitted(image, black, "なおしています", 800, 700, 200, REPAIR_BLUE, 1240)
+    draw.rectangle([90, 860, 1509, 1250], outline=REPAIR_BLUE, width=14)
+    fitted(image, black, "３月３１日まで", 800, 960, 124, REPAIR_BLUE, 1200)
+    fitted(image, black, "時間帯　9：00～17：00", 800, 1145, 124, REPAIR_BLUE, 1240)
+    draw.rounded_rectangle([90, 1310, 1509, 1470], 80, fill=REPAIR_BLUE)
+    fitted(image, black, "舗装補修工事", 800, 1390, 116, PLACARD, 900)
+    for y, head, name in ((1610, "発注者", "道路管理事務所"), (1810, "施工者", "峠道舗装工業株式会社")):
+        fitted(image, bold, head, 260, y, 100, INK, 300)
+        fitted(image, bold, name, 990, y, 100, INK, 980)
+    return image.resize((1024, 1024), Image.LANCZOS)
+
+
 def closed(font):
-    flat = {"upright": False}
-    stop = plate(font, (512, 1303), WHITE, [("車両", 256, 610, 190, RED, flat), ("通行止め", 256, 830, 190, RED, {**flat, "width": 460}), ("CLOSED", 256, 1010, 90, INK, flat)], RED)
-    draw = ImageDraw.Draw(stop)
-    draw.ellipse([106, 90, 406, 390], fill=RED)
-    draw.ellipse([146, 130, 366, 350], fill=WHITE)
-    draw.line([(170, 154), (342, 326)], fill=RED, width=40)
-    works = plate(font, (512, 1303), YELLOW, [("工事中", 256, 330, 160, INK, flat), ("この先", 256, 560, 120, INK, flat), ("通り抜け", 256, 730, 110, INK, {**flat, "width": 450}), ("できません", 256, 880, 110, INK, {**flat, "width": 450})])
-    draw = ImageDraw.Draw(works)
-    for top in (0, 1123):
-        draw.rectangle([0, top, 511, top + 180], fill=YELLOW)
-        for x in range(-180, 512, 128):
-            draw.polygon([(x, top + 180), (x + 180, top), (x + 244, top), (x + 64, top + 180)], fill=INK)
-    return {name: image.resize((512, 1024), Image.LANCZOS) for name, image in (("closed", stop), ("works", works))}
+    return {"fold_left": fold("left"), "fold_right": fold("right"), "closed": placard(font, "車両通行止", "ご協力ください", "工事中につき"), "works": slim(font, kin(font, "black")), "repair": repair(font, kin(font, "bold"), kin(font, "black")), "road_closed": placard(font, "車両通行止", "ご協力ください", "この先")}
 
 
 def concrete():
@@ -375,7 +453,7 @@ def adverts(font):
 
 
 def lamps(font, words, cells=(512, 64), pitch=4, size=50, step=50, gap=20):
-    grid = Image.new("RGB", cells, (15, 15, 17))
+    grid = Image.new("RGB", cells, (0, 0, 0))
     face = ImageFont.truetype(str(font), 120)
     x = (cells[0] - sum(len(text) for text, _ in words) * step - gap * (len(words) - 1)) / 2
     for text, ink in words:
@@ -388,7 +466,7 @@ def lamps(font, words, cells=(512, 64), pitch=4, size=50, step=50, gap=20):
         x += gap
     dots = np.asarray(grid).repeat(pitch, 0).repeat(pitch, 1)
     y, x = np.indices(dots.shape[:2]) % pitch - (pitch - 1) / 2
-    return Image.fromarray(np.where((np.hypot(x, y) < pitch * 0.5)[..., None], dots, 6).astype(np.uint8))
+    return Image.fromarray(np.where((np.hypot(x, y) < pitch * 0.5)[..., None], dots, 0).astype(np.uint8))
 
 
 def wayside(font):
@@ -767,6 +845,11 @@ def store_mark(size=512, framed=True):
     return image.resize((size, size), Image.LANCZOS)
 
 
+def evened(image):
+    size = tuple(2 ** round(np.log2(side)) for side in image.size)
+    return image if size == image.size else image.resize(size, Image.LANCZOS)
+
+
 def boards(font):
     out = {**discs(font), **facilities(font), **closed(font)}
     flat = {"upright": False}
@@ -785,7 +868,6 @@ def boards(font):
     out["dumping"] = dumped(font)
     out["keep_out"] = plate(font, (512, 1024), YELLOW, [("関係者以外", 256, 260, 96, INK, {**flat, "width": 460}), ("立入禁止", 256, 520, 120, RED, {**flat, "width": 470}), ("場内は徐行", 256, 820, 80, INK, {**flat, "width": 440})], INK)
     out["slow_in"] = plate(font, (512, 1024), WHITE, [("徐行", 256, 320, 180, RED, flat), ("SLOW", 256, 620, 110, INK, flat), ("出入口", 256, 860, 96, INK, flat)], (40, 120, 70))
-    out["road_closed"] = plate(font, (256, 1024), YELLOW, [("この先", 128, 50, 110, INK), ("通行止", 128, 460, 150, RED)], INK)
     lime = (22, 112, 74)
     mark = store_mark()
     face = Image.new("RGB", (1536, 1024), WHITE)
@@ -864,4 +946,6 @@ def boards(font):
         out[name] = plate(font, (256, 1024), WHITE, [(words, 128, 60, 172, BLUE)])
     out["push"] = plate(font, (128, 512), WHITE, [("押ボタン式", 64, 34, 84, BLUE)], BLUE)
     out["name"] = plate(font, (1024, 256), WHITE, [("二ツ塚峠", 512, 100, 150, BLUE, flat), ("Futatsuzuka Pass", 512, 212, 54, BLUE, flat)])
-    return out | station.signs(fitted, bold, black, kin(font, "narrow")) | premises.boards(fitted, bold, black, kin(font, "narrow"), kin(font, "brush"))
+    out |= corners.boards(plate, black, kin(font, "brush"))
+    out |= crossroads.boards(entrance(font), fitted, black) | station.signs(fitted, bold, black, kin(font, "narrow")) | premises.boards(fitted, bold, black, kin(font, "narrow"), kin(font, "brush")) | premium.boards(fitted, bold, black, kin(font, "narrow")) | wayside_d.boards(fitted, bold, black, kin(font, "narrow")) | wayside_e.boards(fitted, bold, black) | wayside_f.boards(fitted, bold, black, kin(font, "brush")) | wayside_g.boards(fitted, bold, black, kin(font, "brush"), HALL)
+    return {name: evened(image) for name, image in out.items()}

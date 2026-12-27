@@ -1,3 +1,5 @@
+from itertools import pairwise
+
 import numpy as np
 
 from . import hardware, pavement
@@ -11,6 +13,8 @@ RAIL = 3.6
 PARAPET = 5.55
 EDGE = 5.8
 WALK = 0.2
+JOINT = 1.0
+PLATE = 0.012
 
 
 def framed(path):
@@ -63,9 +67,91 @@ def deck(path, wide, deep, style=""):
     return {{"brick": "brick_walk", "road": "lane"}.get(style, "walk_plain"): [body.pop(top)], "wall_concrete": body}
 
 
+def outlines(things, more=0.0):
+    out = []
+    for thing in things:
+        if thing.kind != "deck":
+            continue
+        path = to_track(thing.points, (0, 0))
+        a, b = (-thing.base / 2, thing.base / 2) if thing.style == "under" else sorted((0.0, thing.base))
+        ring = np.concatenate([shifted(path, a - more, 0), shifted(path, b + more, 0)[::-1]])
+        out.append(np.c_[ring[:, 0], -ring[:, 2]])
+    return out
+
+
+def joints(things, floor, origin, reach=JOINT, most=0.4):
+    out = []
+    for thing in things:
+        if thing.kind != "deck" or thing.style == "under":
+            continue
+        path = to_track(thing.points, (0, 0))
+        side = framed(path)[0]
+        for k, inner in ((0, 1), (-1, -2)):
+            way = hardware.unit((path[k] - path[inner]) * [1, 0, 1])
+            across = np.linspace(0.04, 0.96, 7)[:, None] * thing.base * side[k]
+            near = path[k] - way * 0.12 + across + UP * (0.15 + PLATE)
+            rows = [near]
+            for ahead in np.arange(0.1, reach + 0.01, 0.15):
+                spot = path[k] + way * ahead + across
+                level = floor.sample(spot[:, 0] + origin[0], origin[1] - spot[:, 2])
+                rows.append(np.c_[spot[:, 0], level + PLATE, spot[:, 2]])
+            rows = np.stack(rows)
+            flat = np.abs(rows[1:, :, 1] - near[:, 1]).max(1) < most
+            landed = np.flatnonzero(flat & (np.ptp(rows[1:, :, 1], axis=1) < 0.12))
+            if not len(landed):
+                continue
+            last = landed[min(1, len(landed) - 1)] + 1
+            far = rows[last]
+            share = np.linspace(0, 1, 5)[:, None, None]
+            p = near + (far - near) * share
+            top = np.max([rows[1 : last + 1, :, 1].max(0) - far[:, 1], np.zeros(7)], axis=0)
+            p[1:-1, :, 1] += np.minimum(top, PLATE)
+            run = np.linalg.norm(p - p[:, :1], axis=-1)
+            uv = np.stack([run, np.broadcast_to(np.linalg.norm(p[:, 0] - p[0, 0], axis=-1)[:, None], run.shape)], -1)
+            out.append(hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.shape[0] * p.shape[1], 1)), hardware.lattice(5, 7)))
+    return out
+
+
 def floors(things):
     walks = [deck(to_track(thing.points, (0, 0)), thing.base, thing.high, thing.style) for thing in things if thing.kind == "deck" and thing.style != "under"]
     return [part for made in walks for name in ("walk_plain", "brick_walk", "lane") for part in made.get(name, [])]
+
+
+def balustrade(foot, high, gap=0.13):
+    out = []
+    for at, way in zip(foot, hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1]), strict=True):
+        out.append(hardware.block(at + UP * (high - 0.45) / 2, (way, UP, np.cross(way, UP)), (0.075, high + 0.35, 0.075)))
+    for a, b in pairwise(foot):
+        long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+        axes = (way, hardware.unit(np.cross(np.cross(way, UP), way)), hardware.unit(np.cross(way, UP)))
+        middle = (a + b) / 2
+        out += [hardware.block(middle + UP * y, axes, (long, deep, wide)) for y, deep, wide in ((high, 0.05, 0.13), (high - 0.12, 0.035, 0.04), (0.13, 0.04, 0.045))]
+        count = max(round((long - 0.075) / gap), 1)
+        for f in np.arange(1, count) / count:
+            at = a + (b - a) * f
+            out.append(hardware.block(at + UP * (high + 0.01) / 2, (way, UP, axes[2]), (0.032, high - 0.27, 0.012)))
+    return {"pipe_sky": out}
+
+
+def looped(foot, high, pair=0.16):
+    steel = []
+    ways = hardware.unit(np.gradient(foot, axis=0) * [1, 0, 1])
+    turn = np.linspace(-np.pi / 2, np.pi / 2, 13)
+    top, low = high - 0.1, high * 0.42
+    middle, reach = (top + low) / 2, (top - low) / 2
+    for at, way in zip(foot, ways, strict=True):
+        for k in (-1, 1):
+            post = at + way * k * pair / 2
+            steel.append(hardware.rod(post - UP * 0.2, post + UP * high, 0.03, 12))
+            steel.append(hardware.lathe(post, UP, [0.034, 0.038, 0.034, 0.02, 0.0], [high - 0.005, high + 0.018, high + 0.036, high + 0.048, high + 0.052], 12))
+    for (a, b), (u, v) in zip(pairwise(foot), pairwise(ways), strict=True):
+        a, b = a + u * (pair / 2 + 0.03), b - v * (pair / 2 + 0.03)
+        way = hardware.unit(b - a)
+        bow = np.stack([np.cos(turn), np.sin(turn)], -1) * reach
+        left = a + way * (reach - bow[::-1, :1]) + UP * (middle + bow[::-1, 1:])
+        right = b - way * (reach - bow[:, :1]) + UP * (middle + bow[:, 1:])
+        steel.append(tube(np.concatenate([left, right, left[:1]]), 0.024))
+    return {"pipe_sage": steel}
 
 
 def bridge(path):

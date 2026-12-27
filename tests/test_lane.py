@@ -115,8 +115,8 @@ def surveyed():
     saved, d = pickle.loads((CACHE / "road.pkl").read_bytes()), np.load(CACHE / "dem.npz")
     shapes = list(junction.load(CACHE.parent / "data" / "junctions.json").values())
     dem = junction.calmed(Raster(d["a"], float(d["west"]), float(d["north"]), 0.25), shapes)
-    road, more = junction.joined(saved["road"], dem), make.Extension("akigawa", shapes)
-    linked, round_road = (more.road, more.lines["centre"]), make.Extension("circuit", [*shapes, *more.shapes], (more.ground, dem))
+    road, more = junction.joined(saved["road"], dem), make.surveyed("akigawa", shapes)
+    linked, round_road = (more.road, more.lines["centre"]), make.surveyed("circuit", [*shapes, *more.shapes], (more.ground, dem))
     looped, ground = (round_road.road, round_road.lines["centre"]), land.Layered(more.fine, dem, more.ground)
     return (road, saved["paint"]), linked, looped, ground
 

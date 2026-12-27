@@ -17,6 +17,7 @@ TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop", "kerbwalk_grey":
 KINDS = ("kerbwalk", "kerbwalk_orange", *TOPS)
 STEP = 0.5
 ABOVE = 0.012
+UNEVEN = 0.02
 UNDER = 0.07
 GUTTER = 0.45
 DASH, GAP = 2.0, 1.5
@@ -285,7 +286,7 @@ def surface(front, back, side, wide, at, ground, origin, inset=None):
     plan = front[:, None, :2] + side[:, None] * off[..., None]
     rough = ground.sample((plan[..., 0] + origin[0]).ravel(), (plan[..., 1] + origin[1]).ravel()).reshape(off.shape)
     z = first[:, None] + (last - first)[:, None] * share
-    z[:, 1:] = np.maximum(z, rough + ABOVE)[:, 1:]
+    z[:, 1:] += np.clip(rough + ABOVE - z, 0, UNEVEN)[:, 1:]
     p = np.stack([plan[..., 0], z, -plan[..., 1]], -1)
     n = hardware.unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)))
     n = n * np.sign(n[..., 1:2])

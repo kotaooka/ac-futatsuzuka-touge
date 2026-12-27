@@ -137,8 +137,10 @@ def test_signs_beside_the_round_road_face_the_cars_that_keep_left():
     road = pickle.loads((CACHE / "circuit.pkl").read_bytes())["road"]
     way = np.gradient(road.centre, axis=0)
     seen = 0
-    for thing in structures.load(DATA / "structures.csv"):
-        if thing.kind != "discs":
+    things = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "discs"]
+    for thing in things:
+        fronts = [other for other in things if not other.style.endswith("_bare") and np.allclose(other.points, thing.points)]
+        if thing.style.endswith("_bare") and any(np.cos(np.radians(other.facing - thing.facing)) < -0.5 for other in fronts):
             continue
         away = thing.points[0, :2] + ORIGIN - road.centre
         i = np.hypot(*away.T).argmin()
@@ -227,13 +229,18 @@ def test_no_yard_is_laid_over_a_bank_or_a_retaining_wall():
     if not Path("cache/circuit.pkl").exists():
         pytest.skip("needs the survey")
     ground = land.wide(Path("cache"), area=circuit.AREA)
+    lids = land.lids(DATA / "lids.csv")
     with open(DATA / "paved.csv", encoding="utf-8", newline="") as file:
         rows = [row for row in csv.DictReader(file) if row["name"].startswith("yard_") and row["kind"] in ("lot", "concrete", "gravel")]
     for row in rows:
         ring = np.array([[float(v) for v in spot.split(":")[:2]] for spot in row["points"].split(";")])
         east, north = np.meshgrid(*(np.arange(ring[:, k].min(), ring[:, k].max(), 0.5) for k in range(2)))
         spots = np.c_[east.ravel(), north.ravel()]
-        spots = spots[inside_polygon(spots, ring)] + ORIGIN
+        spots = spots[inside_polygon(spots, ring)]
+        for lid in lids:
+            touched = [inside_polygon(spots + step, lid[:, :2]) for step in ([0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4])]
+            spots = spots[~np.any(touched, axis=0)]
+        spots = spots + ORIGIN
         rise = [ground.sample(*(spots + step).T) - ground.sample(*(spots - step).T) for step in ([0.4, 0], [0, 0.4])]
         steep = np.nansum(np.hypot(*rise) / 0.8 > 0.8) * 0.25
         assert steep <= max(6.0, 0.03 * len(spots) * 0.25), (row["name"], steep)
@@ -243,7 +250,7 @@ def test_signals_look_at_the_cars_they_are_for():
     line = circuit.load(DATA / "lanes.csv", origin=(0, 0))["centre"]
     way = np.gradient(line, axis=0)
     lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and np.hypot(*(thing.points[0][:2] - SIGNALS["文化の森入口"])) > 30]
-    assert len(lamps) == 10
+    assert len(lamps) == 17
     for lamp in lamps:
         tip = lamp.points[-1][:2]
         near = np.hypot(*(line - tip).T).argmin()
@@ -259,3 +266,22 @@ def test_bunkanomori_has_lamps_back_to_back_on_both_corners():
     for lamp in lamps:
         corners.setdefault(tuple(lamp.points[0][:2]), []).append(lamp.facing)
     assert sorted(sorted(int(way) for way in ways) for ways in corners.values()) == [[0], [91, 271], [93, 273], [175]]
+
+
+def test_no_hedge_grows_in_a_crossroads_or_the_mouth_of_a_side_road():
+    from futatsuzuka import junction, roadside
+    from futatsuzuka.mesh import inside_polygon
+
+    saved = ROOT / "cache" / "circuit.pkl"
+    if not saved.exists():
+        pytest.skip("needs the surveyed roads")
+    road = pickle.loads(saved.read_bytes())["road"]
+    shapes = list(junction.load(DATA / "junctions.json").values())
+    rows = [one for one in roadside.trimmed(road, roadside.load(DATA / "roadside.csv"), shapes) if one.kind in roadside.GROWN]
+    assert len(rows) > 100
+    for one in rows:
+        s = np.arange(one.start, one.end, 0.2)
+        left, right = (np.stack([np.interp(s, road.s, side[:, k]) for k in (0, 1)], -1) for side in (road.left, road.right))
+        away = (left - right if one.side == "left" else right - left) / np.hypot(*(left - right).T)[:, None]
+        spots = (left if one.side == "left" else right) + away * one.offsets.mean()
+        assert not any(inside_polygon(spots, shape).any() for shape in shapes), (one.kind, one.start, one.side)

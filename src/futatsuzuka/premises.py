@@ -95,7 +95,7 @@ def glazing(front, made, x, y, count, room, knee, door):
     if deep:
         across = (x[1] - x[0]) / 7.5
         put(made, room, front.pane(x, y, -deep, uv=[[0, 1], [across, 1], [across, 0], [0, 0]]))
-        put(made, "shop_trim", front.side(x[0], y, (-deep, 0.0), 1, METRE), front.side(x[1], y, (-deep, 0.0), -1, METRE), front.level(x, y[1], (-deep, 0.0), -1, METRE))
+        put(made, "shop_trim", *(front.side(k, y, (-deep, 0.0), face, METRE) for k in x for face in (1, -1)), front.level(x, y[1], (-deep, 0.0), -1, METRE), front.pane(x, y, -deep - 0.01, tile=METRE, face=-1))
         put(made, "walk_plain", front.level(x, y[0] + 0.02, (-deep, 0.0), 1, METRE))
     else:
         put(made, room, front.pane(x, y, 0.01, tile=FLUSH[room]))
@@ -104,7 +104,7 @@ def glazing(front, made, x, y, count, room, knee, door):
     if knee and deep:
         for k, (a, b) in enumerate(itertools.pairwise(edges)):
             if k != door:
-                put(made, "store_white", front.pane((a, b), (y[0], y[0] + knee), 0.02, tile=METRE))
+                put(made, "store_white", *(front.pane((a, b), (y[0], y[0] + knee), 0.02 * face, tile=METRE, face=face) for face in (1, -1)))
     if door is not None:
         a, b = edges[door], edges[door + 1]
         put(made, "steel", front.box(((a + b) / 2 - 0.03, (a + b) / 2 + 0.03), (y[0], min(y[1], y[0] + 2.4)), (-0.05, 0.05)), front.box((a, b), (min(y[1], y[0] + 2.4) - 0.04, min(y[1], y[0] + 2.4) + 0.04), (-0.06, 0.07)))

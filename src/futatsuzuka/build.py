@@ -14,6 +14,7 @@ from . import (
     drawn,
     fetch,
     forest,
+    gorge,
     land,
     looks,
     paint,
@@ -200,15 +201,19 @@ def lit(spot, tris, mine):
     return Mesh("x", spot, spot[:, [0, 2]], tris[mine], "x").normals()
 
 
-def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=(), side=None, everywhere=False, area=land.HOME, faces=()):
+def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, whole_dem=None, others=(), rings=(), ditches=(), side=None, everywhere=False, area=land.HOME, faces=(), below=(), brooks=()):
     lanes = land.lanes(others, whole_dem or dem, origin, mouths=shapes) if len(others) else []
     outlines = [land.outline(kind, knots, origin) for _, kind, knots in others]
-    fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]]) if outlines or len(rings) else None
+    fine = np.concatenate([land.ringed(ring, 2.0) for ring in [*outlines, *rings]] + list(brooks)) if outlines or len(rings) or len(brooks) else None
     points, tris = terrain(whole_dem or dem, road, rings=RINGS, pads=[{"polygon": shape, "z": None} for shape in [*shapes, *outlines, *(side.rings if side else [])]], shelves=[shelf for line, wide in ditches for shelf in [*yard.shelves(line, wide, dem, origin), *yard.collar(line, wide, dem, origin, others=outlines)]], fine=fine)
     soil = [] if everywhere else tapers(road, shapes)
     points, tris = cut(points, tris, [*shapes, *outlines, *soil, *(side.rings if side else [])])
     if side:
         points, tris = side.only(points, tris)
+    for ring, _ in below:
+        points, tris = cut(points, tris, [ring])
+        middle = points[:, :2][tris].mean(1)
+        tris = tris[~inside_polygon(middle, ring) | gorge.within(middle, [*shapes, *outlines])]
     points = settled(points, road, whole_dem or dem, shapes)
     for line, wide in ditches:
         points = yard.dug(points, line, wide, dem, origin)
@@ -220,6 +225,9 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
             points = yard.dug(points, line, wide, dem, origin, brim=False)
         bed = land.bedded(points, outlines, cover, shapes) if len(shapes) else points
         points, bed = (land.lowered(some, faces, whole_dem or dem) for some in (points, bed))
+    low = len(points)
+    points, tris = gorge.patched(points, tris, [more for _, more in below])
+    bed = np.concatenate([bed, points[low:]])
     middle = points[:, :2][tris].mean(1)
     paved = np.any([inside_polygon(middle, shape) for shape in shapes], axis=0) & (everywhere | at_mouth(road, middle))
     for wedge in soil:
@@ -276,8 +284,8 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
-CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "far_stand": 0.45, "net": 0.35, "net_white": 0.35, "net_black": 0.35, "net_birds": 0.45, "navi": 0.4, "spray_gold": 0.45, "spray_dark": 0.45, "spray": 0.45, "spray_azalea": 0.45, "spray_fresh": 0.45, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 85.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0, "fine_dark": 90.0, "fine_white": 90.0, "fine_steel": 90.0, "antenna": 160.0, "bottle": 140.0, "sash_white": 220.0, "shrub": 220.0, "bracket": 220.0} | {f"pipe_{tone}": 260.0 for tone in ("white", "green", "forest", "sage", "teal", "navy", "sky", "mint")}
+CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "far_stand": 0.45, "net": 0.35, "net_white": 0.35, "net_black": 0.35, "net_birds": 0.45, "navi": 0.4, "spray_gold": 0.45, "spray_dark": 0.45, "spray": 0.45, "spray_azalea": 0.45, "spray_fresh": 0.45, "spray_bamboo": 0.4, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
+SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_bamboo": 170.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 85.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0, "fine_dark": 90.0, "fine_white": 90.0, "fine_steel": 90.0, "antenna": 160.0, "bottle": 140.0, "sash_white": 220.0, "shrub": 220.0, "bracket": 220.0} | {f"pipe_{tone}": 260.0 for tone in ("white", "green", "forest", "sage", "teal", "navy", "sky", "mint")}
 FROM = {"arm": 85.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"fine_dark": "sash_dark", "fine_white": "trim_white", "fine_steel": "steel", "antenna": "steel", "arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
@@ -287,12 +295,15 @@ PAINT = ("white", "yellow")
 
 def material(name):
     picture = {"txDiffuse": f"{name}.dds"}
-    if name in ("spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "conifer", "leafy", "far_conifer", "far_leafy", "far_stand"):
+    if name in ("spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "conifer", "leafy", "far_conifer", "far_leafy", "far_stand"):
         return Material(name, "ksTree", {**LEAFY, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name in ("net", "net_white", "net_black", "net_birds", "navi"):
         return Material(name, "ksPerPixelAT", {**PLAIN, "ksAlphaRef": CUTOUT[name]}, picture, alpha_test=True)
     if name == "mirror":
         values = {**PLAIN, "ksSpecular": 0.6, "ksSpecularEXP": 200, "fresnelC": 0.75, "fresnelEXP": 1, "fresnelMaxLevel": 0.9, "isAdditive": 0}
+        return Material(name, "ksPerPixelReflection", values, picture)
+    if name == "water":
+        values = {**PLAIN, "ksAmbient": 0.3, "ksDiffuse": 0.2, "ksSpecular": 0.5, "ksSpecularEXP": 180, "fresnelC": 0.06, "fresnelEXP": 4, "fresnelMaxLevel": 0.7, "isAdditive": 0}
         return Material(name, "ksPerPixelReflection", values, picture)
     if name == "window_pane":
         values = {**PLAIN, "ksSpecular": 0.3, "ksSpecularEXP": 120, "fresnelC": 0.08, "fresnelEXP": 4, "fresnelMaxLevel": 0.45, "isAdditive": 1}
@@ -366,7 +377,10 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
         for name, group in more.items():
             made.setdefault(name, []).extend(group)
         hits += walls
-    walks = span.floors(things)
+    joints = span.joints(things, dem, origin)
+    walks = span.floors(things) + joints
+    if joints:
+        made.setdefault("steel", []).extend(joints)
     made["tuft"] = roadside.tufts(road, rows, dem, [*shapes, *clear, *(yard.outline(thing.points, thing.high, 0.3) + origin for thing in things if thing.kind == "ditch")], origin)
     meshes = []
     for name in sorted(made):
@@ -381,15 +395,20 @@ BARE = 3.3
 CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450, 1390], [300, 1500], [-400, 1600]], float)
 
 
-def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False, laid=None):
+PAVED = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "greytop": ("1ROAD_GREYTOP", "walk_grey"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
+
+
+def sheets_of(rows, dem, origin, floor, shapes):
+    return [mesh for name, parts in land.paved(rows, dem, origin, floor, shapes).items() for mesh in merge(*PAVED.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)]
+
+
+def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False, laid=None, paved=None):
     held = [(row.side, row.start, row.end, max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     bare = [(row.side, row.start, row.end, BARE if row.kind == "frame" else max(row.offsets) + HELD[row.kind]) for row in rows if row.kind in HELD]
     lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads if kind != "plain"]
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees, seen)
-    for name, parts in land.paved(side_roads, laid or dem, origin, floor, shapes).items():
-        solid = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "greytop": ("1ROAD_GREYTOP", "walk_grey"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
-        meshes += merge(*solid.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)
+    meshes += paved if paved is not None else sheets_of(side_roads, laid or dem, origin, floor, shapes)
     meshes += land.outer(cache, origin, ground=beyond, close=CLOSE, wood=True) if far else []
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
     meshes += merge("1WALL_TREE", "bark_leafy", walls, renderable=False, shadows=False)
@@ -409,7 +428,7 @@ def aerial(cache, area=land.HOME):
     return pickle.loads(path.read_bytes())
 
 
-PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.dwellings.dwelling, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.fx, looks.shop, looks.shop.interior, looks.station, looks.premises, looks.plant, texture)
+PAINTERS = (looks, looks.footpath, looks.forecourt, looks.forecourt.lumber, looks.dwellings, looks.dwellings.dwelling, looks.pavement, looks.metalpaint, looks.signboards, looks.signboards.fittings, looks.signboards.corners, looks.fx, looks.shop, looks.shop.interior, looks.station, looks.premises, looks.plant, looks.premium, looks.crossroads, looks.wayside_d, looks.wayside_e, looks.signboards.wayside_f, looks.wayside_g, texture)
 
 
 def textures(cache):

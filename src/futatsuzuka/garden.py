@@ -239,13 +239,14 @@ def pad(centre, wide, high, rng):
     return body, [roadside.leaves(p.transpose(1, 0, 2), normal.transpose(1, 0, 2), rng) for _ in range(2)]
 
 
-def rock(foot, wide, high, seed=0):
+def rock(foot, wide, high, seed=0, cells=(33, 19)):
+    across, tall = cells
     rng = np.random.default_rng(seed + int(abs(foot[0] * 53 + foot[2] * 29)))
-    turn, lean = np.linspace(0, 2 * np.pi, 33), np.linspace(-np.pi / 2, np.pi / 2, 19)
-    way = np.stack([np.cos(lean)[:, None] * np.cos(turn), np.broadcast_to(np.sin(lean)[:, None], (19, 33)), np.cos(lean)[:, None] * np.sin(turn)], -1)
+    turn, lean = np.linspace(0, 2 * np.pi, across), np.linspace(-np.pi / 2, np.pi / 2, tall)
+    way = np.stack([np.cos(lean)[:, None] * np.cos(turn), np.broadcast_to(np.sin(lean)[:, None], (tall, across)), np.cos(lean)[:, None] * np.sin(turn)], -1)
     cuts = hardware.unit(rng.normal(size=(16, 3)))
     reach = np.minimum((rng.uniform(0.72, 1.0, 16) / np.maximum(way @ cuts.T, 1e-3)).min(-1), 1.25)
-    rough = gaussian_filter1d(gaussian_filter1d(rng.normal(size=(19, 33)), 0.7, axis=0), 0.7, axis=1, mode="wrap") * 0.09
+    rough = gaussian_filter1d(gaussian_filter1d(rng.normal(size=(tall, across)), 0.7, axis=0), 0.7, axis=1, mode="wrap") * 0.09
     rough[:, -1], rough[[0, -1]] = rough[:, 0], 0
     p = way * (reach + rough)[..., None] * [wide, high * 0.62, wide * rng.uniform(0.6, 0.85)]
     a = rng.uniform(0, 2 * np.pi)
@@ -255,7 +256,7 @@ def rock(foot, wide, high, seed=0):
     normal[:, [0, -1]] = hardware.unit(normal[:, 0] + normal[:, -1])[:, None]
     normal[0], normal[-1] = -UP, UP
     uv = np.stack(np.broadcast_arrays(turn[None] * wide / 1.6, lean[:, None] * high / 1.6), -1)
-    return {"crag": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(19, 33))]}
+    return {"crag": [hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(tall, across))]}
 
 
 def topiary(foot, wide, high, style="", seed=0):

@@ -26,17 +26,38 @@ def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground()
     made, _ = closed(90)
     normal = made["sign_closed"][0][2]
     assert (normal[:, 0] > 0.9).all()
-    steel = np.concatenate([p[0] for p in made["steel"]])
-    assert steel[:, 1].min() < Flat().sample(0, 0) + 0.01
+    steel = np.concatenate([p[0] for name in ("steel", "pipe_green", "pipe_navy") for p in made[name]])
+    assert steel[:, 1].min() == pytest.approx(Flat().sample(0, 0), abs=0.02)
 
 
-@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 4), (DATA / "circuit", 6)])
+class Slope:
+    def sample(self, x, y):
+        return 5 + 0.12 * np.asarray(x, float) - 0.08 * np.asarray(y, float)
+
+
+@pytest.mark.parametrize("kind", ["closure", "notice"])
+def test_a_closed_road_board_is_placed_on_sloping_ground_and_not_driven_into_it(kind):
+    points = np.array([[0.0, 0.0], [0.0, 10.0]])[: 2 if kind == "closure" else 1]
+    style = "" if kind == "closure" else "road_closed"
+    made, _ = structures.gathered([structures.Thing(kind, points, style=style, high=0.4, facing=90)], Slope(), (0, 0))
+    for name in ("steel", "car_cover", "pipe_green"):
+        spots = np.concatenate([part[0] for part in made[name]])
+        over = spots[:, 1] - Slope().sample(spots[:, 0], -spots[:, 2])
+        assert over.min() > -0.03 and (name == "steel" or over.min() < 0.02)
+
+
+@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 17), (DATA / "circuit", 20)])
 def test_every_way_out_is_closed_outside_the_turning_room(folder, count):
     shapes = junction.load(folder / "junctions.json", (0, 0))
     ways = [t for t in structures.load(folder / "structures.csv") if t.kind == "closure"]
     assert len(ways) == count
     spots = np.concatenate([structures.evened(t.points, 0.5) for t in ways])
-    assert not any(inside_polygon(spots, shape).any() for shape in shapes.values())
+    turning = [shape for name, shape in shapes.items() if not name.startswith("side_")]
+    assert not any(inside_polygon(spots, shape).any() for shape in turning)
+    for shape in (shape for name, shape in shapes.items() if name.startswith("side_")):
+        inner = spots[inside_polygon(spots, shape)]
+        edge = land.dense_edge(np.c_[np.r_[shape, shape[:1]], np.zeros(len(shape) + 1)], 0.1)[:, :2]
+        assert all(np.hypot(*(edge - spot).T).min() < 2.8 for spot in inner)
 
 
 def test_the_crossing_is_closed_beyond_the_far_arrows_so_no_arrow_lies_under_a_barrier():
@@ -135,3 +156,13 @@ def test_both_fuel_stations_are_open_from_edge_to_edge():
     pumps = np.array([thing.points[0, :2] for thing in structures.load(DATA / "circuit" / "structures.csv") if thing.kind == "pump"])
     assert len(pumps) >= 4
     assert np.any([inside_polygon(pumps, spot) for spot in spots], axis=0).all()
+
+
+@pytest.mark.parametrize("way", ["left", "right"])
+def test_the_folded_arrow_points_the_same_way_on_both_sides_and_rests_on_the_ground(way):
+    face = np.array([0.0, 0.0, 1.0])
+    made = closing.folded(np.zeros(3), face, way, structures.facing_picture)
+    other = {"left": "right", "right": "left"}[way]
+    assert made[f"sign_fold_{way}"][0][2][0, 2] > 0.5 and made[f"sign_fold_{other}"][0][2][0, 2] < -0.5
+    spots = np.concatenate([part[0] for parts in made.values() for part in parts])
+    assert spots[:, 1].min() == pytest.approx(0, abs=0.02) and 0.45 < spots[:, 1].max() < 0.55

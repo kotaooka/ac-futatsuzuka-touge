@@ -59,9 +59,9 @@ def test_no_building_beside_the_new_roads_is_buried(name):
     if not (ROOT / "cache" / f"{name}.pkl").exists():
         pytest.skip("needs the surveyed roads")
     sys.path.insert(0, str(ROOT / "tools"))
-    from futatsuzuka.branch import Extension
+    from futatsuzuka.branch import surveyed
 
-    made = Extension(name, [])
+    made = surveyed(name, [])
     deep, doors, seen = [], 0, 0
     for thing in made.things:
         if thing.kind not in floors.KINDS:

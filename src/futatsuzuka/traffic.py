@@ -8,7 +8,6 @@ GREEN, YELLOW, ARROW, CLEAR = 30.0, 33.0, 38.5, 41.0
 CROSS, CROSS_YELLOW = 53.0, 56.0
 BLINK = 5.0
 SHIFT = {"t": 0.0, "k": 14.0, "a": 6.0, "b": 34.0}
-UNUSED = {("b", "m", "go"), ("b", "m", "stop")}
 LENS = re.compile(r"signal_(green|yellow|red|arrow_up|arrow_right)(?:_(?:on|off|flash|lit))?$")
 PICTURE = {"green": "signal_green_on", "yellow": "signal_yellow_on", "red": "signal_red_on", "arrow_up": "signal_arrow_up", "arrow_right": "signal_arrow_right", "stop": "walk_stop", "go": "walk_go"}
 FIRST = {"m": ("green", "go"), "s": ("red", "stop")}
@@ -65,7 +64,7 @@ def wired(made, plan, style):
 
 
 def lamps():
-    return [(plan, road, lamp) for plan in SHIFT for road in SPANS for lamp in SPANS[road] if (plan == "k" or not lamp.startswith("arrow")) and (plan, road, lamp) not in UNUSED]
+    return [(plan, road, lamp) for plan in SHIFT for road in SPANS for lamp in SPANS[road] if (plan == "k" or not lamp.startswith("arrow"))]
 
 
 def lamp(name):

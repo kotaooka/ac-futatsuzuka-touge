@@ -527,3 +527,18 @@ def test_no_pole_stands_in_a_fence_or_a_garden_wall():
                 share = np.clip(((poles - a) * (b - a)).sum(-1) / np.maximum(((b - a) ** 2).sum(-1), 1e-9), 0, 1)
                 gap = np.hypot(*np.moveaxis(a + (b - a) * share[..., None] - poles, -1, 0)).min()
                 assert gap > (0.3 if thing.kind == "garden" else 0.22), (area, thing.kind, thing.points[0], gap)
+
+
+def test_the_ground_never_climbs_through_a_masonry_wall_after_later_work():
+    y = np.mgrid[0:160, 0:160][0]
+    raster = Raster(np.where((y + 0.5) * 0.25 < 20, 12.0, 10.0).astype(float), 0.0, 40.0, 0.25)
+    wall = structures.Thing("masonry", np.array([[8.0, 20.0, 1.9], [20.0, 20.0, 1.9], [32.0, 20.0, 1.9]]), 1.5, 0.0, "dark", None, {})
+    _, (thing,) = structures.terraced(raster, [wall], (0.0, 0.0))
+    slab = thing.extra["slab"]
+    spoilt = Raster(np.full((160, 160), 12.0), 0.0, 40.0, 0.25)
+    made = structures.backed(spoilt, [thing], (0.0, 0.0))
+    for out, most in ((0.3, 0.16), (-0.1, 0.16), (-0.35, 0.0), (-0.6, 0.0)):
+        spot = slab.foot[3:-3] - slab.back[3:-3] * out
+        assert np.all(made.sample(spot[:, 0], -spot[:, 2]) <= slab.foot[3:-3, 1] + most), out
+    behind = slab.crest[3:-3] + slab.back[3:-3] * 1.2
+    assert np.allclose(made.sample(behind[:, 0], -behind[:, 2]), 12.0)

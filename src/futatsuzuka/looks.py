@@ -6,6 +6,7 @@ from scipy.ndimage import gaussian_filter, maximum_filter
 
 from . import (
     boulders,
+    crossroads,
     footpath,
     forecourt,
     fx,
@@ -13,9 +14,13 @@ from . import (
     pavement,
     plant,
     premises,
+    premium,
     shop,
     signboards,
     station,
+    wayside_d,
+    wayside_e,
+    wayside_g,
 )
 from . import houses as dwellings
 from .metalpaint import ALGAE, GRIME, RUST, blend, cloud, picture, ramp
@@ -127,7 +132,7 @@ def weathered(image, seed, fade=0.12):
 
 
 def signs(font):
-    return {f"sign_{name}": image if name.startswith(("shop_", "gas_", "ad_", "guide_", "kayakubo", "timed")) else weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
+    return {f"sign_{name}": image if name.startswith(("shop_", "gas_", "ad_", "guide_", "kayakubo", "timed", "led_", "gate_", "atm_")) else weathered(image, 80 + k) for k, (name, image) in enumerate(signboards.boards(font).items())}
 
 
 def stones(grain, rng, size=1024, count=7, stock=None):
@@ -163,6 +168,12 @@ def rocks(stock, rng, size=1024):
     body = blend(body, np.array([104, 62, 36]), 0.7 * ramp(cloud(rng, (size, size), 45), 0.7, 2.6))
     body = blend(body, np.array([52, 54, 44]), 0.4 * ramp(cloud(rng, (size, size), 110), 0.5, 2.0))
     return picture(blend(body, np.array([22, 21, 19]), 0.95 * (1 - ramp(height, 0.05, 0.35))))
+
+
+def stream(rng, size=512):
+    body = np.full((size, size, 3), (46, 54, 42), float)
+    body = blend(body, np.array([66, 68, 48]), 0.5 * ramp(cloud(rng, (size, size), 60), 0.0, 1.8))
+    return picture(blend(body, np.array([30, 40, 36]), 0.5 * ramp(cloud(rng, (size, size), 25), 0.2, 2.0)))
 
 
 def river(stock, size=2048, seed=31):
@@ -399,7 +410,7 @@ def houses(stock, concrete, rng):
     out["wall_concrete"] = picture(aged(np.array([172, 170, 161]) * grain, 0.5))
     bricks = surface(stock, "red_brick_03", 4, 3, keep=0.8)
     out["face_brick"] = picture(surface(stock, "red_brick_03", 2, 2, keep=0.55) * [104, 74, 62])
-    out |= shop.pictures(picture, grain) | station.pictures(picture, grain) | premises.pictures(picture, grain) | plant.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
+    out |= crossroads.pictures(picture, grain) | shop.pictures(picture, grain) | station.pictures(picture, grain) | premises.pictures(picture, grain) | plant.pictures(picture, grain) | premium.pictures(picture, grain) | wayside_d.pictures(picture, grain) | wayside_e.pictures(picture, grain) | wayside_g.pictures(picture, grain) | walks(stock) | forecourt.pictures(picture, grain) | dwellings.pictures(picture, grain, bricks) | pavement.pictures(picture, grain)
     rib = np.where(x * 24 / 512 % 1 < 0.1, 0.72, np.where(x * 24 / 512 % 1 > 0.88, 1.06, 1.0))[..., None] * np.where(y < 3, 0.7, 1.0)[..., None]
     out["wall_plank"] = picture(aged(np.array([168, 124, 102]) * grain * rib, 0.25))
     out["trim_white"], out["trim_dark"] = picture(aged(np.array([206, 204, 194]) * grain, 0.35)), picture(aged(np.array([92, 68, 60]) * grain, 0.2))
@@ -660,7 +671,7 @@ def pictures(cache):
     out["wall_works"] = rusted(np.random.default_rng(71))
     out["sheet"] = picture(blend(np.array([176, 178, 174]) * tone / tone.mean(), GRIME, 0.3 * ramp(cloud(rng, (1024, 1024), (90, 5)), 0.8, 2.6)))
     grain = 0.35 + 0.65 * grey / grey.mean()
-    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "face_cobble": river(stock), "manhole": cover(rng)}
+    out |= gutters(grain, rng) | {"face_stone": stones(grain, rng, stock=stock), "face_boulder": rocks(stock, rng), "face_cobble": river(stock), "water": stream(np.random.default_rng(47)), "manhole": cover(rng)}
     out["face_dark"] = picture(np.asarray(stones(grain, np.random.default_rng(84), stock=stock)).astype(float) * [0.5, 0.49, 0.5])
     out["face_concrete"] = picture(blend(np.array([150, 148, 140]) * grain, np.array([96, 92, 70]), 0.35 * ramp(cloud(rng, (1024, 1024), 60), 0.4, 1.8)))
     out["face_mortar"] = picture(blend(np.array([92, 88, 77]) * grain, np.array([60, 56, 38]), 0.7 * ramp(cloud(rng, (1024, 1024), 70), 0.2, 1.8)))

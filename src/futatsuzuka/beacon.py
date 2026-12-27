@@ -155,13 +155,18 @@ def window(centre, right, face, wide=0.29, tall=0.33, deep=0.17):
     return shade(centre + world, spoke[:, :1] * right + spoke[:, 1:] * UP, face, reach)
 
 
-def walk(foot, high, face, style, reach=0.8):
+def walk(foot, high, face, style, reach=0.8, tip=None, top=0.0):
+    from . import corners
     from .structures import picture
 
-    style, _, shared = style.partition("+")
+    style, *words = style.split("+")
     side = np.cross(UP, face)
     axes = (side, UP, face)
-    head, arm = foot + side * reach + UP * high, foot + UP * (high + 0.6)
+    out = side * reach if tip is None else (tip - foot) * [1, 0, 1]
+    far = np.linalg.norm(out)
+    way = out / far
+    head, arm = foot + out + UP * high, foot + UP * (high + 0.6)
+    radius = 0.1 if "shared" in words or top > 6 else 0.07
     lit = "stop" if style.startswith("stop") else "go"
     front = head + face * 0.08
     made = {"signal_white": casing(head, axes, (0.42, 0.88, 0.16), 0.06), "signal_black": [picture(front + face * 0.002, face, 0.33, 0.8)], f"walk_{lit}_lit": [picture(front + face * 0.004, face, 0.29, 0.76)]}
@@ -169,10 +174,21 @@ def walk(foot, high, face, style, reach=0.8):
         white, black = window(front + UP * y, side, face)
         made["signal_white"] += white
         made["signal_black"] += black
-    bracket = [hardware.block(foot + side * (reach + 0.1) / 2 + UP * (high + 0.6), axes, (reach + 0.1, 0.07, 0.07)), *clamp(foot, high + 0.6, 0.1, side)]
-    bracket += [hardware.rod(arm + side * reach, head + UP * 0.42, 0.028, 10), hardware.block(arm + side * reach - UP * 0.02, axes, (0.13, 0.1, 0.13))]
-    plate = foot + side * 0.36 + UP * (high + 0.02)
-    bracket += [hardware.rod(arm + side * 0.36, plate + UP * 0.3, 0.01, 6), hardware.block(plate - face * 0.012, axes, (0.17, 0.62, 0.015))]
-    made["signal_black"].append(cable(head + UP * 0.43 - face * 0.03, foot + side * 0.1 + UP * (high + 0.35), 0.12))
-    made |= {"bracket": bracket, "sign_push": [picture(plate, face, 0.16, 0.6)]}
-    return made if shared else crossing.merged(made, {"steel": [hardware.rod(foot - UP * 0.5, foot + UP * (high + 0.9), 0.07, 14, foot[1])]})
+    bracket = [hardware.rod(arm + out, head + UP * 0.42, 0.028, 10), hardware.block(arm + out - UP * 0.02, axes, (0.13, 0.1, 0.13))]
+    if "hung" not in words:
+        bracket += [hardware.block(foot + way * (far + 0.1) / 2 + UP * (high + 0.6), (way, UP, np.cross(way, UP)), (far + 0.1, 0.07, 0.07)), *clamp(foot, high + 0.6, radius, way)]
+        made["signal_black"].append(cable(head + UP * 0.43 - face * 0.03, foot + way * 0.1 + UP * (high + 0.35), 0.12))
+    made["bracket"] = bracket
+    beside = (tip is None or "push" in words) and abs(way @ side) * far > 0.75
+    if beside:
+        plate = foot + way * 0.36 + UP * (high + 0.02)
+        bracket += [hardware.rod(arm + way * 0.36, plate + UP * 0.3, 0.01, 6), hardware.block(plate - face * 0.012, axes, (0.17, 0.62, 0.015))]
+        made["sign_push"] = [picture(plate, face, 0.16, 0.6)]
+    groups = [made]
+    if "push" in words:
+        groups.append(corners.button(foot, face, picture, radius, not beside))
+    if "box" in words:
+        groups.append(corners.control(foot, face, way, radius))
+    if "shared" not in words:
+        groups.append({"steel": [hardware.rod(foot - UP * 0.5, foot + UP * (top or high + 0.9), radius, 14, foot[1])]})
+    return crossing.merged(*groups)

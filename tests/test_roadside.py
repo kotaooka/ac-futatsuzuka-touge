@@ -221,3 +221,12 @@ def test_a_wrapped_pole_is_the_plain_pole_with_a_band_round_it():
     points = wrapped["sign_hazard"][0][0]
     assert 2.5 < points[:, 1].min() and points[:, 1].max() < 4.0
     assert set(roadside.mast(foot, inward, 2.0, 8.0, "plain+band")) == {"pole", "sign_hazard"}
+
+
+def test_a_hedge_is_cut_where_a_side_road_opens_and_a_rail_is_left_alone():
+    mouth = np.array([[2.0, -40.0], [12.0, -40.0], [12.0, -48.0], [2.0, -48.0]])
+    rows = [row("hedge", 20, 80, "left", [0.2, 0.9], "0.7"), row("rail", 20, 80, "left", [0.3]), row("hedge", 41, 47, "left", [0.2, 0.9], "0.7"), row("hedge", 20, 80, "right", [0.2, 0.9], "0.7")]
+    made = roadside.trimmed(straight(), rows, [mouth])
+    assert [(one.kind, one.side) for one in made] == [("hedge", "left"), ("hedge", "left"), ("rail", "left"), ("hedge", "right")]
+    assert made[0].end < 39.8 and made[0].end > 39 and made[1].start > 48.2 and made[1].end == 80
+    assert made[2] is rows[1]

@@ -70,11 +70,11 @@ def cones(foot):
 def stand(foot, face, picture):
     way = np.cross(UP, face)
     axes = (way, UP, face)
-    timber = [hardware.block(foot + way * x + UP * (tall - 0.5) / 2, axes, (0.18, tall + 0.5, 0.18)) for x, tall in ((-0.82, 2.72), (0.82, 3.6))]
+    posts = [hardware.block(foot + way * x + UP * (tall - 0.5) / 2, axes, (0.14, tall + 0.5, 0.14)) for x, tall in ((-0.82, 2.72), (0.82, 3.6))]
     board = foot + UP * 1.62
     mark = foot + UP * 3.18 + way * 0.45
     return {
-        "wall_plank_old": timber,
+        "sash_dark": posts,
         "steel": [hardware.block(board, axes, (1.46, 2.06, 0.04)), hardware.block(mark, axes, (0.52, 0.66, 0.04))],
         "sign_info_board": [picture(board + face * 0.026, face, 1.46, 2.06)],
         "sign_info_mark": [picture(mark + face * 0.026, face, 0.52, 0.66), picture(mark - face * 0.026, -face, 0.52, 0.66)],
@@ -102,7 +102,7 @@ def signs(bold, narrow):
     image = Image.new("RGB", (728, 1024), green)
     draw = ImageDraw.Draw(image)
     put = lambda text, x, y, size, ink, font=bold: draw.text((x, y), text, font=ImageFont.truetype(str(font), size), fill=ink, anchor="mm")
-    for k, (title, roman, far) in enumerate((("日の出町役場", "Hinode Town Office", "1980m"), ("みどり温泉入口", "Midori Onsen Ent.", "420m"))):
+    for k, (title, roman, far) in enumerate((("日の出町役場", "Hinode Town Office", "960m"), ("みどり温泉入口", "Midori Onsen Ent.", "420m"))):
         top = 6 + k * 196
         draw.rectangle([0, top - 6, 728, top + 186], fill=white)
         draw.rounded_rectangle([10, top + 4, 718, top + 180], 60, outline=blue, width=6)

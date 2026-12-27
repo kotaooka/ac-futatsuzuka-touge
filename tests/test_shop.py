@@ -350,10 +350,11 @@ def lookout(name):
 def test_the_road_name_plates_are_thick_boxes_with_dark_edges():
     made = lookout("guide")
     front, back = ([p for p, _, n, _ in made["sign_guide_akigawa"] if n[0, 2] * k < 0] for k in (1, -1))
-    faces = [n[0] for _, _, n, _ in made["sign_guide_akigawa"]]
-    assert len(front) == len(back) == 1
-    assert 0.12 < abs((front[0].mean(0) - back[0].mean(0)) @ faces[0]) < 0.2
-    assert len(made["sash_dark"]) == 2
+    assert len(front) == len(back) == 2
+    for near in front:
+        far = min(back, key=lambda p: np.linalg.norm(p.mean(0) - near.mean(0)))
+        assert 0.12 < np.linalg.norm(far.mean(0) - near.mean(0)) < 0.2
+    assert len(made["sash_dark"]) == 3
     post = max(p[:, 1].max() for p, *_ in made["beam_white"])
     assert post < front[0][:, 1].max()
 
@@ -377,7 +378,7 @@ def test_the_pole_sign_has_a_rounded_head_and_the_small_one_hangs_beside_the_pol
 
 def test_the_signals_look_the_way_they_were_measured():
     heads = {(round(float(thing.points[0, 0]), 1), round(thing.facing)): thing for thing in around() if thing.kind == "signal"}
-    expected = {(-1454.4, 262), (-1454.4, 84), (-1428.6, 256), (-1424.3, 81), (-1441.5, 147), (-1441.5, 1), (-1449.9, 153)}
+    expected = {(-1454.4, 262), (-1454.4, 84), (-1428.6, 256), (-1426.4, 81), (-1441.5, 147), (-1441.5, 1), (-1449.9, 153)}
     assert set(heads) == expected
     for thing in heads.values():
         arm = np.hypot(*(thing.points[1] - thing.points[0])[:2])

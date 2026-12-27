@@ -32,7 +32,7 @@ from futatsuzuka import (
     verge,
     yard,
 )
-from futatsuzuka.branch import BRANCHES, Extension, grown, read
+from futatsuzuka.branch import BRANCHES, grown, read, surveyed
 from futatsuzuka.grid import ORIGIN, Raster
 
 CACHE = ROOT / "cache"
@@ -67,8 +67,8 @@ def make_track(out):
             dem = yard.mended(dem, thing.points, thing.high, ORIGIN)
     dem = verge.benched(road, rows, dem)
     everywhere = land.Layered(dem, land.wide(CACHE))
-    akigawa_part = Extension("akigawa", shapes)
-    branches = [akigawa_part, Extension("circuit", [*shapes, *akigawa_part.shapes], (akigawa_part.ground, everywhere))]
+    akigawa_part = surveyed("akigawa", shapes)
+    branches = [akigawa_part, surveyed("circuit", [*shapes, *akigawa_part.shapes], (akigawa_part.ground, everywhere))]
     grounds = [branch.ground for branch in branches]
     rest = divide.Rest(*(plan.BORDER for plan in BRANCHES.values()))
     buildings = [thing.points[:, :2] + ORIGIN for thing in things if thing.kind in ("block", "hip", "house")]

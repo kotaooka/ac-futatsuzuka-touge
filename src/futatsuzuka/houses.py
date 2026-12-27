@@ -10,6 +10,8 @@ STOREY = 2.75
 SHEET = 3.0
 TILES = 2.4
 FOOT = 0.42
+CLEAR = FOOT + 0.06
+HUNG = 0.3
 TAKEN = 9999.0
 SHORT = 0.28
 TREAD = 0.045
@@ -87,13 +89,13 @@ def wall_windows(a, b, base, top, wall, rng, front, seen, taken=None):
             if long < 1.8 or pick < (0.05 if front else 0.2):
                 continue
             if level == 0 and front and pick > 0.4 and long / bays > 2.3:
-                wide, high, sill = 1.72, 1.95, 0.42
+                wide, high, sill = 1.72, 1.95, CLEAR
             elif pick < (0.36 if front else 0.55):
                 wide, high, sill = 0.74, 0.86, 1.2
             else:
                 wide, high, sill = 1.66, 1.12, 0.92
             if sill + high > rise - 0.1:
-                sill = max(rise - high - 0.15, 0.3)
+                sill = max(rise - high - 0.15, 0.3 if level else CLEAR)
                 high = min(high, rise - sill - 0.12)
             at = a * [1, 0, 1] + way * long * (k + 0.5 + (shift - 0.5) * 0.24) / bays + UP * (foot + sill + high / 2)
             if seen and not seen(facade.pane(at, way, n, wide, high)[0]):
@@ -481,7 +483,11 @@ def house(thing, seen=None):
     ground = thing.extra.get("steps", [None] * 4)[3]
     if ground == TAKEN:
         return out, skin
-    merged(out, facade.outdoor(a * [1, 0, 1] + way * long * 0.32 + n * 0.32 + UP * (base if ground is None else min(ground + 0.02, base)), way, n))
+    spot = a * [1, 0, 1] + way * long * 0.32
+    hung = ground is not None and ground < base - HUNG
+    merged(out, facade.outdoor(spot + n * 0.32 + UP * (base if ground is None or hung else min(ground + 0.02, base)), way, n))
+    if hung:
+        merged(out, facade.bracket(spot + UP * base, way, n))
     return out, skin
 
 

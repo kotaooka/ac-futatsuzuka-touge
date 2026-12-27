@@ -301,6 +301,7 @@ def load(path):
 
 YARDS = {"lot": "lane", "gravel": "gravel", "concrete": "yard_concrete", "field": "soil"}
 PARKED = ("lot", "gravel", "concrete")
+WALKS = "brickwalk", "plainwalk", "bricktop", "tartop", "greytop"
 
 
 def lids(path):
@@ -308,6 +309,16 @@ def lids(path):
         return []
     with open(path, encoding="utf-8") as f:
         return [np.array([[float(v) for v in p.split(":")] for p in row["points"].split(";")]) for row in csv.DictReader(f)]
+
+
+def under(yard, covers):
+    out = []
+    for cover in covers:
+        spots = np.random.default_rng(3).uniform(yard.min(0), yard.max(0), (400, 2))
+        inner = spots[inside_polygon(spots, yard)]
+        if len(inner) and inside_polygon(inner, cover[:, :2]).mean() > 0.9:
+            out.append(cover)
+    return out
 
 
 def lidded(raster, covers, origin=ORIGIN):
@@ -399,25 +410,97 @@ def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
     if floor:
         roads = [raised([part], k, shapes, floor, origin)[0] for part, k in zip(roads, [k for _, kind, k in rows if kind == "road"], strict=True)]
     under = Below(roads, dem, origin)
-    kept = bared([(lot_parts(k[:, :2] + origin, under, origin, mouths=shapes or mouths), k[:, :2]) for _, kind, k in rows if kind in YARDS])
-    lots = [part for part in kept if len(part[3])]
+    lots = [part for _, part in yards(rows, under, origin, shapes, mouths, floor) if len(part[3])]
     lots += [walkway_parts(k[:, :2] + origin, under, origin)[0] for _, kind, k in rows if kind == "walkway"]
-    return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads + lots, shapes, origin)]
+    return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads, shapes, origin) + lots]
 
 
-def bared(lots):
+def yards(rows, under, origin=ORIGIN, shapes=(), mouths=(), floor=None, walks=()):
+    rows = [(kind, knots[:, :2]) for _, kind, knots in rows if kind in YARDS]
+    holes = [np.asarray(shape)[:, :2] - origin for shape in [*shapes, *walks]]
     out = []
-    for i, (part, _) in enumerate(lots):
-        p, uv, normal, tris = part
-        flat = np.c_[p[:, 0], -p[:, 2]]
-        hidden = np.zeros(len(tris), bool)
-        for _, shape in lots[:i]:
-            if (flat.min(0) > shape.max(0)).any() or (flat.max(0) < shape.min(0)).any():
-                continue
-            under = inside_polygon(flat, shape)
-            hidden |= under[tris].all(1) & inside_polygon(flat[tris].mean(1), shape)
-        out.append((p, uv, normal, tris[~hidden]))
+    for i, (kind, ring) in enumerate(rows):
+        part = lot_parts(ring + origin, under, origin, mouths=shapes if len(shapes) else mouths)
+        for hole in [*holes, *(other for _, other in rows[:i])]:
+            part = carved(part, hole)
+        out.append((kind, flushed(part, holes, floor, origin) if floor is not None and holes else part))
     return out
+
+
+def carved(part, hole, near=1e-4):
+    p, uv, normal, tris = part
+    if not len(tris):
+        return part
+    plan = np.c_[p[:, 0], -p[:, 2]]
+    if (plan.min(0) > hole.max(0)).any() or (plan.max(0) < hole.min(0)).any():
+        return part
+    soup = np.concatenate([p, uv, normal], 1)[tris]
+    for a, b in zip(hole, np.roll(hole, -1, 0), strict=True):
+        way = b - a
+        long = np.hypot(*way)
+        if long < 1e-9:
+            continue
+        flat = soup[:, :, [0, 2]] * [1, -1]
+        off = ((flat[..., 0] - a[0]) * way[1] - (flat[..., 1] - a[1]) * way[0]) / long
+        off[np.abs(off) < near] = 0.0
+        along = ((flat - a) @ way) / long
+        cross = (off.min(1) < 0) & (off.max(1) > 0) & (along.max(1) > -near) & (along.min(1) < long + near)
+        if cross.any():
+            soup = np.concatenate([soup[~cross], *(halved(soup[cross], sign * off[cross]) for sign in (1, -1))])
+    flat = soup[:, :, [0, 2]] * [1, -1]
+    face = np.abs(np.linalg.det(np.stack([flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]], 1)))
+    soup = soup[(face > 1e-6) & ~inside_polygon(flat.mean(1), hole)]
+    rows, tris = np.unique(soup.reshape(-1, soup.shape[-1]).round(7), axis=0, return_inverse=True)
+    return wound(rows[:, :3], rows[:, 3:5], rows[:, 5:8], tris.reshape(-1, 3))
+
+
+def halved(soup, off):
+    out = []
+    for turn in range(3):
+        c, d = np.roll(soup, -turn, 1), np.roll(off, -turn, 1)
+        lone = (d[:, 0] > 0) & (d[:, 1] <= 0) & (d[:, 2] <= 0)
+        pair = (d[:, 0] > 0) & (d[:, 1] > 0) & (d[:, 2] <= 0)
+        out.append(np.stack([c[lone, 0], between(c[lone], d[lone], 0, 1), between(c[lone], d[lone], 0, 2)], 1))
+        far, side = (between(c[pair], d[pair], k, 2) for k in (0, 1))
+        out += [np.stack([c[pair, 0], c[pair, 1], side], 1), np.stack([c[pair, 0], side, far], 1)]
+    return np.concatenate(out)
+
+
+def between(corner, off, i, k):
+    share = off[:, i] / (off[:, i] - off[:, k])
+    return corner[:, i] + (corner[:, k] - corner[:, i]) * share[:, None]
+
+
+def flushed(part, holes, floor, origin=ORIGIN, reach=3.0, most=0.3):
+    p, uv, normal, tris = part
+    if not len(tris):
+        return part
+    plan = np.c_[p[:, 0], -p[:, 2]]
+    rims = []
+    for hole in holes:
+        if (plan.min(0) - reach > hole.max(0)).any() or (plan.max(0) + reach < hole.min(0)).any():
+            continue
+        rim = ringed(hole, 0.1)
+        way = np.roll(rim, -1, 0) - np.roll(rim, 1, 0)
+        side = np.c_[-way[:, 1], way[:, 0]] / np.maximum(np.hypot(*way.T), 1e-9)[:, None]
+        inner = np.where(inside_polygon(rim + side * 0.03, hole)[:, None], rim + side * 0.03, rim - side * 0.03)
+        rims.append((rim, inner))
+    if not rims:
+        return part
+    rim, inner = (np.concatenate(some) for some in zip(*rims, strict=True))
+    close = cKDTree(plan).query(rim)[0] < 2.5
+    own = Floor([Mesh("lane", p, uv, tris, "lane")], None, origin)
+    outer = 2 * rim - inner
+    step = floor.sample(*(inner + origin).T) - own.sample(*(outer + origin).T)
+    good = close & np.isfinite(step) & (np.abs(step) < most)
+    if not good.any():
+        return part
+    gap, i = cKDTree(rim[good]).query(plan, k=min(6, int(good.sum())))
+    gap, i = gap.reshape(len(plan), -1), i.reshape(len(plan), -1)
+    weight = 1 / (gap + 0.02) ** 2
+    lift = (step[good][i] * weight).sum(1) / weight.sum(1)
+    share = np.clip(1 - gap[:, 0] / reach, 0, 1)
+    return p + np.c_[np.zeros(len(p)), lift * share * share * (3 - 2 * share), np.zeros(len(p))], uv, normal, tris
 
 
 class Below:
@@ -499,15 +582,11 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     from . import pavement
 
     free, _ = pavement.loose(rows)
-    yards = []
+    for name, kind, knots in rows:
+        if kind in YARDS and not np.isfinite(under.sample(*(knots[:, :2] + origin).T)).all():
+            raise ValueError(f"{name}: the ground has no height under part of it")
     for i, (name, kind, knots) in enumerate(rows):
-        if kind == "plain":
-            continue
-        if kind in YARDS:
-            part = lot_parts(knots[:, :2] + origin, under, origin, mouths=shapes)
-            if not np.isfinite(part[0]).all():
-                raise ValueError(f"{name}: the ground has no height under part of it")
-            yards.append((YARDS[kind], part, knots[:, :2]))
+        if kind == "plain" or kind in YARDS:
             continue
         if kind.startswith("kerbwalk"):
             for key, parts in pavement.parts(kind, knots, floor or under, origin, tuple(free[i])).items():
@@ -533,12 +612,17 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
             out["lane"] = raised(out["lane"], knots, shapes, floor, origin)
         for key, parts in out.items():
             made.setdefault(key, []).extend(parts)
-    for (key, *_), part in zip(yards, bared([(part, shape) for _, part, shape in yards]), strict=True):
-        if len(part[3]):
-            made.setdefault(key, []).append(part)
     for key in YARDS.values():
         if key in made:
             made[key] = tucked(made[key], shapes, origin)
+    walks = [outline(kind, knots, origin) for _, kind, knots in rows if kind == "brickwalk" or kind.startswith("kerbwalk")]
+    tops = [Mesh(key, p, uv, t, key) for key in WALKS for p, uv, _, t in made.get(key, [])]
+    level = Floor(tops, floor or under, origin) if tops else floor
+    for kind, part in yards(rows, under, origin, shapes, floor=level, walks=walks):
+        if not np.isfinite(part[0]).all():
+            raise ValueError("the ground has no height under part of a yard")
+        if len(part[3]):
+            made.setdefault(YARDS[kind], []).append(part)
     if "lane" in made:
         made["skirt"] = edged(made["lane"])
     return made
