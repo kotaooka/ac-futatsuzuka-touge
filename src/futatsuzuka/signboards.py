@@ -181,6 +181,8 @@ def facilities(font):
     out["walk_care"] = plate(font, (512, 1120), LEMON, [
         ("歩行者に注意", 256, 90, 68, INK, {**flat, "width": 420}), ("この先カーブ", 256, 190, 68, INK, {**flat, "width": 420}), ("歩く人・自転車が", 256, 420, 60, CRIMSON, {**flat, "width": 430}),
         ("通ります", 256, 510, 70, CRIMSON, flat), ("ゆっくり", 256, 620, 96, CRIMSON, flat), ("走ってください", 256, 730, 62, CRIMSON, {**flat, "width": 430}), ("日の出町", 256, 960, 56, INK, flat)])
+    for name in ("yard_ahead", "school_way", "walk_care"):
+        out[name] = out[name].resize((512, 1024), Image.LANCZOS)
     out["way_in"] = entrance(font)
     home = plate(font, (1024, 805), (240, 240, 236), [
         ("社会福祉法人 ひのき会", 512, 74, 62, WHITE, flat), ("特別養護老人ホーム", 512, 214, 66, INK, flat), ("ひのきの里", 512, 350, 140, (24, 110, 100), flat),

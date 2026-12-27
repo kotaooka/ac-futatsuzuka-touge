@@ -228,13 +228,12 @@ def signal_extras(head, foot, face, words, joint=None):
     groups = []
     if "timed" in words:
         groups.append(board(line + way * 0.32 + UP * 0.02, look, 0.46, 0.62, "timed"))
-    for word in words:
-        if word.startswith("name"):
-            place = word.partition("_")[2] or "kayakubo"
-            groups.append(board(line + way * 1.23 + UP * 0.04, look, 1.3, 0.6, f"{place}_tall"))
+    names = [word.partition("_")[2] or "kayakubo" for word in words if word.startswith("name")]
     if "above" in words:
-        groups.append(board(head + UP * 0.53, face, 1.3, 0.6, "kayakubo_tall"))
+        groups.append(board(head + UP * 0.53, face, 1.3, 0.6, f"{(names or ['kayakubo'])[0]}_tall"))
         groups.append({"steel": [hardware.rod(head + right * k - face * 0.1, head + right * k + UP * 0.8 - face * 0.05, 0.02, 6) for k in (-0.4, 0.4)]})
+    else:
+        groups += [board(line + way * 1.23 + UP * 0.04, look, 1.3, 0.6, f"{place}_tall") for place in names]
     if "cycle" in words:
         groups.append(board(head - UP * 0.36, face, 1.0, 0.26, "cycle"))
     return merged(*groups) if groups else {}

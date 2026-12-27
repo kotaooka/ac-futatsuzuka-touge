@@ -237,3 +237,25 @@ def test_no_yard_is_laid_over_a_bank_or_a_retaining_wall():
         rise = [ground.sample(*(spots + step).T) - ground.sample(*(spots - step).T) for step in ([0.4, 0], [0, 0.4])]
         steep = np.nansum(np.hypot(*rise) / 0.8 > 0.8) * 0.25
         assert steep <= max(6.0, 0.03 * len(spots) * 0.25), (row["name"], steep)
+
+
+def test_signals_look_at_the_cars_they_are_for():
+    line = circuit.load(DATA / "lanes.csv", origin=(0, 0))["centre"]
+    way = np.gradient(line, axis=0)
+    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and "bunkanomori" not in thing.style]
+    assert len(lamps) == 10
+    for lamp in lamps:
+        tip = lamp.points[-1][:2]
+        near = np.hypot(*(line - tip).T).argmin()
+        along = way[near] / np.hypot(*way[near])
+        angle = np.radians(lamp.facing)
+        match = abs(along @ (np.sin(angle), np.cos(angle)))
+        assert match > 0.9 if lamp.style.startswith("go") else match < 0.4, lamp
+
+
+def test_bunkanomori_has_lamps_back_to_back_on_both_corners():
+    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and "bunkanomori" in thing.style]
+    corners = {}
+    for lamp in lamps:
+        corners.setdefault(tuple(lamp.points[0][:2]), []).append(lamp.facing)
+    assert sorted(sorted(int(way) for way in ways) for ways in corners.values()) == [[0], [91, 271], [93, 273]]
