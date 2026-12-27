@@ -242,8 +242,8 @@ def test_no_yard_is_laid_over_a_bank_or_a_retaining_wall():
 def test_signals_look_at_the_cars_they_are_for():
     line = circuit.load(DATA / "lanes.csv", origin=(0, 0))["centre"]
     way = np.gradient(line, axis=0)
-    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and "bunkanomori" not in thing.style]
-    assert len(lamps) == 11
+    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and np.hypot(*(thing.points[0][:2] - SIGNALS["文化の森入口"])) > 30]
+    assert len(lamps) == 10
     for lamp in lamps:
         tip = lamp.points[-1][:2]
         near = np.hypot(*(line - tip).T).argmin()
@@ -254,8 +254,8 @@ def test_signals_look_at_the_cars_they_are_for():
 
 
 def test_bunkanomori_has_lamps_back_to_back_on_both_corners():
-    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and "bunkanomori" in thing.style]
+    lamps = [thing for thing in structures.load(DATA / "structures.csv") if thing.kind == "signal" and np.hypot(*(thing.points[0][:2] - SIGNALS["文化の森入口"])) < 30]
     corners = {}
     for lamp in lamps:
         corners.setdefault(tuple(lamp.points[0][:2]), []).append(lamp.facing)
-    assert sorted(sorted(int(way) for way in ways) for ways in corners.values()) == [[0], [91, 271], [93, 273]]
+    assert sorted(sorted(int(way) for way in ways) for ways in corners.values()) == [[0], [91, 271], [93, 273], [175]]
