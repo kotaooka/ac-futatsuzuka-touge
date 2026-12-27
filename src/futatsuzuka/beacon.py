@@ -120,7 +120,7 @@ def signal(foot, tip, high, face, style):
     way = hardware.unit((head - foot) * [1, 0, 1])
     groups = [cell(head + right * k * CELL, axes, name) for k, name in zip((-1, 0, 1), LIGHTS[style])]
     if style == "go_arrow":
-        groups += [cell(head + right * k * CELL - UP * (TALL + 0.015), axes, "green_off") for k in (0, 1)]
+        groups += [cell(head + right * k * CELL - UP * (TALL + 0.015), axes, name) for k, name in ((0, "arrow_up"), (1, "arrow_right"))]
         groups.append({"bracket": [hardware.rod(head + right * 0.2 - face * 0.12 + UP * 0.1, head + right * 0.2 - face * 0.12 - UP * 0.55, 0.016, 6)]})
     rail = head + UP * RISE - face * BEHIND
     far = 0.62

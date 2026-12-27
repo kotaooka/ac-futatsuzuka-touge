@@ -26,6 +26,7 @@ from . import (
     stairs,
     station,
     stays,
+    traffic,
     transit,
     yard,
 )
@@ -826,10 +827,12 @@ def gathered(things, dem, origin, kit=None):
             got, line = masonry(thing.points, thing.base, thing.style, dem, origin, thing.extra.get("slab"))
             hits.append(roadside.barrier(line, high=2.0))
         elif thing.kind == "signal":
-            got = signal(foot[0], foot[1], thing.high, face, thing.style)
+            style, plan = traffic.split(thing.style)
+            got = traffic.wired(signal(foot[0], foot[1], thing.high, face, style), plan, style)
             hits += [] if "hung" in thing.style else [post(foot[0], 0.2)]
         elif thing.kind == "walk":
-            got = (beacon.walk if "_lit" in thing.style else walk)(foot[0], thing.high, face, thing.style)
+            style, plan = traffic.split(thing.style)
+            got = traffic.wired((beacon.walk if "_lit" in style else walk)(foot[0], thing.high, face, style), plan, style)
             hits += [] if "shared" in thing.style else [post(foot[0], 0.15)]
         elif thing.kind == "notice":
             got = notice(foot[0], thing.high, face, thing.style)

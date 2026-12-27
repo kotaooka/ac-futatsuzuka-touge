@@ -245,7 +245,7 @@ def test_the_plates_of_a_signal_are_in_front_of_its_arm_and_beside_the_lamps():
 def test_every_lens_of_a_signal_has_a_white_case_and_a_hood_that_is_dark_inside():
     made = structures.signal(np.zeros(3), np.array([0.0, 0.0, -3.0]), 5.2, structures.heading(90), "go_arrow_plain")
     face = structures.heading(90)
-    lenses = [part for name, parts in made.items() if name.startswith("signal_") and name.split("_")[1] in ("green", "yellow", "red") for part in parts]
+    lenses = [part for name, parts in made.items() if name.startswith("signal_") and name.split("_")[1] in ("green", "yellow", "red", "arrow") for part in parts]
     assert len(lenses) == 5
     front = max((part[0] @ face).max() for part in lenses)
     assert max((part[0] @ face).max() for part in made["signal_white"]) > front + 0.15

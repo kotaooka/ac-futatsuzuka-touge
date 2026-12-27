@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image
 
-from . import roadside
+from . import roadside, traffic
 from .grid import ORIGIN
 from .mesh import to_track
 
@@ -9,7 +9,7 @@ ROADS = ("road_-?", "lane", "yard_concrete")
 LINES = ("navi", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gravel", "plant_rust", "gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_aged", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "walk_brick", "walk_tar", "walk_grey", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_split", "wall_slat", "wall_brickface", "shutter_box", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "porch_?", "walk_mouth", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole", "gas_slab", "gas_wall_?", "crag", "log_end", "slat_brown", "pole_cream", "wall_plank_old", "wall_siding", "wall_window", "wall_works")
-SMOOTH = ("store_?", "vend_?", "rail", "shop_?", "gas_band_?", "gas_red", "gas_yellow", "gas_floor", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "bottle", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "walk_go", "walk_stop", "walk_go_lit", "walk_stop_lit", "fence", "fence_parts", "gas_brush", "gas_ceiling", "gas_garage", "gas_light", "gas_tank", "gas_tyre", "panel_white", "roof_brown", "wall_aqua", "wall_ochre", "wall_zinc", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
+SMOOTH = ("store_?", "vend_?", "rail", "shop_?", "gas_band_?", "gas_red", "gas_yellow", "gas_floor", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "bottle", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "fence", "fence_parts", "gas_brush", "gas_ceiling", "gas_garage", "gas_light", "gas_tank", "gas_tyre", "panel_white", "roof_brown", "wall_aqua", "wall_ochre", "wall_zinc", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts")
 ROUGH = (*GRASS, "car_cover", "car_cover_silver", "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "far_stand", "spray", "spray_azalea", "spray_fresh", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net", "net_white", "net_birds", "net_black", "flag")
 SOAKED = (*ROADS, *STONE, "soil")
 COVERED = (*ROADS, *LINES, *STONE, "soil", "hedge", "azalea", "wall_?", "window_pane", "sash_dark", "grille", "prefab")
@@ -138,8 +138,8 @@ FLASHING_SYNCED=1
 
 [MATERIAL_ADJUSTMENT_3]
 ACTIVE=1
-DESCRIPTION=signals lit by day
-MATERIALS=signal_green_on, signal_red_on, signal_green_lit, signal_red_lit, walk_go, walk_stop, walk_go_lit, walk_stop_lit, sign_led_bends, sign_led_deer
+DESCRIPTION=the road information board by day
+MATERIALS=sign_led_bends, sign_led_deer
 KEY_0=ksAmbient
 VALUE_0=1.1
 VALUE_0_OFF=0.3
@@ -148,7 +148,7 @@ CONDITION=FUTATSUZUKA_DAY
 [MATERIAL_ADJUSTMENT_4]
 ACTIVE=1
 DESCRIPTION=signals flashing at night
-MATERIALS=signal_yellow_flash
+MATERIALS=signal_t_m_yellow
 KEY_0=ksEmissive
 VALUE_0=255,150,20,0.02
 VALUE_0_OFF=0,0,0
@@ -157,7 +157,7 @@ CONDITION=FUTATSUZUKA_SIGNALS
 [MATERIAL_ADJUSTMENT_5]
 ACTIVE=1
 DESCRIPTION=red signals flashing at night
-MATERIALS=signal_red_on
+MATERIALS=signal_t_s_red
 KEY_0=ksEmissive
 VALUE_0=255,30,20,0.006
 VALUE_0_OFF=0,0,0
@@ -169,24 +169,6 @@ DESCRIPTION=the inside of the lit fuel stations
 MATERIALS=store_shelves, gas_ceiling, gas_band_farm, gas_room_amber, gas_room_farm, sign_gas_pump_amber, sign_gas_pump_farm, sign_gas_goods, gas_floor, gas_red
 KEY_0=ksEmissive
 VALUE_0=255,244,224,0.004
-VALUE_0_OFF=0,0,0
-CONDITION=NIGHT_SMOOTH
-
-[MATERIAL_ADJUSTMENT_9]
-ACTIVE=1
-DESCRIPTION=green signals lit all night
-MATERIALS=signal_green_lit, walk_go_lit
-KEY_0=ksEmissive
-VALUE_0=60,255,190,0.02
-VALUE_0_OFF=0,0,0
-CONDITION=NIGHT_SMOOTH
-
-[MATERIAL_ADJUSTMENT_10]
-ACTIVE=1
-DESCRIPTION=red signals lit all night
-MATERIALS=signal_red_lit, walk_stop_lit
-KEY_0=ksEmissive
-VALUE_0=255,40,24,0.02
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 
@@ -224,36 +206,6 @@ MATERIALS=sign_led_bends, sign_led_deer
 KEY_0=ksEmissive
 VALUE_0=255,255,255,0.012
 VALUE_0_OFF=0,0,0
-CONDITION=NIGHT_SMOOTH
-
-[LIGHT_SERIES_2]
-ACTIVE=1
-DESCRIPTION=glow of the green signals
-MATERIALS=signal_green_lit
-DIRECTION=0,-1,0
-SPOT=360
-RANGE=9
-RANGE_GRADIENT_OFFSET=0.2
-FADE_AT=150
-FADE_SMOOTH=30
-CLUSTER_THRESHOLD=0.5
-COLOR=60,255,190,0.004
-SINGLE_FREQUENCY=0
-CONDITION=NIGHT_SMOOTH
-
-[LIGHT_SERIES_3]
-ACTIVE=1
-DESCRIPTION=glow of the red signals
-MATERIALS=signal_red_lit
-DIRECTION=0,-1,0
-SPOT=360
-RANGE=9
-RANGE_GRADIENT_OFFSET=0.2
-FADE_AT=150
-FADE_SMOOTH=30
-CLUSTER_THRESHOLD=0.5
-COLOR=255,40,24,0.004
-SINGLE_FREQUENCY=0
 CONDITION=NIGHT_SMOOTH
 
 [LIGHT_SERIES_4]
@@ -352,7 +304,7 @@ CONDITION=NIGHT_SMOOTH
 
 
 def config(spots=(), places=()):
-    return "\n".join(("[ABOUT]\nAUTHOR=kotaooka\n", LIGHTS, lamps(places), rain(), grass(), WEATHER, smoke(spots)))
+    return "\n".join(("[ABOUT]\nAUTHOR=kotaooka\n", LIGHTS, traffic.config(), lamps(places), rain(), grass(), WEATHER, smoke(spots)))
 
 
 def pictures():

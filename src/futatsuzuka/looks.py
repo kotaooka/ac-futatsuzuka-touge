@@ -262,6 +262,22 @@ def lens(colour, on, size=256):
     return image
 
 
+def pointer(turn):
+    image = Image.new("RGB", (256, 256), (34, 35, 34))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([4, 4, 251, 251], fill=(20, 28, 25))
+    shape = Image.new("L", (256, 256))
+    pen = ImageDraw.Draw(shape)
+    pen.polygon([(128, 34), (190, 104), (66, 104)], fill=255)
+    pen.rectangle([110, 96, 146, 218], fill=255)
+    shape = np.asarray(shape.rotate(-turn))
+    for x in range(8, 256, 11):
+        for y in range(8, 256, 11):
+            if shape[y, x]:
+                draw.ellipse([x - 4, y - 4, x + 4, y + 4], fill=LENSES["green"])
+    return image
+
+
 def walker(lit):
     image = Image.new("RGB", (128, 288), (26, 27, 26))
     draw = ImageDraw.Draw(image)
@@ -412,6 +428,7 @@ def houses(stock, concrete, rng):
     out["bracket"], out["sash_brown"] = picture(aged(np.array([146, 150, 146]) * grain, 0.2)), picture(aged(np.array([92, 54, 40]) * grain, 0.2))
     out |= {f"signal_{name}_{state}": lens(colour, state == "on") for name, colour in LENSES.items() for state in ("on", "off", "flash")}
     out |= {f"signal_{name}_lit": out[f"signal_{name}_on"] for name in LENSES}
+    out |= {"signal_arrow_up": pointer(0), "signal_arrow_right": pointer(90)}
     out |= {"walk_stop": walker(0), "walk_go": walker(1), "walk_stop_lit": walker(0), "walk_go_lit": walker(1)}
     return out
 

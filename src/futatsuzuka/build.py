@@ -22,6 +22,7 @@ from . import (
     structures,
     survey,
     texture,
+    traffic,
     verge,
     yard,
 )
@@ -296,6 +297,10 @@ def material(name):
     if name == "window_pane":
         values = {**PLAIN, "ksSpecular": 0.3, "ksSpecularEXP": 120, "fresnelC": 0.08, "fresnelEXP": 4, "fresnelMaxLevel": 0.45, "isAdditive": 1}
         return Material(name, "ksPerPixelReflection", values, picture)
+    if found := traffic.lamp(name):
+        _, side, lens = found
+        values = PLAIN if lens in traffic.FIRST[side] else {**PLAIN, "ksAmbient": 0.03, "ksDiffuse": 0.03}
+        return Material(name, "ksPerPixel", values, {"txDiffuse": f"{traffic.PICTURE[lens]}.dds"})
     if name.startswith(("signal_", "walk_")):
         return Material(name, "ksPerPixel", PLAIN, picture)
     if name in ("canopy", "meadow"):

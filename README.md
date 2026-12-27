@@ -114,7 +114,7 @@ Every object beside the road is listed with its kind, position and evidence in [
 - Shops: a convenience store with its inside and marked bays, fuel stations, a pharmacy, a farm shop and more. The names and signs of the shops and other places are made up
 - AI: a driving line and an ideal line for every layout. AI cars can race on Downhill, Uphill, Full Lap and Full Lap Reverse; they cannot drive out of the bays in Kayakubo
 - Replay cameras: two sets
-- With CSP: street lamps, lit windows, traffic lights that flash at night, puddles in the rain, grass, mist and VAO
+- With CSP: street lamps, lit windows, traffic lights that change, puddles in the rain, grass, mist and VAO
 
 ### Futatsuzuka Distance app
 

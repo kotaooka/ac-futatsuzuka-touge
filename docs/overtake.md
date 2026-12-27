@@ -62,7 +62,7 @@ FEATURES
 - Fuel stations, shops and houses along the road. The names and signs are made up
 - Red paving, chevrons, manholes and joints that you can feel
 - Two sets of replay cameras
-- With Custom Shaders Patch: street lamps, lit windows, traffic lights that flash at night, puddles, grass, mist and VAO
+- With Custom Shaders Patch: street lamps, lit windows, traffic lights that change, puddles, grass, mist and VAO
 
 ![Night](images/night.jpg)
 
