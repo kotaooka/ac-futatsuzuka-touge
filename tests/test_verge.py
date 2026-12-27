@@ -607,3 +607,8 @@ def test_the_foot_of_a_stone_wall_runs_straight_into_the_ground():
     made = verge.rested(face)
     assert np.abs(np.diff(made[:, :, 2], axis=1)).max() < 0.1
     assert np.allclose(made[:, 6:], face[:, 6:])
+
+
+@pytest.mark.skipif(not FONT.exists(), reason="書体が無い")
+def test_every_board_has_sides_that_are_powers_of_two():
+    assert not {name: image.size for name, image in signboards.boards(FONT).items() if any(side & (side - 1) for side in image.size)}

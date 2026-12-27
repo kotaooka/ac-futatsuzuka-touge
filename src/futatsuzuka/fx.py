@@ -139,7 +139,7 @@ FLASHING_SYNCED=1
 [MATERIAL_ADJUSTMENT_3]
 ACTIVE=1
 DESCRIPTION=signals lit by day
-MATERIALS=signal_green_on, signal_red_on, signal_green_lit, signal_red_lit, walk_go, walk_stop, walk_go_lit, walk_stop_lit
+MATERIALS=signal_green_on, signal_red_on, signal_green_lit, signal_red_lit, walk_go, walk_stop, walk_go_lit, walk_stop_lit, sign_led_bends, sign_led_deer
 KEY_0=ksAmbient
 VALUE_0=1.1
 VALUE_0_OFF=0.3
@@ -214,6 +214,15 @@ DESCRIPTION=the inside of the lit shop
 MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step
 KEY_0=ksEmissive
 VALUE_0=255,244,224,0.0026
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_14]
+ACTIVE=1
+DESCRIPTION=the road information board
+MATERIALS=sign_led_bends, sign_led_deer
+KEY_0=ksEmissive
+VALUE_0=255,255,255,0.012
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 

@@ -49,6 +49,17 @@ def test_a_portal_leaves_five_metres_of_height_over_the_lanes_and_shows_signs_bo
     assert len(faces) == 4 and sorted(np.round(faces[:, 0])) == [-1, -1, 1, 1]
 
 
+def test_a_portal_shows_a_lit_message_to_each_direction_inside_its_box():
+    a, b = np.array([0.0, 0, 4.4]), np.array([0.0, 0, -4.4])
+    made = span.portal(a, b, 6.2, np.array([-1.0, 0, 0]), structures.disc)
+    box = spots(made["sash_dark"][:1])
+    for name, side in (("sign_led_bends", 1), ("sign_led_deer", -1)):
+        points, _, normals, _ = made[name][0]
+        assert np.allclose(normals, [side, 0, 0])
+        assert 0 < (points[:, 0] * side).min() - (box[:, 0] * side).max() < 0.03
+        assert (points[:, 1:] >= box[:, 1:].min(0)).all() and (points[:, 1:] <= box[:, 1:].max(0)).all()
+
+
 def test_an_arm_holds_a_sign_over_the_lane_and_its_back_is_plain():
     made = span.arm(np.zeros(3), 5.2, np.array([0.0, 0, 1]), np.array([1.0, 0, 0]), "limit40", structures.disc)
     signs = [part[0].mean(0) for part in made["sign_limit40"]]

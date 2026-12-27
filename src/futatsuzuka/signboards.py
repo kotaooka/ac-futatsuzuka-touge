@@ -374,6 +374,21 @@ def adverts(font):
     return out
 
 
+def lamps(font, words, cells=(256, 32), pitch=8):
+    grid = Image.new("RGB", cells, (17, 17, 19))
+    draw = ImageDraw.Draw(grid)
+    draw.fontmode = "1"
+    face = ImageFont.truetype(str(font), 27)
+    wide = [draw.textlength(text, font=face) for text, _ in words]
+    x = (cells[0] - sum(wide) - 9 * (len(words) - 1)) / 2
+    for (text, ink), long in zip(words, wide, strict=True):
+        draw.text((round(x), cells[1] / 2), text, font=face, fill=ink, anchor="lm")
+        x += long + 9
+    dots = np.asarray(grid).repeat(pitch, 0).repeat(pitch, 1)
+    y, x = np.indices(dots.shape[:2]) % pitch - (pitch - 1) / 2
+    return Image.fromarray(np.where((np.hypot(x, y) < pitch * 0.5)[..., None], dots, 6).astype(np.uint8))
+
+
 def wayside(font):
     flat, out = {"upright": False}, {}
     bold, black, pop, brush = (kin(font, style) for style in ("bold", "black", "pop", "brush"))
@@ -833,6 +848,9 @@ def boards(font):
     out["shop_in"] = plate(bold, (256, 512), WHITE, [("駐車場", 128, 70, 70, lime, {**flat, "width": 220}), ("出入口", 128, 160, 70, lime, {**flat, "width": 220}), ("歩行者に", 128, 300, 48, INK, flat), ("ご注意ください", 128, 370, 48, INK, {**flat, "width": 220})], lime)
     out["shop_flag"] = plate(pop, (256, 1024), (196, 34, 40), [("お弁当フェア", 128, 70, 130, (250, 226, 120))], (250, 226, 120))
     out |= adverts(font) | streets(font)
+    amber, red = (255, 176, 32), (255, 58, 34)
+    out["led_bends"] = lamps(font, [("カーブ多し", amber), ("走行注意", red)])
+    out["led_deer"] = lamps(font, [("動物飛び出し", amber), ("注意", red)])
     out["blank"] = plate(font, (256, 256), ZINC, [])
     out["notice_blue"] = plate(font, (256, 512), WHITE, [("不法投棄禁止", 128, 120, 52, RED, {"upright": False, "width": 200}), ("ゴミを", 128, 250, 46, BLUE, {"upright": False}), ("捨てないで", 128, 320, 46, BLUE, {"upright": False, "width": 200}), ("ください", 128, 390, 46, BLUE, {"upright": False})], (40, 90, 160))
     out["faded"] = faded(font)

@@ -117,6 +117,15 @@ def plate(centre, face, name, disc, out):
     out.setdefault("steel", []).append(disc(centre, -face, 0, DISC))
 
 
+def screen(centre, face, wide, tall, name, out):
+    from .structures import picture
+
+    axes = (np.cross(UP, face), UP, face)
+    out.setdefault(name, []).append(picture(centre + face * 0.006, face, wide, tall))
+    for across, up, size in ((0, tall / 2 + 0.02, (wide + 0.08, 0.04, 0.05)), (0, -tall / 2 - 0.02, (wide + 0.08, 0.04, 0.05)), (wide / 2 + 0.02, 0, (0.04, tall, 0.05)), (-wide / 2 - 0.02, 0, (0.04, tall, 0.05))):
+        out["steel"].append(hardware.block(centre + axes[0] * across + UP * up, axes, size))
+
+
 def portal(a, b, high, face, disc):
     face = hardware.unit(face * [1, 0, 1])
     way = hardware.unit((b - a) * [1, 0, 1])
@@ -141,6 +150,8 @@ def portal(a, b, high, face, disc):
     axes = (way, UP, face)
     out["sash_dark"].append(hardware.block(at(long * 0.56, high + 0.62, 0), axes, (long * 0.76, 1.0, 0.42)))
     out["sash_dark"].append(hardware.block(at(long * 0.56, high + 1.15, 0), axes, (long * 0.78, 0.05, 0.62)))
+    for turn, name in ((-1, "sign_led_bends"), (1, "sign_led_deer")):
+        screen(at(long * 0.56, high + 0.62, turn * 0.215), face * turn, long * 0.76 - 0.3, 0.76, name, out)
     out["steel"].append(hardware.block(at(long / 2, high + 0.03, 0), axes, (long, 0.05, 1.05)))
     for x in (0.15, long - 0.15):
         for z in (0.5, -0.5):
