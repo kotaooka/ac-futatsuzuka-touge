@@ -32,6 +32,7 @@ from . import (
     span,
     structures,
     verge,
+    yard,
 )
 from .grid import ORIGIN, Raster
 from .mesh import facing_up
@@ -76,6 +77,9 @@ class Extension:
         fine = plots.tidied(fine, self.things, laid, self.road)
         fine = land.lidded(fine, [lid for _, own in level for lid in own])
         fine = junction.rimmed(fine, [yard + ORIGIN for yard, _ in level], [*self.shapes, *crossing, *walks, *floors.corridor(self.road, 0.3)])
+        fine = junction.rimmed(fine, [*self.shapes, *crossing], [*walks, *floors.corridor(self.road, 0.3)], deep=1.0)
+        fine = junction.seamed(fine, [yard + ORIGIN for yard, own in level if not own], [*self.shapes, *crossing, *walks])
+        fine = junction.followed(fine, [yard.outline(t.points[:, :2], t.high) + ORIGIN for t in self.things if t.kind == "apron" and t.style.startswith("paver")], walks)
         fine = gorge.propped(fine, self.things, self.kept, self.road)
         fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in (*land.YARDS, "plain") and kind not in pavement.KINDS])
         fine, self.things = plots.fronted(structures.backed(fine, self.things), self.things, walks, self.road)

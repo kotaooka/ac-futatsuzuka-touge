@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 import pytest
 
@@ -92,3 +94,12 @@ def test_no_plate_hangs_over_a_drop():
     deck = structures.Thing("deck", np.array([[0.0, 0, 5], [10, 0, 5]]), 1.5, 0.3)
     floor = Raster(np.full((80, 120), 2.0, np.float32), ORIGIN[0] - 10, ORIGIN[1] + 10, 0.25)
     assert span.joints([deck], floor, ORIGIN) == []
+
+
+def test_the_pieces_of_a_bending_bank_meet_without_a_notch(valley):
+    turn = np.linspace(-0.9, 0.9, 61)
+    bend = river.fine(np.c_[25 * np.sin(turn), 25 * np.cos(turn) - 25, 0 * turn + 100.2, 0 * turn + 6.0])
+    made = [m for m in river.surface("a", bend, valley, bend[:, :2]) if m.name.startswith("RIVERBED")]
+    assert len(made) > 1
+    for one, two in itertools.pairwise(made):
+        assert np.allclose(one.points[-11:], two.points[:11], atol=1e-3)

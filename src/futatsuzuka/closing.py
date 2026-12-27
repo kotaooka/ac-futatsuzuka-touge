@@ -192,9 +192,9 @@ def closure(foot, face, picture, level=flat, boards=(("closed", iron), ("works",
     a, b = foot[0], foot[-1]
     way = hardware.unit((b - a) * [1, 0, 1])
     made = {"cone": [part for at in foot for part in cone(at)], "bar": [bar(p, q) for p, q in pairwise(foot)], "lamp_cone": [lamp(at) for at in foot[::2]]}
-    middle = (len(foot) - 1) // 2
-    for k, (style, make) in enumerate(boards):
-        i = np.clip(middle + k, 0, len(foot) - 2)
+    boards = boards[: len(foot) - 1]
+    middle = min((len(foot) - 1) // 2, len(foot) - 1 - len(boards))
+    for i, (style, make) in enumerate(boards, middle):
         at = (foot[i] + foot[i + 1]) / 2
         for name, parts in make(at + face * 0.55, face, style, picture, level).items():
             made.setdefault(name, []).extend(parts)

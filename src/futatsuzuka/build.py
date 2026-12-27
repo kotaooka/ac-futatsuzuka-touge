@@ -126,6 +126,20 @@ def skirt(points, tris):
     return p, np.r_[one, one[:, ::-1]], np.r_[a, b, b, a]
 
 
+def hem(points, tris, rings, reach=1.2, deep=1.2):
+    name = np.unique(np.round(points * 200).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    ends = np.r_[tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]
+    order, count = np.unique(np.sort(name[ends], 1), axis=0, return_inverse=True, return_counts=True)[1:]
+    ends = ends[(count == 1)[order.ravel()] & (name[ends[:, 0]] != name[ends[:, 1]])]
+    middle = points[ends].mean(1)[:, :2]
+    beside = [cKDTree(land.ringed(ring, 0.1)).query(middle, distance_upper_bound=reach)[0] < reach for ring in rings]
+    a, b = ends[np.any(beside, axis=0)].T
+    n, drop = len(a), np.array([0, 0, deep])
+    k = np.arange(n)
+    one = np.r_[np.c_[k, n + k, 2 * n + k], np.c_[k, 2 * n + k, 3 * n + k]]
+    return np.r_[points[a], points[b], points[b] - drop, points[a] - drop], np.r_[one, one[:, ::-1]]
+
+
 def rim_of(shape):
     return cKDTree(land.ringed(shape, 0.05))
 
@@ -255,6 +269,11 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
     for number, (key, used, tri) in enumerate(by_tile(points, tris[paved])):
         hung, flap, source = skirt(spot[used], tri)
         meshes.append(Mesh(f"SKIRT_J_{number:03d}", hung, paint.tile_uv(points[used], key)[source], flap, f"road_{key[0]}_{key[1]}", normal=np.tile([0.0, 1.0, 0.0], (len(hung), 1))))
+    if below:
+        hung, flap = hem(bed, tris[near & ~paved], [ring for ring, _ in below])
+        for number, (key, used, tri) in enumerate(by_tile(hung, flap)):
+            jobs[key] = jobs.get(key, False)
+            meshes.append(Mesh(f"SKIRT_G_{number:03d}", to_track(hung[used], origin), paint.tile_uv(hung[used], key), tri, f"ground_{key[0]}_{key[1]}", normal=np.tile([0.0, 1.0, 0.0], (len(used), 1))))
     materials = [Material(name, "ksPerPixel", GRASSY, {"txDiffuse": f"{name}.dds"}) for name in sorted({m.material for m in meshes if m.material.startswith("land_")})]
     lined = {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksAlphaRef": 0.4}
     materials += [Material(n, "ksPerPixelAT", lined, {"txDiffuse": f"{n}.dds"}, alpha_test=True) for n in ("yellow", "white")]

@@ -73,8 +73,9 @@ def strips(line, more=0.0, size=6):
     return out
 
 
-def ribbon(line, shares, level):
-    spots = line[:, None, :2] + across(line)[:, None] * (line[:, None, 3:] / 2 + MARGIN) * np.asarray(shares)[None, :, None]
+def ribbon(line, shares, level, side=None):
+    side = across(line) if side is None else side
+    spots = line[:, None, :2] + side[:, None] * (line[:, None, 3:] / 2 + MARGIN) * np.asarray(shares)[None, :, None]
     p = np.stack([spots[..., 0], level(spots), -spots[..., 1]], -1).reshape(-1, 3)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
     uv = np.stack(np.broadcast_arrays(run[:, None], (np.asarray(shares) * (line[:, 3:] / 2 + MARGIN))), -1).reshape(-1, 2) / SHEET
@@ -87,12 +88,12 @@ def close(line, road, reach=STONY):
 
 
 def surface(name, line, ground, road, origin=ORIGIN, size=20):
-    out = []
+    out, sides = [], across(line)
     for number, start in enumerate(range(0, len(line) - 1, size)):
-        part = line[start : start + size + 1]
+        part, side = line[start : start + size + 1], sides[start : start + size + 1]
         if len(part) < 2:
             continue
-        p, uv, faces = ribbon(part, [-1, 0, 1], lambda spots, part=part: np.broadcast_to(part[:, None, 2], spots.shape[:2]))
+        p, uv, faces = ribbon(part, [-1, 0, 1], lambda spots, part=part: np.broadcast_to(part[:, None, 2], spots.shape[:2]), side)
         out.append(kn5.Mesh(f"WATER_{name}_{number}", p, uv, faces, "water", normal=np.tile(UP, (len(p), 1)), shadows=False))
 
         if cKDTree(road).query(part[:, :2])[0].min() > STONY:
@@ -105,7 +106,7 @@ def surface(name, line, ground, road, origin=ORIGIN, size=20):
             return z
 
         shares = np.linspace(-1, 1, 11)
-        p, uv, faces = ribbon(part, shares, bed)
+        p, uv, faces = ribbon(part, shares, bed, side)
         normal = hardware.unit(np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]]))
         smooth = np.zeros_like(p)
         for k in range(3):

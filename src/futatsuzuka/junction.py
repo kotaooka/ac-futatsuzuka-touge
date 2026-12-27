@@ -67,6 +67,58 @@ def rimmed(dem, yards, kept, deep=0.75, out=0.5, least=0.08):
     return Raster(array, dem.west, dem.north, dem.cell)
 
 
+def seamed(dem, yards, kept, reach=4.0, most=0.7, out=0.5):
+    array = dem.array.copy()
+    margin = round((out + 1) / dem.cell)
+    laid = masked(dem, [*yards, *kept])
+    held = masked(dem, kept)
+    for yard in yards:
+        row, col = dem.index(yard[:, 0], yard[:, 1])
+        top, left = max(int(row.min()) - margin, 0), max(int(col.min()) - margin, 0)
+        rows, cols = min(int(row.max()) + margin + 1, array.shape[0]) - top, min(int(col.max()) + margin + 1, array.shape[1]) - left
+        if rows < 3 or cols < 3:
+            continue
+        window = slice(top, top + rows), slice(left, left + cols)
+        part, hold = array[window], held[window]
+        own = masked(dem, [yard], (top, left, rows, cols)) & ~hold
+        depth = distance_transform_edt(hold)
+        mine = (own | (hold & (depth < 1.8) & (distance_transform_edt(~own) < 1.8))) & np.isfinite(part)
+        solid = (depth >= 1.8) & np.isfinite(part)
+        if not solid.any() or not mine.any():
+            continue
+        gap, near = distance_transform_edt(~solid, return_indices=True)
+        lift = part[tuple(near)] - part
+        rim = mine & (gap < 3.3) & (np.abs(lift) < most)
+        if not rim.any():
+            continue
+        far, foot = distance_transform_edt(~rim, return_indices=True)
+        share = np.clip(1 - far * dem.cell / reach, 0, 1)
+        beside = mine | ((distance_transform_edt(~mine) * dem.cell <= out) & ~laid[window])
+        array[window] = np.where(beside, part + gaussian_filter(lift[tuple(foot)].astype(float), 0.8) * share * share * (3 - 2 * share), part)
+    return Raster(array, dem.west, dem.north, dem.cell)
+
+
+def followed(dem, strips, walks, most=0.08, reach=3.0):
+    array = dem.array.copy()
+    walk = distance_transform_edt(masked(dem, walks)) >= 1.8
+    for strip in strips:
+        row, col = dem.index(strip[:, 0], strip[:, 1])
+        margin = round(reach / dem.cell)
+        top, left = max(int(row.min()) - margin, 0), max(int(col.min()) - margin, 0)
+        rows, cols = min(int(row.max()) + margin + 1, array.shape[0]) - top, min(int(col.max()) + margin + 1, array.shape[1]) - left
+        if rows < 3 or cols < 3:
+            continue
+        window = slice(top, top + rows), slice(left, left + cols)
+        part, solid = array[window], walk[window] & np.isfinite(array[window])
+        if not solid.any():
+            continue
+        gap, near = distance_transform_edt(~solid, return_indices=True)
+        beside = masked(dem, [strip], (top, left, rows, cols)) & ~walk[window] & (gap * dem.cell < reach) & np.isfinite(part)
+        level = part[tuple(near)]
+        array[window] = np.where(beside, np.clip(part, level - most, level + most), part)
+    return Raster(array, dem.west, dem.north, dem.cell)
+
+
 def raised(points, road, dem, reach=BLEND):
     edge = np.concatenate([road.left, road.right])
     lift = np.concatenate([road.heights[:, -1], road.heights[:, 0]]) - dem.sample(edge[:, 0], edge[:, 1])

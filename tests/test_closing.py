@@ -1,13 +1,18 @@
+import itertools
+import pickle
 from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 from test_roadside import Flat, straight
 
-from futatsuzuka import closing, junction, land, roadside, structures, verge
+from futatsuzuka import closing, land, pavement, roadside, structures, verge
+from futatsuzuka.grid import ORIGIN
 from futatsuzuka.mesh import inside_polygon
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
 
 
 def closed(facing=90):
@@ -47,17 +52,25 @@ def test_a_closed_road_board_is_placed_on_sloping_ground_and_not_driven_into_it(
 
 
 @pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 17), (DATA / "circuit", 20)])
-def test_every_way_out_is_closed_outside_the_turning_room(folder, count):
-    shapes = junction.load(folder / "junctions.json", (0, 0))
+def test_every_way_out_is_closed_close_to_the_road_but_off_the_carriageway_walks_and_marks(folder, count):
     ways = [t for t in structures.load(folder / "structures.csv") if t.kind == "closure"]
     assert len(ways) == count
-    spots = np.concatenate([structures.evened(t.points, 0.5) for t in ways])
-    turning = [shape for name, shape in shapes.items() if not name.startswith("side_")]
-    assert not any(inside_polygon(spots, shape).any() for shape in turning)
-    for shape in (shape for name, shape in shapes.items() if name.startswith("side_")):
-        inner = spots[inside_polygon(spots, shape)]
-        edge = land.dense_edge(np.c_[np.r_[shape, shape[:1]], np.zeros(len(shape) + 1)], 0.1)[:, :2]
-        assert all(np.hypot(*(edge - spot).T).min() < 2.8 for spot in inner)
+    if folder == DATA:
+        return
+    folders = DATA, DATA / "akigawa", DATA / "circuit"
+    marks = [points[:, :2] for one in folders for kind, points, _, colour in verge.load_marks(one / "marks.csv") if colour == "white" and kind == "line"]
+    painted = cKDTree(np.concatenate([np.linspace(a, b, max(int(np.hypot(*(b - a)) / 0.2), 2)) for line in marks for a, b in itertools.pairwise(line)]))
+    walks = [pavement.outline(knots) for one in folders[1:] for _, kind, knots in pavement.eased(land.load(one / "paved.csv")) if kind in pavement.KINDS]
+    for way in ways:
+        spots = structures.evened(way.points, 0.25)[:, :2]
+        assert painted.query(spots)[0].min() > 0.3, way.points
+        assert not any(inside_polygon(spots, walk).any() for walk in walks), way.points
+    saved = [ROOT / "cache" / f"{name}.pkl" for name in ("akigawa", "circuit")]
+    if not all(path.exists() for path in saved):
+        pytest.skip("測量データが無い")
+    edges = cKDTree(np.concatenate([np.concatenate([road.left, road.right]) for road in (pickle.loads(path.read_bytes())["road"] for path in saved)]) - ORIGIN)
+    gaps = np.array([edges.query(structures.evened(way.points, 0.25)[:, :2])[0].min() for way in ways if way.points[:, 0].mean() > -1540])
+    assert gaps.min() > 0.75 and np.median(gaps) < 6 and gaps.max() < 20
 
 
 def test_the_crossing_is_closed_beyond_the_far_arrows_so_no_arrow_lies_under_a_barrier():
@@ -166,3 +179,11 @@ def test_the_folded_arrow_points_the_same_way_on_both_sides_and_rests_on_the_gro
     assert made[f"sign_fold_{way}"][0][2][0, 2] > 0.5 and made[f"sign_fold_{other}"][0][2][0, 2] < -0.5
     spots = np.concatenate([part[0] for parts in made.values() for part in parts])
     assert spots[:, 1].min() == pytest.approx(0, abs=0.02) and 0.45 < spots[:, 1].max() < 0.55
+
+
+@pytest.mark.parametrize("cones", [2, 3, 4, 6])
+def test_the_boards_never_stand_in_front_of_each_other_even_on_a_narrow_way(cones):
+    foot = np.c_[np.arange(cones) * 1.5, np.zeros(cones), np.zeros(cones)]
+    made, _ = closing.closure(foot, np.array([0.0, 0.0, 1.0]), structures.facing_picture, arrow="right")
+    spans = sorted((part[0][:, 0].min(), part[0][:, 0].max()) for name, parts in made.items() if name in ("sign_closed", "sign_works") for part in parts)
+    assert spans and all(one[1] < two[0] + 0.02 for one, two in itertools.pairwise(spans))

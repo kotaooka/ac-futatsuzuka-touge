@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from futatsuzuka import gorge
+from futatsuzuka import build, gorge
 from futatsuzuka.grid import ORIGIN, Raster
 from futatsuzuka.structures import Thing
 
@@ -71,3 +71,15 @@ def test_paving_that_hung_over_the_bank_is_held_up(dam, bridge):
     held = gorge.propped(dam, [bridge], [corner], road)
     assert level(held, -12, 8) == pytest.approx(106, abs=0.3)
     assert level(held, -12, 14) == pytest.approx(level(dam, -12, 14), abs=1e-3)
+
+
+def test_a_step_between_two_sheets_of_ground_is_closed_from_both_sides():
+    corners = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float)
+    points = np.r_[np.c_[corners, np.full(4, 5.0)], np.c_[corners + [1.05, 0], np.full(4, 4.4)]]
+    tris = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+    hung, flap = build.hem(points, tris, [np.array([[1.0, -5], [9, -5], [9, 6], [1.0, 6]])], reach=0.3)
+    upright = hung[flap]
+    step = np.isclose(upright[..., 0], 1.0).all(1)
+    assert step.sum() == 4 and upright[step][..., 2].min() < 4.4 and upright[step][..., 2].max() == 5.0
+    facing = np.cross(upright[step][:, 1] - upright[step][:, 0], upright[step][:, 2] - upright[step][:, 0])[:, 0]
+    assert (facing > 0).any() and (facing < 0).any()
