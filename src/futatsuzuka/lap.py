@@ -79,7 +79,7 @@ def evenly(line, half, step=SPACING):
 
 
 def barriers(meshes, step=0.4):
-    corners = [np.asarray(mesh.points, float)[np.asarray(mesh.triangles)] for mesh in meshes if mesh.name[:1].isdigit() and "WALL" in mesh.name]
+    corners = [np.asarray(mesh.points, float)[np.asarray(mesh.triangles)] for mesh in meshes if mesh.name[:1].isdigit() and ("WALL" in mesh.name or "KERB_WALK" in mesh.name)]
     if not corners:
         return np.zeros((0, 3))
     corners = np.concatenate(corners)

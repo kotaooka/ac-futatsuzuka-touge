@@ -1,4 +1,5 @@
 import itertools
+from dataclasses import replace
 
 import numpy as np
 from PIL import Image
@@ -60,6 +61,31 @@ def settled(raster, strips, origin=ORIGIN):
         new = np.where(inside, np.fmin(part.ravel(), level), part.ravel())
         a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
     return Raster(a, raster.west, raster.north, raster.cell)
+
+
+def lowered(road, raster, strips, origin=ORIGIN, inner=1.4, fade=0.8, run=9.0, deep=0.35):
+    if not strips:
+        return road
+    pieces = [pair(knots) for knots in strips]
+    front = np.concatenate([piece[0][:, :2] for piece in pieces]) + origin
+    side = np.concatenate([piece[2] for piece in pieces])
+    spots = road.position(np.linspace(0, 1, road.heights.shape[1]))
+    flat = spots.reshape(-1, 2)
+    gap, near = cKDTree(front).query(flat)
+    away = ((flat - front[near]) * side[near]).sum(1)
+    short = flat - side[near] * (np.maximum(away + 0.35, 0) * (np.abs(away) < run))[:, None]
+    z = raster.sample(short[:, 0], short[:, 1]).reshape(road.heights.shape)
+    middle = road.heights[:, [road.heights.shape[1] // 2]]
+    drop = z - road.heights
+    step = np.hypot(*np.diff(road.centre, axis=0).T).mean()
+    seen = np.isfinite(drop) & (np.abs(drop) < deep)
+    size = 2.5 / step
+    level = gaussian_filter1d(np.where(seen, z - middle, 0.0), size, axis=0, mode="nearest") / np.maximum(gaussian_filter1d(seen.astype(float), size, axis=0, mode="nearest"), 1e-6)
+    drop = np.where(seen, middle + level - road.heights, 0.0)
+    past = np.sqrt(np.maximum(gap**2 - away**2, 0))
+    share = np.clip((away + inner) / fade, 0, 1) * np.clip((run - past) / 6.0, 0, 1) * (np.abs(away) < run)
+    share = share * share * (3 - 2 * share)
+    return replace(road, heights=road.heights + gaussian_filter1d(np.minimum(drop, 0) * share.reshape(drop.shape), 1.5 / step, axis=0, mode="nearest"))
 
 
 def fronts(rows):

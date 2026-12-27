@@ -53,7 +53,9 @@ class Extension:
         fine, self.things = structures.terraced(fine, self.things)
         self.paths = land.load(folder / "paved.csv")
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
-        self.road, self.lines = self.plan.fitted(saved["road"], *(ends or [fine])), self.beside(saved["lines"])
+        strips = [knots for _, kind, knots in self.paths if kind in pavement.KINDS]
+        self.road = pavement.lowered(self.plan.fitted(saved["road"], *(ends or [fine])), fine, strips)
+        self.lines = self.beside(saved["lines"])
         wide = land.wide(CACHE, area=self.plan.AREA)
         walks = [pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS]
         fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in (*land.YARDS, "plain") and kind not in pavement.KINDS])
