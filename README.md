@@ -62,8 +62,16 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 <td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="The Y-junction at the bottom" width="100%"><br>The Y-junction at the bottom</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/course-kayakubo.jpg" alt="Kayakubo junction" width="100%"><br>Kayakubo junction</td>
+<td width="50%"><img src="docs/images/course-sakamoto.jpg" alt="Sakamoto junction on the main road" width="100%"><br>Sakamoto junction on the main road</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="A bend in the woods on the main road" width="100%"><br>A bend in the woods on the main road</td>
+<td width="50%"><img src="docs/images/course-bridge.jpg" alt="The bridge on Nagatabashi-dori" width="100%"><br>The bridge on Nagatabashi-dori</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-drugstore.jpg" alt="The drugstore on Nagatabashi-dori" width="100%"><br>The drugstore on Nagatabashi-dori</td>
 <td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="Fuel station at night" width="100%"><br>Fuel station at night</td>
-<td width="50%"><img src="docs/images/course-akigawa.jpg" alt="Red paving on Nagatabashi-dori" width="100%"><br>Red paving on Nagatabashi-dori</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="A bend on the way up to the pass" width="100%"><br>A bend on the way up to the pass</td>

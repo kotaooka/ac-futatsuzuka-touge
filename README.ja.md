@@ -62,8 +62,16 @@
 <td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="ふもと側の Y 字路" width="100%"><br>ふもと側の Y 字路</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/course-kayakubo.jpg" alt="かやくぼ交差点" width="100%"><br>かやくぼ交差点</td>
+<td width="50%"><img src="docs/images/course-sakamoto.jpg" alt="秋川街道の坂本交差点" width="100%"><br>秋川街道の坂本交差点</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="秋川街道、林の中のカーブ" width="100%"><br>秋川街道、林の中のカーブ</td>
+<td width="50%"><img src="docs/images/course-bridge.jpg" alt="永田橋通りの橋" width="100%"><br>永田橋通りの橋</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-drugstore.jpg" alt="永田橋通りの薬局" width="100%"><br>永田橋通りの薬局</td>
 <td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="夜のガソリンスタンド" width="100%"><br>夜のガソリンスタンド</td>
-<td width="50%"><img src="docs/images/course-akigawa.jpg" alt="永田橋通りの赤い舗装" width="100%"><br>永田橋通りの赤い舗装</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="ふもとから峠へ上がるカーブ" width="100%"><br>ふもとから峠へ上がるカーブ</td>
