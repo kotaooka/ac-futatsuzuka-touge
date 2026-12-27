@@ -239,11 +239,12 @@ def lamp(foot, high, face):
 
 
 def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25):
-    path = dense_edge(np.c_[np.asarray(line, float)[:, :2], np.zeros(len(line))], step)[:, :2]
+    line = np.asarray(line, float)
+    path = dense_edge(np.c_[line[:, :2], line[:, 2] if line.shape[1] > 2 else np.full(len(line), wide)], step)
+    path, share = path[:, :2], path[:, 2, None] * np.linspace(-0.5, 0.5, across)
     way = hardware.unit(np.gradient(path, axis=0))
     side = np.c_[-way[:, 1], way[:, 0]]
-    off = np.linspace(-0.5, 0.5, across) * wide
-    at = path[:, None] + side[:, None] * off[:, None]
+    at = path[:, None] + side[:, None] * share[..., None]
     z = dem.sample(at[..., 0].ravel() + origin[0], at[..., 1].ravel() + origin[1]).reshape(at.shape[:2])
     p = np.stack([at[..., 0], z + lift, -at[..., 1]], -1)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]

@@ -473,7 +473,9 @@ def house(thing, seen=None):
     elif doorway is not None:
         spot = a * [1, 0, 1] + way * doorway[0] + UP * (base + 1.02) + n * 0.03
         out.setdefault("door_house", []).append(forecourt.quad([spot - way * 0.45 - UP * 1.02, spot + way * 0.45 - UP * 1.02, spot + way * 0.45 + UP * 1.03, spot - way * 0.45 + UP * 1.03], [[0, 1], [1, 1], [1, 0], [0, 0]], n))
-        merged(out, porch(spot * [1, 0, 1], way, n, base, doorway[1], doorway[3]))
+        step = porch(spot * [1, 0, 1], way, n, base, doorway[1], doorway[3])
+        merged(out, step)
+        skin.extend(step["porch_side"])
     if seen is BLIND:
         return out, skin
     ground = thing.extra.get("steps", [None] * 4)[3]

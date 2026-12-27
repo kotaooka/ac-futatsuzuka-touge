@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 LIMIT = 65535
+SOLID = 65535
 ENDLESS = 100000.0
 
 
@@ -125,6 +126,8 @@ def write_kn5(path, model):
     for mesh in model.meshes:
         if len(mesh.points) > LIMIT:
             raise ValueError(f"{mesh.name}: {len(mesh.points)} vertices, the limit is {LIMIT}")
+        if mesh.name.startswith("1") and len(mesh.triangles) > SOLID:
+            raise ValueError(f"{mesh.name}: {len(mesh.triangles)} triangles, the game only feels the first {SOLID}")
         if not np.isfinite(mesh.points).all():
             raise ValueError(f"{mesh.name}: coordinates are not finite")
     target = Path(path)

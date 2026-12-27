@@ -48,7 +48,7 @@ BURIED = 0.3
 PANEL = 3.6
 PILLAR = 0.32
 NOTICES = {"market_round": (1.7, 1.3, False), "tour_board": (2.4, 0.4, False), "garage_board": (2.0, 0.5, False), "lot_closed": (1.2, 0.6, False), "school_way": (0.5, 1.09, True), "walk_care": (0.5, 1.09, True), "shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "flag_tour": (0.45, 1.7, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_flag_oil": (0.55, 2.2, True), "gas_flag_wash": (0.55, 2.2, True), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.6, 1.5, True), "way_in": (1.6, 2.8, True), "care_home": (1.4, 1.1, True), "hill_green": (1.5, 1.0, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True), "ad_market": (2.6, 3.6, True), "farm_name": (7.2, 0.9, False), "cafe_stand": (0.6, 1.2, True), "clinic_sign": (1.2, 2.4, True)}
-DOUBLE = ("school_way", "walk_care", "yard_ahead", "ad_market", "cafe_stand", "clinic_sign", "flag_safe", "flag_tour", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "gas_flag_oil", "gas_flag_wash", "slogan")
+DOUBLE = ("school_way", "walk_care", "ad_market", "cafe_stand", "clinic_sign", "flag_safe", "flag_tour", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "gas_flag_oil", "gas_flag_wash", "slogan")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 
 
@@ -524,11 +524,16 @@ def notice(foot, low, face, style):
     wide, high, legs = NOTICES[style]
     right = np.cross(UP, face)
     centre = foot + UP * (low + high / 2)
-    made = {f"sign_{style}": [picture(centre + face * 0.03, face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, 0.05))]}
-    if style in DOUBLE:
-        made[f"sign_{style}"].append(picture(centre - face * 0.03, -face, wide, high))
-    if legs or low < 0.5:
-        made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * 0.05, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * 0.05, 0.04, 8) for k in (-1, 1)]
+    double, held = style in DOUBLE, legs or low < 0.5
+    deep = 0.11 if double and held else 0.05 if double else 0.03
+    made = {f"sign_{style}": [picture(centre + face * (deep / 2 + 0.005), face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, deep))]}
+    if double:
+        made[f"sign_{style}"].append(picture(centre - face * (deep / 2 + 0.005), -face, wide, high))
+    back = 0.0 if double else deep / 2 + 0.045
+    if held:
+        made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * back, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * back, 0.04, 12) for k in (-1, 1)]
+        if not double:
+            made["steel"] += [hardware.block(centre + UP * high * k - face * (deep / 2 + 0.012), (right, UP, face), (wide * 0.92, 0.04, 0.024)) for k in (-0.32, 0.32)]
     return made
 
 
@@ -820,6 +825,7 @@ def gathered(things, dem, origin, kit=None):
             hits.append(roadside.barrier(line))
         elif thing.kind in ("graves", "solar"):
             got = {"graves": graves, "solar": solar}[thing.kind](thing.points, thing.high, dem, origin)
+            hits += got["grave"] if thing.kind == "graves" else [roadside.barrier(foot, high=thing.high)]
         elif thing.kind == "retaining":
             got, line = retaining(thing.points, thing.high, thing.style, dem, origin)
             hits.append(roadside.barrier(line))
@@ -881,7 +887,7 @@ def gathered(things, dem, origin, kit=None):
             hits.append(roadside.barrier(foot))
         elif thing.kind == "pipes":
             foot = settled(thing.points, 2.0, dem, origin)
-            got = garden.railing(foot, thing.high) if thing.style == "green" else shop.pipes(foot, thing.high, thing.style)
+            got = garden.railing(span.spaced(foot, 3.0), thing.high) if thing.style == "green" else shop.pipes(foot, thing.high, thing.style)
             hits.append(roadside.barrier(foot))
         elif thing.kind == "garden":
             foot = settled(thing.points, 2.0, dem, origin)
@@ -911,7 +917,7 @@ def gathered(things, dem, origin, kit=None):
             hits.append(post(foot[0], 0.12))
         elif thing.kind == "garage":
             got = garden.garage(foot, thing.high, face)
-            hits.append(roadside.barrier(foot, high=thing.high))
+            hits += [roadside.barrier(foot, high=thing.high), *got["wall_concrete"]]
         elif thing.kind == "pickets":
             foot = standing(thing.points, 2.0, dem, origin)
             got = pavement.pickets(foot, thing.high)
@@ -948,6 +954,7 @@ def gathered(things, dem, origin, kit=None):
             for at in foot:
                 for name, parts in forecourt.conifer(at, thing.base, thing.high, thing.style).items():
                     got.setdefault(name, []).extend(parts)
+                hits.append(post(at, 0.3))
         elif thing.kind in ("meters", "feeder"):
             got = getattr(forecourt, thing.kind)(foot[0], face)
             hits += [post(foot[0] + face * 0.2, 0.4, 2.2)] if thing.kind == "feeder" else []
@@ -1014,6 +1021,8 @@ def gathered(things, dem, origin, kit=None):
             hits += more
         elif thing.kind == "stock":
             got = plant.stock(foot, thing.base, thing.high, thing.style)
+            way = foot[1] - foot[0]
+            hits.append(hardware.block(foot.mean(0) + UP * thing.high / 2, (hardware.unit(way * [1, 0, 1]), UP, hardware.unit(np.cross(way, UP))), (np.linalg.norm(way), thing.high, thing.base)))
         elif thing.kind == "workshop":
             long = np.linalg.norm(foot[1] - foot[0])
             at = (foot[0] + foot[1]) / 2

@@ -127,7 +127,7 @@ def test_the_shop_start_puts_the_cars_in_the_bays_and_times_only_the_pass():
     assert (shop["start"], shop["finish"], shop["sign"]) == (down["start"], down["finish"], down["sign"])
     ground = SimpleNamespace(sample=lambda x, y: np.full(len(x), 191.5))
     places = track.parked(shop, ground)
-    assert len(places) == 17
+    assert len(places) == 18
     here = np.array([[p[0], -p[2]] for p, _ in places])
     assert here == pytest.approx(np.array(shop["spots"])[:, :2], abs=0.01)
     assert all(p[1] == pytest.approx(192.0) for p, _ in places)
@@ -150,7 +150,7 @@ def test_every_bay_gives_a_pit_and_a_start_for_the_server():
     line = np.c_[np.zeros(1400), -along]
     road = SimpleNamespace(s=along, centre=line, left=line + [3.5, 0], right=line - [3.5, 0], heights=np.zeros((1400, 2)), position=lambda f: line[:, None] + (f[None, :, None] - 0.5) * [7.0, 0], surface=lambda f: np.zeros((1400, len(f))))
     names = [node.name for node in track.layout_nodes(road, None, layout, (0, 0), SimpleNamespace(sample=lambda x, y: np.zeros(len(x))))]
-    assert {f"AC_{kind}_{i}" for kind in ("PIT", "START") for i in range(17)} <= set(names)
+    assert {f"AC_{kind}_{i}" for kind in ("PIT", "START") for i in range(18)} <= set(names)
     assert {"AC_HOTLAP_START_0", "AC_AB_START_L", "AC_AB_FINISH_R"} <= set(names)
 
 

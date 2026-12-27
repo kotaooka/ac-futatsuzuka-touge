@@ -10,6 +10,7 @@ from . import footpath, hardware
 from .grid import ORIGIN, Raster
 from .hardware import UP
 from .land import LIFT
+from .mesh import inside_polygon, inside_road
 from .verge import cyclist
 
 TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop", "kerbwalk_grey": "greytop"}
@@ -27,6 +28,7 @@ NOSE = 0.7
 TAPER = 1.5
 MEET = 0.35
 TOUCH = 0.6
+BANK = 0.7
 
 
 def pair(knots):
@@ -63,6 +65,51 @@ def settled(raster, strips, origin=ORIGIN):
         inside = (gap < np.hypot(v, STEP * 0.75)) & (v > -GUTTER) & (v < wide[i] + BRIM)
         part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
         new = np.where(inside, np.fmin(part.ravel(), level), part.ravel())
+        a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
+    return Raster(a, raster.west, raster.north, raster.cell)
+
+
+def bermed(raster, strips, barred=(), road=None, origin=ORIGIN, under=0.015, brim=0.35, slope=0.12, reach=3.0, deep=1.2):
+    a = raster.array.copy()
+    pieces = [pair(knots) for knots in strips]
+    for front, back, side, _, _ in pieces:
+        top = gutter_of(raster, front, side, origin) + back[:, 2] - under
+        rim = back[:, :2] + origin
+        lack = top - np.nanmin([raster.sample(*(rim + side * k).T) for k in (0.4, 0.8)], axis=0)
+        good = np.isfinite(lack)
+        lack = maximum_filter1d(np.where(good, np.maximum(lack, 0), 0), 5)
+        steep = np.where(lack < deep, np.maximum(slope, lack / reach), BANK)
+        far = reach + brim + 1.0
+        (west, south), (east, north) = rim.min(0) - far, rim.max(0) + far
+        cols = np.arange(max(int((west - raster.west) / raster.cell), 0), min(int((east - raster.west) / raster.cell) + 1, a.shape[1]))
+        rows = np.arange(max(int((raster.north - north) / raster.cell), 0), min(int((raster.north - south) / raster.cell) + 1, a.shape[0]))
+        x, y = np.meshgrid(raster.west + (cols + 0.5) * raster.cell, raster.north - (rows + 0.5) * raster.cell)
+        flat = np.c_[x.ravel(), y.ravel()]
+        gap, i = cKDTree(rim).query(flat, distance_upper_bound=far)
+        seen = np.flatnonzero(np.isfinite(gap))
+        i, gap = i[seen], gap[seen]
+        v = ((flat[seen] - rim[i]) * side[i]).sum(1)
+        ends = (i == 0) | (i == len(rim) - 1)
+        use = good[i] & (v > 0.02) & (~ends | (gap < np.hypot(v, STEP * 0.75)))
+        seen, i, v = seen[use], i[use], v[use]
+        if not len(seen):
+            continue
+        free = np.ones(len(seen), bool)
+        spots = flat[seen]
+        for shape in barred:
+            if ((spots.max(0) > shape.min(0)) & (spots.min(0) < shape.max(0))).all():
+                free &= ~inside_polygon(spots, shape)
+        for other, far_side, *_ in pieces:
+            ring = np.r_[other[:, :2], far_side[::-1, :2]] + origin
+            if ((spots.max(0) > ring.min(0)) & (spots.min(0) < ring.max(0))).all():
+                free &= ~inside_polygon(spots, ring)
+        if road is not None:
+            free &= ~inside_road(road, spots)
+        seen, i, v = seen[free], i[free], v[free]
+        level = top[i] - np.maximum(v - brim, 0) * steep[i]
+        part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+        new = part.ravel().copy()
+        new[seen] = np.where(level - new[seen] < 1.25 * deep, np.fmax(new[seen], level), new[seen])
         a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
     return Raster(a, raster.west, raster.north, raster.cell)
 

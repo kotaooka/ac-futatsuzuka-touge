@@ -121,7 +121,7 @@ def screen(centre, face, wide, tall, name, out):
     from .structures import picture
 
     axes = (np.cross(UP, face), UP, face)
-    out.setdefault(name, []).append(picture(centre + face * 0.006, face, wide, tall))
+    out.setdefault(name, []).append(picture(centre + face * 0.02, face, wide, tall))
     for across, up, size in ((0, tall / 2 + 0.02, (wide + 0.08, 0.04, 0.05)), (0, -tall / 2 - 0.02, (wide + 0.08, 0.04, 0.05)), (wide / 2 + 0.02, 0, (0.04, tall, 0.05)), (-wide / 2 - 0.02, 0, (0.04, tall, 0.05))):
         out["steel"].append(hardware.block(centre + axes[0] * across + UP * up, axes, size))
 

@@ -277,11 +277,11 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
 SHINY = {"ksSpecular": 0.15, "ksSpecularEXP": 30}
 LEAFY = {**PLAIN, "ksAmbient": 0.26, "ksDiffuse": 0.2, "ksSpecular": 0}
 CUTOUT = {"conifer": 0.45, "leafy": 0.45, "far_conifer": 0.45, "far_leafy": 0.45, "far_stand": 0.45, "net": 0.35, "net_white": 0.35, "net_black": 0.35, "net_birds": 0.45, "navi": 0.4, "spray_gold": 0.45, "spray_dark": 0.45, "spray": 0.45, "spray_azalea": 0.45, "spray_fresh": 0.45, "shrub": 0.45, "creeper": 0.45, "tuft": 0.4, "white": 0.4, "yellow": 0.4}
-SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 110.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0, "fine_dark": 90.0, "fine_white": 90.0, "fine_steel": 90.0, "antenna": 160.0, "bottle": 140.0}
-FROM = {"arm": 110.0}
+SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_gold": 130.0, "spray_dark": 130.0, "bolt": 60.0, "tuft": 70.0, "pole_parts": 85.0, "car_cover": 160.0, "car_cover_silver": 160.0, "fence_parts": 50.0, "sash_dark": 200.0, "grille": 120.0, "fine_dark": 90.0, "fine_white": 90.0, "fine_steel": 90.0, "antenna": 160.0, "bottle": 140.0, "sash_white": 220.0, "shrub": 220.0, "bracket": 220.0} | {f"pipe_{tone}": 260.0 for tone in ("white", "green", "forest", "sage", "teal", "navy", "sky", "mint")}
+FROM = {"arm": 85.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"fine_dark": "sash_dark", "fine_white": "trim_white", "fine_steel": "steel", "antenna": "steel", "arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
-FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "planting")
+FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "planting", "bolt", "fine_dark", "fine_white", "fine_steel", "sash_dark", "sash_white", "grille", "bottle", "antenna")
 PAINT = ("white", "yellow")
 
 

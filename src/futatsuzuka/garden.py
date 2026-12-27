@@ -27,21 +27,24 @@ def tube(points, radius, sides=8):
 def railing(foot, high=0.8):
     steel, collars = [], []
     for at in foot:
-        steel.append(hardware.lathe(at, UP, [0.036, 0.036, 0.041, 0.041, 0.025, 0.0], [-0.4, high + 0.02, high + 0.02, high + 0.045, high + 0.065, high + 0.07], 14))
+        steel.append(hardware.lathe(at, UP, [0.038, 0.038, 0.043, 0.043, 0.028, 0.0], [-0.4, high + 0.01, high + 0.01, high + 0.03, high + 0.048, high + 0.052], 16))
         collars.append(hardware.lathe(at, UP, [0.09, 0.09, 0.06], [-0.3, 0.02, 0.03], 14))
+    low, top, middle = 0.17, high - 0.035, 0.17 + 0.43 * (high - 0.205)
     for a, b in itertools.pairwise(foot):
-        point = lambda f, y, a=a, b=b: a + (b - a) * np.atleast_1d(f)[:, None] + UP * np.atleast_1d(y)[:, None]
-        for y, thick in ((0.97, 0.021), (0.3, 0.019)):
-            steel.append(tube(point(np.linspace(0, 1, 3), np.full(3, high * y)), thick))
-        f = np.linspace(0, 1, 41)
-        dip = 0.8 + 0.05 * np.cos((f - 0.5) * 4 * np.pi / 0.3) * (np.abs(f - 0.5) < 0.15) - 0.05 * (np.abs(f - 0.5) < 0.15)
-        steel.append(tube(point(f, high * dip), 0.013))
-        for turn in (1, -1):
-            k = np.linspace(0, np.pi / 2, 13)
-            reach = np.r_[0.0, 0.1 + 0.32 * np.sin(k)]
-            rise = np.r_[0.68, 0.3 + 0.38 * np.cos(k)]
-            steel.append(tube(point(0.5 + turn * (0.5 - reach), high * rise), 0.013))
-            steel.append(tube(point(0.5 + turn * (0.5 - np.array([0.1, 0.27])), high * np.array([0.68, 0.3])), 0.01, 6))
+        long, way = np.linalg.norm(b - a), hardware.unit(b - a)
+        size, reach = min(long / 2.9, 1.0), long / 2 - 0.1
+        rail = lambda x, y, m=(a + b) / 2, way=way: m + way * np.atleast_1d(x)[:, None] + UP * np.atleast_1d(y)[:, None]
+        corner = rail([-reach, reach, reach, -reach], [low, low, top, top])
+        steel += [hardware.rod(corner[k], corner[(k + 1) % 4], 0.019, 10) for k in range(4)]
+        turn = np.radians(np.linspace(0, 90, 11))
+        for k in (-1, 1):
+            steel.append(tube(rail(np.r_[k * reach, k * size * (0.05 + 0.24 * (1 - np.sin(turn)))], np.r_[middle, low + (middle - low) * np.cos(turn)]), 0.014))
+            for y in (low + 0.07, top - 0.09):
+                steel.append(hardware.block(rail(k * (reach + 0.045), y)[0], (way, UP, hardware.unit(np.cross(way, UP))), (0.09, 0.035, 0.05)))
+        arc = np.radians(np.linspace(180, 0, 41))
+        x = np.cos(arc)
+        dip = 0.16 * (np.cos(np.clip(np.abs(x) / 0.2, 0, 1) * np.pi) + 1) / 2
+        steel.append(tube(rail(0.48 * size * x, middle + (top - middle) * np.clip(np.sin(arc) * 0.97 - dip / (top - middle) * 0.75, 0, None)), 0.014))
     return {"pipe_forest": steel, "wall_concrete": collars}
 
 

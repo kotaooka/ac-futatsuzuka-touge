@@ -192,7 +192,8 @@ def test_the_road_south_of_the_junction_keeps_its_width_to_the_end():
 def test_every_thing_along_the_road_has_a_picture():
     names = {name.removesuffix(".dds") for name in build.textures(ROOT / "cache")}
     made, _ = structures.gathered(structures.load(DATA / "akigawa" / "structures.csv"), Flat(), (0, 0))
-    assert {build.SAME.get(name, name) for name in made} - names == set()
+    shown = {build.material(build.SAME.get(name, name)).textures["txDiffuse"].removesuffix(".dds") for name in made}
+    assert shown - names == set()
 
 
 @pytest.mark.skipif(not (ROOT / "cache" / "akigawa_dem.npz").exists(), reason="標高が無い")

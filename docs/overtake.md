@@ -31,7 +31,7 @@ The road shape, gradient and width come from the 0.25 m elevation data published
 TRACK
 
 - Downhill and Uphill: 1.26 km timed. The AI and the ideal line keep to the left lane
-- Kayakubo: 17 bays in the convenience store car park by the Kayakubo junction, for free roam and online meets
+- Kayakubo: 18 bays in the convenience store car park by the Kayakubo junction, for free roam and online meets
 - Full Lap: 7.6 km laps on the main road, the pass and Nagatabashi-dori, using the whole width of the road. Up to 12 cars
 - Full Lap Reverse: the same lap the other way round, up the pass. Up to 12 cars
 - The pass falls 54 m, 3.9 % on average and 6.5 % at the steepest, and is 7.6 to 10.2 m wide for most of its length

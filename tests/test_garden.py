@@ -19,7 +19,7 @@ def test_the_green_railing_has_arches_between_its_rails_and_stays_as_high_as_a_r
     made = garden.railing(line(), 0.8)
     p = spots(made["pipe_forest"])
     assert 0.8 <= p[:, 1].max() <= 0.95
-    between = p[(np.abs(p[:, 0] % 2 - 0.5) < 0.12) & (p[:, 1] > 0.36) & (p[:, 1] < 0.6)]
+    between = p[(np.abs(p[:, 0] % 2 - 1.0) < 0.34) & (p[:, 1] > 0.5) & (p[:, 1] < 0.72)]
     assert len(between) > 0
     assert np.abs(p[:, 2]).max() < 0.06
 

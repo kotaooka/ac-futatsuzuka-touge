@@ -24,7 +24,7 @@ SPLIT = 0.018
 GAP = {"conifer": 3.4, "leafy": 5.2}
 WIDE = {"conifer": 0.33, "leafy": 0.66}
 WOODED = (0.64, -2.99, -0.73, 2.0, 2.86)
-STILL = 8.0
+STILL = 40.0
 SHRUB = 1.7
 CROWD = 6
 LEAFY = 0.008
@@ -511,7 +511,7 @@ def built(road, shapes, blocks, cache, photo, ground, origin=ORIGIN, held=(), fl
     if creeping:
         group = cells(np.array([part[0][0, [0, 2]] for part in creeping]), TILE)
         for g in np.unique(group):
-            meshes += merge(f"VINE_{g}", "creeper", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False)
+            meshes += merge(f"VINE_{g}", "creeper", [creeping[i] for i in np.flatnonzero(group == g)], shadows=False, lod_out=220.0)
     sprouts = [parted(part, poles, floor, origin) for part in sprouting(creeping, floor, origin)] if creeping else []
     lower = [propped(part, floor, origin) for part in undergrowth(road, shapes, blocks, bare, tall, floor, origin)] + sprouts
     lower = [part for part in lower if len(part[0])]

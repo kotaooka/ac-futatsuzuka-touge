@@ -11,6 +11,7 @@ from . import (
     akigawa,
     build,
     circuit,
+    cover,
     divide,
     drawn,
     dwelling,
@@ -54,6 +55,7 @@ class Extension:
         self.paths = pavement.eased(land.load(folder / "paved.csv"))
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
         strips = [knots for _, kind, knots in self.paths if kind in pavement.KINDS]
+        fine = pavement.bermed(fine, strips, [*self.shapes, *crossing, *(structures.strip(thing.extra["slab"], 0.3, 0.6, ORIGIN) for thing in self.things if thing.kind == "masonry")], saved["road"])
         self.road = pavement.lowered(self.plan.fitted(saved["road"], *(ends or [fine])), fine, strips)
         self.lines = self.beside(saved["lines"])
         wide = land.wide(CACHE, area=self.plan.AREA)
@@ -118,7 +120,7 @@ class Extension:
         for extra in (furniture, around):
             materials += [m for m in extra[0] if m.name not in {known.name for known in materials}]
             meshes += extra[1]
-        meshes = parts.tiled(meshes)
+        meshes = parts.tiled(cover.cleared(meshes))
         meshes += seams(floor, getattr(plan, "SEAMS", ()))
         for mesh in meshes:
             mesh.name += f"_{self.name[:2]}"

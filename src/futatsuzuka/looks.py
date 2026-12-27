@@ -361,7 +361,7 @@ def walks(stock, size=1024):
         "pipe_teal": picture(np.array([82, 164, 146]) * paint),
         "pipe_mint": picture(np.array([160, 192, 172]) * paint),
         "net_birds": birds(),
-        "pipe_forest": picture(np.array([30, 78, 54]) * paint),
+        "pipe_forest": picture(np.array([84, 108, 94]) * paint),
         "pipe_white": picture(np.array([204, 206, 202]) * paint),
     }
 

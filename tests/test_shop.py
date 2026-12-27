@@ -305,7 +305,9 @@ def test_a_house_has_a_roof_wider_than_its_walls_and_windows_on_the_walls(extra)
         for p, uv, n, t in parts:
             assert np.isfinite(p).all() and np.isfinite(uv).all()
             assert ((np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) * n[t].mean(1)).sum(1) > -1e-6).all()
-    assert len(skin) == 4
+    walls = [part for part in skin if np.ptp(part[0][:, 1]) > 3]
+    assert len(walls) == 4
+    assert all(part[0][:, 1].max() < 101.5 for part in skin if not any(part is one for one in walls))
 
 
 def painted(points):
