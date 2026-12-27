@@ -48,9 +48,11 @@ TRACK
 
 ![T-junction](images/t-junction.jpg)
 
-![Fuel station at night](images/course-fuel-night.jpg)
-
 ![Kayakubo junction](images/course-kayakubo.jpg)
+
+![Convenience store](images/course-store.jpg)
+
+![Convenience store at night](images/course-store-night.jpg)
 
 ![Sakamoto junction](images/course-sakamoto.jpg)
 
@@ -58,13 +60,11 @@ TRACK
 
 ![Bridge on Nagatabashi-dori](images/course-bridge.jpg)
 
+![Bridge at night](images/course-bridge-night.jpg)
+
 ![Drugstore on Nagatabashi-dori](images/course-drugstore.jpg)
 
 ![Bunkanomori junction](images/course-bunkanomori.jpg)
-
-![Bend on the loop](images/course-loop-bend.jpg)
-
-![Forest on the loop](images/course-loop-forest.jpg)
 
 FEATURES
 
