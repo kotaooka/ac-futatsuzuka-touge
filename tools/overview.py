@@ -20,7 +20,7 @@ NEAR, FAR, LEAST = 230, 420, 0.8
 FONT = CACHE / "fonts" / "ZenKakuGothicNew-Bold.ttf"
 SOURCE = "Terrain: Tokyo Digital Twin Project point cloud data (Tokyo Metropolitan Government, CC BY 4.0) and GSI Tiles. Road position: © OpenStreetMap contributors (ODbL)"
 PLACES = (
-    ("T-junction (start of Downhill)", (3, 530), (1, 0)),
+    ("二ツ塚峠 T-junction (start of Downhill)", (3, 530), (1, 0)),
     ("Y-junction (start of Uphill)", (24, -556), (1, 0)),
     ("Convenience store", (-1452, -1408), (-1, -1)),
     ("かやくぼ Kayakubo", (-1400, -1372), (1, 1)),
