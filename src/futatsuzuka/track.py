@@ -49,7 +49,7 @@ LAYOUTS = {
         "tour": [*ROUND, ("home", -1, 1367.0, 20.0), *VISIT],
     },
     "kayakubo": {
-        "title": "Futatsuzuka Pass - Kayakubo Start",
+        "title": "Futatsuzuka Pass - Kayakubo",
         "text": "かやくぼ交差点のそばの駐車場の 17 枠から出て、秋川街道と二ツ塚峠を自由に走る。オンラインのフリー走行向け。計測は二ツ塚峠の下りだけ。",
         "english": "Free roam from the 17 bays of the car park by the Kayakubo junction, 3 km down the main road from the T-junction. Made for online cruising. Only the downhill run of the pass is timed.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
