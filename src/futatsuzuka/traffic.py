@@ -2,32 +2,40 @@ import re
 
 import numpy as np
 
-CYCLE = 60.0
 EDGE = 0.06
-GREEN, YELLOW, ARROW, CLEAR = 30.0, 33.0, 38.5, 41.0
-CROSS, CROSS_YELLOW = 53.0, 56.0
+GREEN = {"k": 18.0}
+LONG, YELLOW, TURN, CROSS = 30.0, 3.0, 5.5, 12.0
+CLEAR = 1.5
 BLINK = 5.0
 SHIFT = {"t": 0.0, "k": 14.0, "a": 6.0, "b": 34.0}
+ARROWS = ("k",)
 LENS = re.compile(r"signal_(green|yellow|red|arrow_up|arrow_right)(?:_(?:on|off|flash|lit))?$")
 PICTURE = {"green": "signal_green_on", "yellow": "signal_yellow_on", "red": "signal_red_on", "arrow_up": "signal_arrow_up", "arrow_right": "signal_arrow_right", "stop": "walk_stop", "go": "walk_go"}
 FIRST = {"m": ("green", "go"), "s": ("red", "stop")}
 GLOW = {"green": "70,255,190", "yellow": "255,170,40", "red": "255,46,34", "arrow_up": "70,255,190", "arrow_right": "70,255,190", "stop": "255,60,46", "go": "80,255,190"}
+LAMPS = {"m": ("green", "yellow", "red", "arrow_up", "arrow_right", "go", "stop"), "s": ("green", "yellow", "red", "go", "stop")}
 
 
 def blinking(start, end):
     return [(at, at + 0.25) for at in np.arange(start, end - 0.01, 0.5)]
 
 
-SPANS = {
-    "m": {
-        "green": [(0, GREEN)], "yellow": [(GREEN, YELLOW)], "red": [(YELLOW, CYCLE)], "arrow_up": [(YELLOW, ARROW)], "arrow_right": [(YELLOW, ARROW)],
-        "go": [(0, GREEN - BLINK - 2), *blinking(GREEN - BLINK - 2, GREEN - 2)], "stop": [(GREEN - 2, CYCLE)],
-    },
-    "s": {
-        "green": [(CLEAR, CROSS)], "yellow": [(CROSS, CROSS_YELLOW)], "red": [(0, CLEAR), (CROSS_YELLOW, CYCLE)],
-        "go": [(CLEAR, CROSS - BLINK - 1), *blinking(CROSS - BLINK - 1, CROSS - 1)], "stop": [(0, CLEAR), (CROSS - 1, CYCLE)],
-    },
-}
+def timing(plan):
+    green = GREEN.get(plan, LONG)
+    yellow = green + YELLOW
+    arrow = yellow + (TURN if plan in ARROWS else 0.0)
+    clear = arrow + CLEAR
+    cross = clear + CROSS
+    return green, yellow, arrow, clear, cross, cross + YELLOW, cross + YELLOW + CLEAR
+
+
+def spans(plan, road, name):
+    green, yellow, arrow, clear, cross, late, long = timing(plan)
+    if road == "m":
+        plans = {"green": [(0, green)], "yellow": [(green, yellow)], "red": [(yellow, long)], "arrow_up": [(yellow, arrow)], "arrow_right": [(yellow, arrow)], "go": [(0, green - BLINK - 2), *blinking(green - BLINK - 2, green - 2)], "stop": [(green - 2, long)]}
+    else:
+        plans = {"green": [(clear, cross)], "yellow": [(cross, late)], "red": [(0, clear), (late, long)], "go": [(clear, cross - BLINK - 1), *blinking(cross - BLINK - 1, cross - 1)], "stop": [(0, clear), (cross - 1, long)]}
+    return plans[name]
 
 
 def split(style):
@@ -64,7 +72,7 @@ def wired(made, plan, style):
 
 
 def lamps():
-    return [(plan, road, lamp) for plan in SHIFT for road in SPANS for lamp in SPANS[road] if (plan == "k" or not lamp.startswith("arrow"))]
+    return [(plan, road, lamp) for plan in SHIFT for road in LAMPS for lamp in LAMPS[road] if (plan in ARROWS or not lamp.startswith("arrow"))]
 
 
 def lamp(name):
@@ -72,27 +80,32 @@ def lamp(name):
     return found.groups() if found else None
 
 
+def cycle(plan):
+    return timing(plan)[-1]
+
+
 def lit(plan, road, name, at):
-    phase = (at - SHIFT[plan]) % CYCLE
-    return any(start <= phase < end for start, end in SPANS[road][name])
+    phase = (at - SHIFT[plan]) % cycle(plan)
+    return any(start <= phase < end for start, end in spans(plan, road, name))
 
 
 def curve(plan, road, name):
-    edges = sorted({(edge + SHIFT[plan]) % CYCLE for span in SPANS[road][name] for edge in span})
+    long = cycle(plan)
+    edges = sorted({(edge + SHIFT[plan]) % long for span in spans(plan, road, name) for edge in span})
     knots = [(0.0, lit(plan, road, name, 0.0))]
     for edge in edges:
         before, after = lit(plan, road, name, edge - 0.01), lit(plan, road, name, edge + 0.01)
-        if before != after and EDGE < edge < CYCLE - EDGE:
+        if before != after and EDGE < edge < long - EDGE:
             knots += [(edge - EDGE / 2, before), (edge + EDGE / 2, after)]
-    knots.append((CYCLE, knots[-1][1]))
-    return "(|" + "|".join(f"{at / CYCLE:.5f}={int(on)}" for at, on in knots) + "|)"
+    knots.append((long, knots[-1][1]))
+    return "(|" + "|".join(f"{at / long:.5f}={int(on)}" for at, on in knots) + "|)"
 
 
 def config():
     out = []
     for k, (plan, road, name) in enumerate(lamps()):
         tag = f"{plan}_{road}_{name}".upper()
-        flash = f"FLASHING_FREQUENCY={1 / CYCLE:.7f}\nFLASHING_SMOOTHNESS=LINEAR\nFLASHING_SKIP_OFF_STATE=0\nFLASHING_SKIP_DOWNHILL_STATE=1\nFLASHING_NOISE_AMPLITUDE=0\nFLASHING_MIN_VALUE=0\nFLASHING_SYNCED=1\nFLASHING_LUT={curve(plan, road, name)}\n"
+        flash = f"FLASHING_FREQUENCY={1 / cycle(plan):.7f}\nFLASHING_SMOOTHNESS=LINEAR\nFLASHING_SKIP_OFF_STATE=0\nFLASHING_SKIP_DOWNHILL_STATE=1\nFLASHING_NOISE_AMPLITUDE=0\nFLASHING_MIN_VALUE=0\nFLASHING_SYNCED=1\nFLASHING_LUT={curve(plan, road, name)}\n"
         when = "INPUT=SUN\nLUT=(|0=1|86=1|88=0|180=0|)" if plan == "t" else "INPUT=ONE"
         out.append(f"[CONDITION_{200 + 2 * k}]\nNAME=FUTATSUZUKA_{tag}\n{when}\n{flash}")
         out.append(f"""[MATERIAL_ADJUSTMENT_{200 + 2 * k}]

@@ -188,6 +188,18 @@ def barricade(foot, face):
     return {"barricade": panels, "barricade_leg": legs}
 
 
+def chained(foot, high=0.7, thick=0.011):
+    high = high or 0.7
+    posts = [hardware.lathe(at, UP, [0.038, 0.038, 0.03, 0.0], [-0.4, high, high + 0.02, high + 0.026], 14) for at in foot]
+    collars = [hardware.lathe(at, UP, [0.09, 0.085, 0.045], [-0.05, 0.015, 0.03], 14) for at in foot]
+    links = []
+    for a, b in pairwise(foot):
+        t = np.linspace(0, 1, 25)[:, None]
+        path = a + (b - a) * t + UP * (high - 0.08 - 0.09 * np.linalg.norm(b - a) * 4 / 3 * t * (1 - t))
+        links += [hardware.rod(p, q, thick, 6) for p, q in pairwise(path)]
+    return {"beam_white": posts, "wall_concrete": collars, "steel": links}
+
+
 def closure(foot, face, picture, level=flat, boards=(("closed", iron), ("works", resin)), arrow=""):
     a, b = foot[0], foot[-1]
     way = hardware.unit((b - a) * [1, 0, 1])

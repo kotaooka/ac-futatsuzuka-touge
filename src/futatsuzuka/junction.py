@@ -67,7 +67,7 @@ def rimmed(dem, yards, kept, deep=0.75, out=0.5, least=0.08):
     return Raster(array, dem.west, dem.north, dem.cell)
 
 
-def seamed(dem, yards, kept, reach=4.0, most=0.7, out=0.5):
+def seamed(dem, yards, kept, reach=4.0, most=0.7, out=0.5, least=0.0):
     array = dem.array.copy()
     margin = round((out + 1) / dem.cell)
     laid = masked(dem, [*yards, *kept])
@@ -89,7 +89,7 @@ def seamed(dem, yards, kept, reach=4.0, most=0.7, out=0.5):
         gap, near = distance_transform_edt(~solid, return_indices=True)
         lift = part[tuple(near)] - part
         rim = mine & (gap < 3.3) & (np.abs(lift) < most)
-        if not rim.any():
+        if not rim.any() or np.abs(np.median(lift[rim])) < least:
             continue
         far, foot = distance_transform_edt(~rim, return_indices=True)
         share = np.clip(1 - far * dem.cell / reach, 0, 1)

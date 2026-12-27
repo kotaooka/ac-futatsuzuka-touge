@@ -542,3 +542,44 @@ def test_the_ground_never_climbs_through_a_masonry_wall_after_later_work():
         assert np.all(made.sample(spot[:, 0], -spot[:, 2]) <= slab.foot[3:-3, 1] + most), out
     behind = slab.crest[3:-3] + slab.back[3:-3] * 1.2
     assert np.allclose(made.sample(behind[:, 0], -behind[:, 2]), 12.0)
+
+
+def ends(thing):
+    wide = structures.NOTICES[thing.style][0]
+    right = np.array([-np.cos(np.radians(thing.facing)), np.sin(np.radians(thing.facing))]) * wide / 2
+    return thing.points[0, :2] - right, thing.points[0, :2] + right
+
+
+@pytest.mark.parametrize("area", ("circuit", "akigawa"))
+def test_no_notice_goes_into_a_building(area):
+    things = structures.load(DATA / area / "structures.csv")
+    homes = [thing for thing in things if thing.kind in ("house", "hip", "block")]
+    for thing in things:
+        if thing.kind == "notice":
+            for home in homes:
+                assert not inside_polygon(np.array(ends(thing)), home.points[:, :2]).any(), (thing.style, thing.points[0], home.points[0])
+
+
+@pytest.mark.parametrize("style", structures.HUNG)
+def test_a_hung_notice_has_one_pole_at_one_edge_and_two_faces(style):
+    face = structures.heading(0)
+    made = structures.notice(np.zeros(3), 2.5, face, style)
+    right = np.cross(structures.UP, face)
+    low = [part[0] for part in made["trim_white"] if part[0][:, 1].min() < 0.1]
+    assert len(low) == 1 and (low[0] @ right).max() < -structures.NOTICES[style][0] / 2
+    assert len(made[f"sign_{style}"]) == 2
+
+
+@pytest.mark.parametrize("style", structures.FLAGS)
+def test_a_flag_is_wavy_cloth_on_one_thin_pole(style):
+    face = structures.heading(0)
+    made = structures.notice(np.zeros(3), 0.7, face, style)
+    front, back = made[f"sign_{style}"]
+    assert np.ptp(front[0] @ face) > 0.05 and (front[2] @ face > 0).all() and (back[2] @ face < 0).all()
+    assert sum(part[0][:, 1].min() < 0.1 for part in made["trim_white"]) == 1
+
+
+@pytest.mark.parametrize("style", structures.TURNED)
+def test_an_arrow_on_the_back_has_its_own_picture(style):
+    made = structures.notice(np.zeros(3), 1.0, structures.heading(0), style)
+    assert len(made[f"sign_{style}"]) == len(made[f"sign_{style}_back"]) == 1

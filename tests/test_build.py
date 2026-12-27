@@ -87,7 +87,7 @@ def test_paving_that_ends_at_sunken_ground_is_lit_as_flat_up_to_its_rim():
 
 
 def test_every_plain_road_surface_shines_no_more_than_the_painted_road():
-    shine = {name: build.material(name).values["ksSpecular"] for name in ("lane", "road_red", "road_worn", "road_green", "road_pale", "road_lemon")}
+    shine = {name: build.material(name).values["ksSpecular"] for name in ("lane", "road_red", "road_worn", "road_green", "road_pale")}
     assert set(shine.values()) == {0}
 
 

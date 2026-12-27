@@ -6,6 +6,7 @@ from scipy.interpolate import make_interp_spline
 
 from . import fittings, forecourt, hardware, interior
 from .mesh import inside_polygon
+from .parts import join
 
 UP = hardware.UP
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
@@ -314,15 +315,30 @@ def tower(foot, high, face, turned):
     return made
 
 
+def sideways(way):
+    side = np.cross(UP, way)
+    size = np.linalg.norm(side, axis=1)
+    lying = np.flatnonzero(size > 0.02)
+    if not len(lying):
+        return np.tile([1.0, 0.0, 0.0], (len(way), 1))
+    upright = np.arange(len(way))
+    return hardware.unit(side[lying[np.abs(upright[:, None] - lying).argmin(1)]])
+
+
 def swept(points, radius, sides=10):
     way = hardware.unit(np.gradient(points, axis=0))
-    side = hardware.unit(np.cross(UP, way))
+    side = sideways(way)
     rise = np.cross(way, side)
     a = np.linspace(0, 2 * np.pi, sides + 1)
     spoke = side[:, None] * np.cos(a)[:, None] + rise[:, None] * np.sin(a)[:, None]
     run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 0.2, sides + 1)[None], run[:, None] / 2), -1)
-    return hardware.wound((points[:, None] + spoke * radius).reshape(-1, 3), uv.reshape(-1, 2), spoke.reshape(-1, 3), hardware.lattice(len(points), sides + 1))
+    skin = points[:, None] + spoke * radius
+    out = [hardware.wound(skin.reshape(-1, 3), uv.reshape(-1, 2), spoke.reshape(-1, 3), hardware.lattice(len(points), sides + 1))]
+    if radius >= CAPPED and np.linalg.norm(points[0] - points[-1]) > radius:
+        fan = np.array([[0, k, k + 1] for k in range(1, sides - 1)])
+        out += [hardware.wound(skin[k, :-1], uv[k, :-1], np.tile(way[k] * sign, (sides, 1)), fan.copy()) for k, sign in ((0, -1), (-1, 1))]
+    return join(out)
 
 
 def bent(points, step=0.25):
@@ -331,6 +347,7 @@ def bent(points, step=0.25):
     return make_interp_spline(run, points, k=min(3, len(points) - 1))(fine) if len(points) > 2 else points[[0]] + (points[[-1]] - points[[0]]) * (fine / run[-1])[:, None]
 
 
+CAPPED = 0.015
 PIPES = {"rails": ((0.25, 0.5, 0.75, 0.94), 0.02, 0.045), "black": ((0.15, 0.94), 0.026, 0.035)}
 
 

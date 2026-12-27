@@ -415,6 +415,36 @@ def lanes(rows, dem, origin=ORIGIN, shapes=(), floor=None, mouths=()):
     return [Mesh("lane", part[0], part[1], part[3], "lane") for part in tucked(roads, shapes, origin) + lots]
 
 
+def pieces(road, step=2):
+    left, right = ((np.r_[side[:-1][::step], side[-1:]])[:, :2] for side in (road.left, road.right))
+    return [np.array([right[i], right[i + 1], left[i + 1], left[i]]) for i in range(len(left) - 1)]
+
+
+def reached(rows, rings, dem, origin=ORIGIN, gap=0.9, over=0.12, drop=0.25):
+    rings = [np.asarray(ring)[:, :2] - origin for ring in rings]
+    corners = np.array([[*ring.min(0), *ring.max(0)] for ring in rings]).reshape(-1, 4)
+    out, laid = [], []
+    for name, kind, knots in rows:
+        if kind not in PARKED:
+            out.append((name, kind, knots))
+            continue
+        line = ringed(np.asarray(knots, float)[:, :2], 0.5)
+        near = (corners[:, :2] < line.max(0) + gap).all(1) & (corners[:, 2:] > line.min(0) - gap).all(1)
+        others = [ring for ring, some in zip(rings, near, strict=True) if some] + [ring for ring in laid if (ring.min(0) < line.max(0) + gap).all() and (ring.max(0) > line.min(0) - gap).all()]
+        if others:
+            rim = np.concatenate([ringed(ring, 0.1) for ring in others])
+            away, i = cKDTree(rim).query(line)
+            way = (rim[i] - line) / np.maximum(away, 1e-9)[:, None]
+            spot = rim[i] + way * over
+            step = np.abs(dem.sample(*(spot + origin).T) - dem.sample(*(line + origin).T))
+            free = ~np.any([inside_polygon(line, ring) for ring in others], axis=0)
+            move = free & (away > 1e-6) & (away < gap) & (step < drop)
+            line = np.where(move[:, None], spot, line)
+        laid.append(line)
+        out.append((name, kind, np.c_[line, np.zeros((len(line), np.asarray(knots).shape[1] - 2))]))
+    return out
+
+
 def yards(rows, under, origin=ORIGIN, shapes=(), mouths=(), floor=None, walks=()):
     rows = [(kind, knots[:, :2]) for _, kind, knots in rows if kind in YARDS]
     holes = [np.asarray(shape)[:, :2] - origin for shape in [*shapes, *walks]]
@@ -423,8 +453,51 @@ def yards(rows, under, origin=ORIGIN, shapes=(), mouths=(), floor=None, walks=()
         part = lot_parts(ring + origin, under, origin, mouths=shapes if len(shapes) else mouths)
         for hole in [*holes, *(other for _, other in rows[:i])]:
             part = carved(part, hole)
-        out.append((kind, flushed(part, holes, floor, origin) if floor is not None and holes else part))
+        if floor is not None:
+            beside = [k for k, (_, other) in enumerate(rows[:i]) if len(out[k][1][3]) and (other.min(0) < ring.max(0) + 0.1).all() and (other.max(0) > ring.min(0) - 0.1).all()]
+            laid = Floor([Mesh("lane", *(out[k][1][j] for j in (0, 1, 3)), "lane") for k in beside], floor, origin) if beside else floor
+            edges = [*holes, *(rows[k][1] for k in beside)]
+            part = flushed(stitched(part, edges), edges, laid, origin) if edges else part
+        out.append((kind, part))
     return out
+
+
+def stitched(part, holes, longest=0.25, near=2e-3):
+    p, uv, normal, tris = part
+    if not len(tris):
+        return part
+    plan = np.c_[p[:, 0], -p[:, 2]]
+    holes = [hole for hole in holes if not ((plan.min(0) > hole.max(0) + near).any() or (plan.max(0) < hole.min(0) - near).any())]
+    if not holes:
+        return part
+    a, b = (np.concatenate(some) for some in zip(*((hole, np.roll(hole, -1, 0)) for hole in holes), strict=True))
+    rows = np.concatenate([p, uv, normal], 1)
+    while True:
+        ends = np.sort(np.stack([tris, np.roll(tris, -1, 1)], -1).reshape(-1, 2), 1)
+        order, count = np.unique(ends, axis=0, return_inverse=True, return_counts=True)[1:]
+        flat = rows[:, [0, 2]] * [1, -1]
+        long = np.hypot(*(flat[ends[:, 0]] - flat[ends[:, 1]]).T)
+        some = np.flatnonzero((count[order.ravel()] == 1) & (long > longest))
+        some = some[off_lines(flat[ends[some]].mean(1), a, b) < near] if len(some) else some
+        some = some[np.unique(some // 3, return_index=True)[1]]
+        if not len(some):
+            return rows[:, :3], rows[:, 3:5], rows[:, 5:8], tris
+        face, turn = some // 3, some % 3
+        first, second, third = (tris[face, (turn + k) % 3] for k in range(3))
+        fresh = len(rows) + np.arange(len(some))
+        rows = np.r_[rows, (rows[first] + rows[second]) / 2]
+        tris = np.r_[np.delete(tris, face, 0), np.c_[first, fresh, third], np.c_[fresh, second, third]]
+
+
+def off_lines(at, a, b, size=2000):
+    way = b - a
+    square = np.maximum((way**2).sum(1), 1e-12)
+    out = []
+    for k in range(0, len(at), size):
+        rel = at[k : k + size, None] - a[None]
+        share = np.clip((rel * way).sum(-1) / square, 0, 1)
+        out.append(np.linalg.norm(rel - share[..., None] * way, axis=-1).min(1))
+    return np.concatenate(out)
 
 
 def carved(part, hole, near=1e-4):
@@ -500,7 +573,17 @@ def flushed(part, holes, floor, origin=ORIGIN, reach=3.0, most=0.3):
     weight = 1 / (gap + 0.02) ** 2
     lift = (step[good][i] * weight).sum(1) / weight.sum(1)
     share = np.clip(1 - gap[:, 0] / reach, 0, 1)
-    return p + np.c_[np.zeros(len(p)), lift * share * share * (3 - 2 * share), np.zeros(len(p))], uv, normal, tris
+    p = p + np.c_[np.zeros(len(p)), lift * share * share * (3 - 2 * share), np.zeros(len(p))]
+    away, k = cKDTree(rim).query(plan)
+    spot = plan + (inner - rim)[k] * 0.15
+    level = floor.sample(*(spot + origin).T)
+    p[:, 1] = np.where((away < 0.06) & (np.abs(level - p[:, 1]) < 0.05) & on_lines(plan, holes), level, p[:, 1])
+    return p, uv, normal, tris
+
+
+def on_lines(plan, holes, near=2e-3):
+    a, b = (np.concatenate(some) for some in zip(*((hole, np.roll(hole, -1, 0)) for hole in holes), strict=True))
+    return off_lines(plan, a, b) < near
 
 
 class Below:
@@ -575,7 +658,7 @@ JOIN = 3.0
 CENTRED = {"west": "yellow", "east": "yellow", "south": "yellow", "hall": "white", "north": "white"}
 
 
-def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds=REDS):
+def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds=REDS, road=None):
     made = {}
     under = Below([road_parts(k, dem, origin)[0]["lane"][0] for _, kind, k in rows if kind == "road"], dem, origin)
     plain = {name: knots[:, :2] for name, kind, knots in rows if kind == "plain"}
@@ -618,7 +701,7 @@ def paved(rows, dem, origin=ORIGIN, floor=None, shapes=(), middles=MIDDLES, reds
     walks = [outline(kind, knots, origin) for _, kind, knots in rows if kind == "brickwalk" or kind.startswith("kerbwalk")]
     tops = [Mesh(key, p, uv, t, key) for key in WALKS for p, uv, _, t in made.get(key, [])]
     level = Floor(tops, floor or under, origin) if tops else floor
-    for kind, part in yards(rows, under, origin, shapes, floor=level, walks=walks):
+    for kind, part in yards(rows, under, origin, shapes, floor=level, walks=walks + (pieces(road) if road is not None else [])):
         if not np.isfinite(part[0]).all():
             raise ValueError("the ground has no height under part of a yard")
         if len(part[3]):

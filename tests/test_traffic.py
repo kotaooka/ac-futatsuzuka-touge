@@ -7,7 +7,7 @@ import pytest
 from futatsuzuka import build, fx, looks, structures, traffic
 
 DATA = Path(__file__).resolve().parents[1] / "data"
-TIMES = np.arange(0.05, traffic.CYCLE, 0.1)
+TIMES = np.arange(0.05, 120, 0.1)
 
 
 class Flat:
@@ -24,8 +24,8 @@ def test_only_one_road_may_go_at_a_time(plan):
     moving = [on(plan, side, "green") | on(plan, side, "yellow") for side in ("m", "s")]
     turning = on(plan, "m", "arrow_right")
     assert not (moving[0] & moving[1]).any() and not (turning & (moving[0] | moving[1])).any()
-    gap = np.flatnonzero(~(moving[0] | moving[1] | turning))
-    assert len(gap) * 0.1 > 5
+    waiting = np.diff(np.flatnonzero(np.diff(np.r_[0, ~(moving[0] | moving[1] | turning), 0].astype(int))))[::2] * 0.1
+    assert len(waiting) >= 4 and (waiting[1:-1] > 1.0).all() and (waiting <= 2.05).all()
 
 
 @pytest.mark.parametrize("plan", traffic.SHIFT)
@@ -42,7 +42,7 @@ def test_each_head_shows_one_colour_and_people_walk_only_with_their_green(plan, 
 def test_the_curve_for_csp_says_the_same_as_the_plan(lamp):
     knots = np.array([[float(v) for v in knot.split("=")] for knot in traffic.curve(*lamp).strip("()|").split("|")])
     assert knots[0, 0] == 0 and knots[-1, 0] == 1 and (np.diff(knots[:, 0]) > 0).all()
-    drawn = np.interp(TIMES / traffic.CYCLE, *knots.T)
+    drawn = np.interp(TIMES % traffic.cycle(lamp[0]) / traffic.cycle(lamp[0]), *knots.T)
     clear = np.abs(drawn - 0.5) > 0.49
     assert clear.mean() > 0.95 and (on(*lamp)[clear] == (drawn[clear] > 0.5)).all()
 

@@ -295,9 +295,11 @@ def mast(foot, inward, level_at, high, style, kit=None):
         root = foot + UP * (LAMP_HIGH - foot[1] + level_at)
         head = root + inward * 1.25 + UP * 0.4
         elbow = root + inward * 0.5 + UP * 0.28
-        out["steel"] += [hardware.rod(root, elbow, 0.028, 10), hardware.rod(elbow, head, 0.028, 10), lamp(head, inward + UP * 0.12)]
+        out["steel"] += [hardware.rod(root, elbow, 0.028, 10), hardware.rod(elbow, head, 0.028, 10)]
         out["steel"] += [hardware.lathe(root + UP * h, UP, [0.155, 0.155], [0.0, 0.05], 14) for h in (-0.2, 0.05)]
+        out["lamp_body"] = [lamp(head, inward + UP * 0.12)]
         out["lamp_glow"] = [lens(head, inward + UP * 0.12)]
+        out["lamp_side"] = [skirt(head, inward + UP * 0.12)]
     return out
 
 
@@ -331,6 +333,16 @@ def lens(base, reach, count=16):
     if np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])[1] > 0:
         t = t[:, ::-1]
     return p, np.full((len(p), 2), 0.5), np.tile(-up, (len(p), 1)), t
+
+
+def skirt(base, reach, count=24, tall=0.055):
+    up, reach = np.array([0.0, 1.0, 0.0]), reach / np.linalg.norm(reach)
+    side, a = np.cross(up, reach), np.linspace(0, 2 * np.pi, count + 1)
+    away = np.cos(a)[:, None] * reach * 0.2 + np.sin(a)[:, None] * side * 0.105
+    rim = base + reach * 0.41 - up * 0.078 + away
+    p = np.stack([rim, rim + away * 0.12 + up * tall], 1)
+    normal = np.repeat(hardware.unit(np.cos(a)[:, None] * reach * 0.105 + np.sin(a)[:, None] * side * 0.2), 2, 0)
+    return hardware.wound(p.reshape(-1, 3), np.full((len(normal), 2), 0.5), normal, hardware.lattice(count + 1, 2))
 
 
 def wires(tops):

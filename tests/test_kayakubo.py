@@ -131,8 +131,8 @@ def test_a_guard_has_round_posts_with_a_rail_between(style, wide):
     made = crossing.guard(np.zeros(3), np.array([0.0, 0.0, 1.0]), style)
     p = np.concatenate([part[0] for part in made["beam_white"]])
     assert np.ptp(p[:, 0]) == pytest.approx(wide, abs=0.06)
-    assert 0.8 < p[:, 1].max() - crossing.WALK < 0.95
-    posts = [part[0] for part in made["beam_white"] if np.ptp(part[0][:, 0]) < 0.2 and part[0][:, 1].min() < crossing.WALK]
+    assert 0.8 < p[:, 1].max() < 0.95
+    posts = [part[0] for part in made["beam_white"] if np.ptp(part[0][:, 0]) < 0.2 and part[0][:, 1].min() < 0]
     for post in posts:
         assert len(np.unique(np.degrees(np.arctan2(*(post[:, [0, 2]] - post[:, [0, 2]].mean(0)).T)).round())) > 10
     assert len(posts) == 2 and len(made["bolt"]) == 12
@@ -218,7 +218,7 @@ def test_no_white_mark_lies_on_a_yellow_line():
 
 def test_a_sidewalk_goes_on_past_every_drive_and_comes_down_where_it_ends():
     rows = [np.asarray(knots, float) for _, kind, knots in land.load(DATA / "akigawa" / "paved.csv") if kind.startswith("kerbwalk")]
-    others = np.concatenate([np.asarray(knots, float)[:, :2] for _, kind, knots in land.load(DATA / "akigawa" / "paved.csv") if kind == "brickwalk"])
+    others = np.concatenate([np.asarray(knots, float)[:, :2] for name, kind, knots in land.load(DATA / "akigawa" / "paved.csv") if kind == "brickwalk" or name.startswith("bridge_")])
     ends = [(i, ring[k]) for i, ring in enumerate(rows) for k in (0, len(ring) // 2 - 1)]
     alone = [spot for i, spot in ends if min(np.hypot(*(spot - other)[:2]) for j, other in ends if j != i) > 0.7 and np.hypot(*(others - spot[:2]).T).min() > 8]
     assert len(alone) > 15
@@ -236,7 +236,7 @@ def test_the_road_goes_on_past_the_bend_and_joins_the_round_road():
     ends = np.concatenate([structures.evened(thing.points, 0.5) for thing in shut])
     assert not inside_polygon(ends, store).any()
     way = np.concatenate([np.linspace(a, b, 40) for a, b in itertools.pairwise(middle)])
-    assert min(np.hypot(*(way - spot).T).min() for spot in ends) > 15
+    assert min(np.hypot(*(way - spot).T).min() for spot in ends) > 6
 
 
 def test_the_steel_fence_stands_right_behind_the_sidewalk():

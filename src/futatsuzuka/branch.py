@@ -62,10 +62,13 @@ class Extension:
         rivers = river.load(ROOT / "data" / "rivers.csv")
         fine = river.carved(fine, rivers.values())
         self.rivers = self.streams(rivers)
-        self.paths = pavement.eased(land.load(folder / "paved.csv"))
+        paths = pavement.eased(land.load(folder / "paved.csv"))
+        self.paths = land.reached(paths, [*self.shapes, *crossing, *(land.outline(kind, knots) for _, kind, knots in paths if kind == "brickwalk" or kind in pavement.KINDS), *land.pieces(saved["road"])], fine)
         level = [(knots[:, :2], land.under(knots[:, :2], lids)) for _, kind, knots in self.paths if kind in land.PARKED]
         fine = junction.calmed(fine, [yard + ORIGIN for yard, own in level if not own], *EVEN)
+        fine = junction.calmed(fine, [ring + ORIGIN for ring in structures.forecourts(self.things)], *EVEN)
         fine, self.things = structures.terraced(fine, self.things)
+        fine = pavement.levelled(fine, [knots for _, kind, knots in self.paths if kind == "brickwalk"], [*self.shapes, *crossing])
         fine = pavement.settled(fine, [knots for _, kind, knots in self.paths if kind in pavement.KINDS])
         strips = [knots for _, kind, knots in self.paths if kind in pavement.KINDS]
         fine = pavement.bermed(fine, strips, [*self.shapes, *crossing, *(structures.strip(thing.extra["slab"], 0.3, 0.6, ORIGIN) for thing in self.things if thing.kind == "masonry")], saved["road"])
@@ -78,7 +81,9 @@ class Extension:
         fine = land.lidded(fine, [lid for _, own in level for lid in own])
         fine = junction.rimmed(fine, [yard + ORIGIN for yard, _ in level], [*self.shapes, *crossing, *walks, *floors.corridor(self.road, 0.3)])
         fine = junction.rimmed(fine, [*self.shapes, *crossing], [*walks, *floors.corridor(self.road, 0.3)], deep=1.0)
+        fine = junction.seamed(fine, walks, self.shapes, reach=5.0, most=0.45, out=0.25, least=0.2)
         fine = junction.seamed(fine, [yard + ORIGIN for yard, own in level if not own], [*self.shapes, *crossing, *walks])
+        fine = junction.seamed(fine, [yard + ORIGIN for yard, own in level if not own], floors.corridor(self.road, 0.3), out=0.25, least=0.04)
         fine = junction.followed(fine, [yard.outline(t.points[:, :2], t.high) + ORIGIN for t in self.things if t.kind == "apron" and t.style.startswith("paver")], walks)
         fine = gorge.propped(fine, self.things, self.kept, self.road)
         fine, self.things = floors.settled(fine, self.things, self.road, walks, lambda raster: land.Layered(raster, wide), lanes=[land.outline(kind, knots) for _, kind, knots in self.paths if kind not in (*land.YARDS, "plain") and kind not in pavement.KINDS])
@@ -87,6 +92,7 @@ class Extension:
         for thing in self.things:
             if thing.kind == "house":
                 thing.extra["far"] = bool(np.hypot(*(middle - thing.points[:, :2].mean(0)).T).min() > dwelling.NEAR_ROAD)
+        fine = pavement.tucked(fine, strips)
         self.fine = fine
         self.ground = land.Layered(fine, wide)
         self.gaps = gorge.gaps(self.things)
@@ -159,7 +165,7 @@ class Extension:
         solid = [m for m in meshes if m.name.startswith("1")]
         yards = [row for row in self.paths if row[1] in land.YARDS]
         lower = drawn.Floor(solid + land.lanes(yards, self.ground, shapes=shapes, floor=drawn.Floor(solid, beneath)), beneath)
-        paved = build.sheets_of(self.paths, self.ground, ORIGIN, lower, shapes)
+        paved = build.sheets_of(self.paths, self.ground, ORIGIN, lower, shapes, road)
         floor = drawn.Floor(solid + [mesh for mesh in paved if mesh.name.startswith("1")], beneath)
         furniture = build.furnished(road, rows, things, self.marks, floor, shapes, kit=kit.load(CACHE), surface=self.surface, rim=False, clear=[pavement.outline(knots) + ORIGIN for _, kind, knots in self.paths if kind in pavement.KINDS])
         rings = homes() + [strip for line in self.rivers.values() for strip in river.strips(line, 0.5)] + [ring + ORIGIN for ring in [*span.outlines(things, 0.4), *(gap.ring for gap in self.gaps)]] + faces + self.felled + structures.yards(things, ORIGIN) + structures.views(things, road, rows, ORIGIN)

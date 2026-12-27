@@ -82,6 +82,8 @@ def beams(foot, high):
         steel.append(hardware.block(at + UP * (high - 0.4) / 2, (way, UP, np.cross(way, UP)), (0.13, high + 0.2, 0.09)))
     for a, b in itertools.pairwise(foot):
         steel += [hardware.rod(a + UP * y, b + UP * y, thick, 14) for y, thick in ((high - 0.07, 0.07), (high * 0.5, 0.057))]
+    for end, inner in ((foot[0], foot[1]), (foot[-1], foot[-2])):
+        steel += [hardware.lathe(end + UP * y, end - inner, [thick, thick, thick * 0.72, 0.0], [-0.02, 0.09, 0.115, 0.12], 14) for y, thick in ((high - 0.07, 0.07), (high * 0.5, 0.057))]
     return {"pipe_mint": steel}
 
 
@@ -284,7 +286,7 @@ def topiary(foot, wide, high, style="", seed=0):
     return out
 
 
-def garage(foot, high, face):
+def garage(foot, high, face, over=0.35):
     a, b = foot[0], foot[1]
     way = hardware.unit((b - a) * [1, 0, 1])
     long = np.linalg.norm((b - a) * [1, 0, 1])
@@ -292,7 +294,7 @@ def garage(foot, high, face):
     axes, level = (way, UP, face), min(a[1], b[1])
     at = lambda x, y, z: a * [1, 0, 1] + way * x + UP * (level + y) + face * z
     out = {"wall_concrete": [], "wall_greige": [], "sash_dark": []}
-    out["wall_concrete"].append(hardware.block(at(long / 2, high - 0.1, -0.45), axes, (long + 0.7, 0.2, 1.9), uv=PLAIN, spread=0.4))
+    out["wall_concrete"].append(hardware.block(at(long / 2, high - 0.1, -0.45), axes, (long + 2 * over, 0.2, 1.9), uv=PLAIN, spread=0.4))
     for x, thick in ((0.2, 0.4), (long - 0.2, 0.4)):
         out["wall_concrete"].append(hardware.block(at(x, high / 2 - 0.35, -0.5), axes, (thick, high + 0.3, 1.4), uv=PLAIN, spread=0.4))
     top = high - 0.24

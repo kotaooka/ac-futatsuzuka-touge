@@ -10,7 +10,7 @@ from . import footpath, hardware
 from .grid import ORIGIN, Raster
 from .hardware import UP
 from .land import LIFT
-from .mesh import inside_polygon, inside_road
+from .mesh import dense_edge, inside_polygon, inside_road
 from .verge import cyclist
 
 TOPS = {"kerbwalk_brick": "bricktop", "kerbwalk_tar": "tartop", "kerbwalk_grey": "greytop"}
@@ -66,6 +66,70 @@ def settled(raster, strips, origin=ORIGIN):
         inside = (gap < np.hypot(v, STEP * 0.75)) & (v > -GUTTER) & (v < wide[i] + BRIM)
         part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
         new = np.where(inside, np.fmin(part.ravel(), level), part.ravel())
+        a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
+    return Raster(a, raster.west, raster.north, raster.cell)
+
+
+def tucked(raster, strips, origin=ORIGIN, under=0.05, start=0.35, beyond=0.15):
+    a = raster.array.copy()
+    for knots in strips:
+        front, back, side, wide, _ = pair(knots)
+        spots = front[:, :2] + origin
+        low = raster.sample(*spots.T)
+        reach = wide.max() + 1.0
+        (west, south), (east, north) = spots.min(0) - reach, spots.max(0) + reach
+        cols = np.arange(max(int((west - raster.west) / raster.cell), 0), min(int((east - raster.west) / raster.cell) + 1, a.shape[1]))
+        rows = np.arange(max(int((raster.north - north) / raster.cell), 0), min(int((raster.north - south) / raster.cell) + 1, a.shape[0]))
+        if not len(cols) or not len(rows):
+            continue
+        x, y = np.meshgrid(raster.west + (cols + 0.5) * raster.cell, raster.north - (rows + 0.5) * raster.cell)
+        flat = np.c_[x.ravel(), y.ravel()]
+        rail = np.linspace(0, 1, max(int(np.ceil(wide.max() / 0.4)), 2) + 1)
+        across = start + (wide[:, None] + beyond - start) * rail
+        grid = (spots[:, None] + side[:, None] * across[..., None]).reshape(-1, 2)
+        level = (low[:, None] + front[:, 2:] + (back[:, 2] - front[:, 2])[:, None] * np.clip(across / wide[:, None], 0, 1) - under).ravel()
+        gap, i = cKDTree(grid).query(flat, distance_upper_bound=0.33)
+        near = np.isfinite(gap)
+        near[near] = (((flat[near] - grid[i[near]]) * np.repeat(side, len(rail), 0)[i[near]]).sum(1) * np.where(i[near] % len(rail) == len(rail) - 1, 1, 0) < 0.05) & (((flat[near] - spots[i[near] // len(rail)]) * side[i[near] // len(rail)]).sum(1) > start - 0.05)
+        part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1].ravel()
+        part[near] = np.fmin(part[near], level[i[near]])
+        a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = part.reshape(len(rows), len(cols))
+    return Raster(a, raster.west, raster.north, raster.cell)
+
+
+def levelled(raster, rings, barred=(), origin=ORIGIN, fall=0.015, brim=0.35, blend=2.5, shy=1.5):
+    a = raster.array.copy()
+    for ring in rings:
+        ring, count = footpath.rims(np.asarray(ring, float))
+        front = dense_edge(np.c_[ring[:count, :2], np.zeros(count)], STEP)[:, :2]
+        low = gutter_of(raster, front, footpath.inward(front), origin)
+        good = np.isfinite(low)
+        if good.sum() < 4:
+            continue
+        low = gaussian_filter1d(np.interp(np.arange(len(low)), np.flatnonzero(good), low[good]), 5.0, mode="nearest")
+        shape = ring[:, :2] + origin
+        far = blend + brim
+        (west, south), (east, north) = shape.min(0) - far, shape.max(0) + far
+        cols = np.arange(max(int((west - raster.west) / raster.cell), 0), min(int((east - raster.west) / raster.cell) + 1, a.shape[1]))
+        rows = np.arange(max(int((raster.north - north) / raster.cell), 0), min(int((raster.north - south) / raster.cell) + 1, a.shape[0]))
+        x, y = np.meshgrid(raster.west + (cols + 0.5) * raster.cell, raster.north - (rows + 0.5) * raster.cell)
+        flat = np.c_[x.ravel(), y.ravel()]
+        edge = cKDTree(dense_edge(np.c_[np.vstack([shape, shape[:1]]), np.zeros(len(shape) + 1)], 0.25)[:, :2])
+        inside = inside_polygon(flat, shape)
+        out = np.where(inside, 0.0, edge.query(flat)[0])
+        gap, near = cKDTree(front + origin).query(flat)
+        level = low[near] + fall * np.minimum(gap, 6.0)
+        share = 1 - np.clip((out - brim) / blend, 0, 1)
+        share = share * share * (3 - 2 * share)
+        ahead = ~inside & (((flat - front[near] - origin) * footpath.inward(front)[near]).sum(1) < 0)
+        share[ahead] = 0
+        close = 1 - np.clip((out - brim) / shy, 0, 1)
+        for other in barred:
+            held = ~inside & ~ahead & inside_polygon(flat, other)
+            share[held] = np.minimum(share[held], (close * close * (3 - 2 * close))[held])
+        part = a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+        old = part.ravel()
+        new = np.where(share > 0, old + (level - old) * share, old)
         a[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1] = new.reshape(part.shape)
     return Raster(a, raster.west, raster.north, raster.cell)
 
@@ -194,7 +258,7 @@ def painted(line, side, ground, origin, free=(False, False)):
 def loose(rows):
     strips = [(i, pair(knots)) for i, (_, kind, knots) in enumerate(rows) if kind in KINDS]
     ends = [(i, k, (front[k, :2] + back[k, :2]) / 2) for i, (front, back, *_) in strips for k in (0, -1)]
-    rings = [np.asarray(knots, float)[:, :2] for _, kind, knots in rows if kind == "brickwalk"]
+    rings = [np.asarray(knots, float)[:, :2] for name, kind, knots in rows if kind == "brickwalk" or name.startswith("bridge_")]
     out, met = {i: [True, True] for i, _ in strips}, []
     for a, (i, k, spot) in enumerate(ends):
         for b, (j, other, there) in enumerate(ends):
@@ -277,6 +341,24 @@ def rounded(front, back, side, wide, at, free):
     return top, line, normal * np.sign((normal * inner).sum(1).mean()), place
 
 
+def combed(front, side, at, plan, off, sharp=20.0, straight=8.0, look=3.0, most=9.0):
+    out = np.stack(np.broadcast_arrays(off, at[:, None]), -1).copy()
+    way = hardware.unit(np.gradient(front[:, :2], np.maximum.accumulate(at + np.arange(len(at)) * 1e-6), axis=0))
+    for order in (np.arange(len(at)), np.arange(len(at))[::-1]):
+        gone = np.abs(at[order] - at[order[0]])
+        for k in np.flatnonzero(gone < min(most, gone[-1] / 2)):
+            ahead = order[(gone >= gone[k]) & (gone <= gone[k] + look)]
+            here = order[k]
+            if (way[ahead] @ way[here]).min() > np.cos(np.radians(straight)) and abs(side[here] @ way[here]) < 0.2:
+                if way[order[0]] @ way[here] < np.cos(np.radians(sharp)):
+                    rest = order[:k]
+                    away = plan[rest] - front[here, :2]
+                    across = np.array([-way[here, 1], way[here, 0]])
+                    out[rest] = np.stack([away @ (across * np.sign(across @ side[here])), at[here] + away @ way[here]], -1)
+                break
+    return out
+
+
 def surface(front, back, side, wide, at, ground, origin, inset=None):
     low = ground.sample(*(front[:, :2] + origin).T)
     first, last = low + front[:, 2] + LIFT, low + back[:, 2] + LIFT
@@ -290,7 +372,7 @@ def surface(front, back, side, wide, at, ground, origin, inset=None):
     p = np.stack([plan[..., 0], z, -plan[..., 1]], -1)
     n = hardware.unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)))
     n = n * np.sign(n[..., 1:2])
-    uv = np.stack(np.broadcast_arrays(off / footpath.PAVED, at[:, None] / footpath.PAVED), -1)
+    uv = combed(front, side, at, plan, off) / footpath.PAVED
     top = hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), n.reshape(-1, 3), hardware.lattice(*off.shape))
     lip = np.stack([p[:, -1], p[:, -1] - UP * 0.45], 1)
     out = np.repeat(np.c_[side[:, 0], np.zeros(len(side)), -side[:, 1]], 2, 0)

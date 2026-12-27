@@ -15,6 +15,8 @@ EDGE = 5.8
 WALK = 0.2
 JOINT = 1.0
 PLATE = 0.012
+NARROW = 0.3
+TOPS = {"brick": "brick_walk", "road": "lane"}
 
 
 def framed(path):
@@ -64,7 +66,7 @@ def deck(path, wide, deep, style=""):
     a, b = sorted((0.0, wide))
     body = extruded(path, [[a, -deep], [b, -deep], [b, 0.15], [a, 0.15]])
     top = max(range(4), key=lambda k: body[k][2][0, 1])
-    return {{"brick": "brick_walk", "road": "lane"}.get(style, "walk_plain"): [body.pop(top)], "wall_concrete": body}
+    return {TOPS.get(style, "walk_plain"): [body.pop(top)], "wall_concrete": body}
 
 
 def outlines(things, more=0.0):
@@ -79,37 +81,55 @@ def outlines(things, more=0.0):
     return out
 
 
-def joints(things, floor, origin, reach=JOINT, most=0.4):
+def walks(things):
     out = []
     for thing in things:
-        if thing.kind != "deck" or thing.style == "under":
-            continue
-        path = to_track(thing.points, (0, 0))
+        if thing.kind == "deck" and thing.style != "under":
+            out.append((to_track(thing.points, (0, 0)), thing.base, 0.15, thing.style))
+        elif thing.kind == "bridge":
+            path = to_track(thing.points, (0, 0))
+            out += [(shifted(path, sign * KERB, 0), sign * (EDGE - KERB), WALK, "") for sign in (1, -1)]
+    return out
+
+
+def joints(things, floor, origin, reach=JOINT, most=0.4):
+    out, sides = {}, []
+    for path, base, high, style in walks(things):
         side = framed(path)[0]
         for k, inner in ((0, 1), (-1, -2)):
             way = hardware.unit((path[k] - path[inner]) * [1, 0, 1])
-            across = np.linspace(0.04, 0.96, 7)[:, None] * thing.base * side[k]
-            near = path[k] - way * 0.12 + across + UP * (0.15 + PLATE)
+            across = np.linspace(0.0, 1.0, 9)[:, None] * base * side[k]
+            near = path[k] - way * 0.12 + across + UP * (high + PLATE)
             rows = [near]
             for ahead in np.arange(0.1, reach + 0.01, 0.15):
                 spot = path[k] + way * ahead + across
                 level = floor.sample(spot[:, 0] + origin[0], origin[1] - spot[:, 2])
                 rows.append(np.c_[spot[:, 0], level + PLATE, spot[:, 2]])
             rows = np.stack(rows)
+            wide = np.abs(rows[1:, :, 1] - near[:, 1]).min(0) < most
+            count = len(wide) if wide.all() else int(np.argmin(wide))
+            if count < 4:
+                continue
+            rows, near = rows[:, :count], near[:count]
             flat = np.abs(rows[1:, :, 1] - near[:, 1]).max(1) < most
             landed = np.flatnonzero(flat & (np.ptp(rows[1:, :, 1], axis=1) < 0.12))
             if not len(landed):
                 continue
-            last = landed[min(1, len(landed) - 1)] + 1
+            level = np.abs(rows[1:, :, 1] - near[:, 1]).max(1) < 0.06
+            last = landed[min(1, len(landed) - 1)] + 1 if level[landed[0]] else landed[-1] + 1
             far = rows[last]
             share = np.linspace(0, 1, 5)[:, None, None]
             p = near + (far - near) * share
-            top = np.max([rows[1 : last + 1, :, 1].max(0) - far[:, 1], np.zeros(7)], axis=0)
+            top = np.max([rows[1 : last + 1, :, 1].max(0) - far[:, 1], np.zeros(count)], axis=0)
             p[1:-1, :, 1] += np.minimum(top, PLATE)
             run = np.linalg.norm(p - p[:, :1], axis=-1)
-            uv = np.stack([run, np.broadcast_to(np.linalg.norm(p[:, 0] - p[0, 0], axis=-1)[:, None], run.shape)], -1)
-            out.append(hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.shape[0] * p.shape[1], 1)), hardware.lattice(5, 7)))
-    return out
+            uv = np.stack([run, np.broadcast_to(np.linalg.norm(p[:, 0] - p[0, 0], axis=-1)[:, None], run.shape)], -1) / 2.0
+            out.setdefault(TOPS.get(style, "walk_plain"), []).append(hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.shape[0] * p.shape[1], 1)), hardware.lattice(5, count)))
+            for edge, sign in ((0, -1), (-1, 1)):
+                rim = np.stack([p[:, edge], p[:, edge] - UP * NARROW], 1).reshape(-1, 3)
+                face = np.tile(side[k] * np.sign(base) * sign, (len(rim), 1))
+                sides.append(hardware.wound(rim, np.c_[np.repeat(uv[:, 0, 1], 2), np.tile([0.0, NARROW / 2], len(p))], face, hardware.lattice(5, 2)))
+    return out | ({"wall_concrete": sides} if sides else {})
 
 
 def floors(things):

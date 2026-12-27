@@ -1,6 +1,7 @@
 import numpy as np
 
 from futatsuzuka import lap, pavement
+from futatsuzuka.grid import ORIGIN, Raster
 from futatsuzuka.road import Road
 
 
@@ -80,3 +81,16 @@ def test_a_walk_comes_down_at_its_open_end_and_meets_its_neighbour_level():
     (_, back_a, *_), (_, back_b, *_) = (pavement.pair(knots) for _, _, knots in rows)
     assert abs(back_a[-1, 2] - back_b[0, 2]) < 1e-6
     assert back_a[0, 2] < 0.15 and back_a[len(back_a) // 2, 2] == 0.30
+
+
+def test_a_brick_walk_lies_flat_over_bumpy_ground():
+    y, x = np.mgrid[0:120, 0:160] * 0.25
+    bumps = 5.0 + 0.4 * np.sin(x * 1.1) * np.clip((22 - y) / 3, 0, 1)
+    raster = Raster(bumps.astype(np.float32), ORIGIN[0], ORIGIN[1] + 30, 0.25)
+    ring = np.array([[5.0, 8, 0.11], [30, 8, 0.11], [30, 11, 0], [5, 11, 0]])
+    flat = pavement.levelled(raster, [ring])
+    spots = np.stack([np.linspace(7, 28, 60) + ORIGIN[0], np.full(60, 10.0) + ORIGIN[1]], 1)
+    assert np.ptp(raster.sample(*spots.T)) > 0.4
+    assert np.ptp(flat.sample(*spots.T)) < 0.03
+    beyond = spots + [0, 6.0]
+    assert np.allclose(flat.sample(*beyond.T), raster.sample(*beyond.T))

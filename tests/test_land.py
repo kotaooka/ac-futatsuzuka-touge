@@ -419,3 +419,40 @@ def test_a_yard_with_its_own_lid_is_told_from_the_rest():
     yard = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], float)
     whole, corner = (np.c_[yard * size - 0.1, np.full(4, 5.0)] for size in (1.05, 0.3))
     assert [len(land.under(yard, [lid])) for lid in (whole, corner)] == [1, 0]
+
+
+class Bumpy:
+    def sample(self, x, y, order=1):
+        return Slope().sample(np.asarray(x), np.asarray(y)) + 0.04 * np.sin(np.asarray(x) * 2.0)
+
+
+def test_a_yard_follows_every_bump_of_the_junction_and_of_the_yard_beside_it():
+    first, second = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 9.0], [0.0, 9.0]]), np.array([[0.0, 9.0], [20.0, 9.0], [20.0, 15.0], [0.0, 15.0]])
+    mouth = np.array([[-5.0, -5.0], [25.0, -5.0], [25.0, 4.0], [-5.0, 4.0]])
+    one, two = (part for _, part in land.yards([("a", "lot", first), ("b", "lot", second)], Slope(), (0, 0), [mouth], floor=Bumpy()))
+    low, high = (drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0)) for part in (one, two))
+    x = np.arange(0.5, 19.5, 0.05)
+    assert low.sample(x, np.full(len(x), 4.002)) == pytest.approx(Bumpy().sample(x, np.full(len(x), 4.002)), abs=0.004)
+    assert high.sample(x, np.full(len(x), 9.002)) == pytest.approx(low.sample(x, np.full(len(x), 8.998)), abs=0.004)
+
+
+def test_a_yard_drawn_just_short_of_the_road_is_drawn_up_to_it():
+    road = np.array([[-5.0, -4.0], [25.0, -4.0], [25.0, 0.0], [-5.0, 0.0]])
+    yard = np.array([[0.0, 0.5], [20.0, 0.3], [20.0, 12.0], [0.0, 12.0]])
+    ((_, _, near),) = land.reached([("a", "lot", yard)], [road], Slope(), (0, 0))
+    ((_, part),) = land.yards([("a", "lot", near)], Slope(), (0, 0), floor=Slope(), walks=[road])
+    floor = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    x = np.arange(1.0, 19.0, 0.1)
+    assert floor.sample(x, np.full(len(x), 0.005)) == pytest.approx(Slope().sample(x, np.full(len(x), 0.005)), abs=0.004)
+    assert part[0][:, 2].max() < 1e-3 and near[:, 1].max() == pytest.approx(12.0)
+
+
+def test_a_yard_above_a_wall_stays_behind_it():
+    class Terrace:
+        def sample(self, x, y, order=1):
+            return np.where(np.asarray(y) > 0.25, 1.0, 0.0)
+
+    road = np.array([[-5.0, -4.0], [25.0, -4.0], [25.0, 0.0], [-5.0, 0.0]])
+    yard = np.array([[0.0, 0.5], [20.0, 0.5], [20.0, 12.0], [0.0, 12.0]])
+    ((_, _, near),) = land.reached([("a", "lot", yard)], [road], Terrace(), (0, 0))
+    assert near[:, 1].min() == pytest.approx(0.5)

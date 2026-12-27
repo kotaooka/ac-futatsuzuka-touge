@@ -82,7 +82,9 @@ def test_deck_outline_covers_its_walk():
 def test_a_plate_bridges_the_joint_between_deck_and_walk(step):
     deck = structures.Thing("deck", np.array([[0.0, 0, 5], [10, 0, 5]]), 1.5, 0.3)
     floor = Raster(np.full((80, 120), 5.15 + step, np.float32), ORIGIN[0] - 10, ORIGIN[1] + 10, 0.25)
-    plates = span.joints([deck], floor, ORIGIN)
+    made = span.joints([deck], floor, ORIGIN)
+    assert set(made) == {"walk_plain", "wall_concrete"}
+    plates = made["walk_plain"]
     assert len(plates) == 2
     for p, _, _, _ in plates:
         assert min(p[:, 1]) > 5.15 + min(step, 0)
@@ -93,7 +95,7 @@ def test_a_plate_bridges_the_joint_between_deck_and_walk(step):
 def test_no_plate_hangs_over_a_drop():
     deck = structures.Thing("deck", np.array([[0.0, 0, 5], [10, 0, 5]]), 1.5, 0.3)
     floor = Raster(np.full((80, 120), 2.0, np.float32), ORIGIN[0] - 10, ORIGIN[1] + 10, 0.25)
-    assert span.joints([deck], floor, ORIGIN) == []
+    assert span.joints([deck], floor, ORIGIN) == {}
 
 
 def test_the_pieces_of_a_bending_bank_meet_without_a_notch(valley):

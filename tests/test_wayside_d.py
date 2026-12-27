@@ -73,7 +73,8 @@ def test_the_arms_reach_over_the_road_on_the_same_side():
     side = np.cross(UP, NORTH)
     lamp = made("crosslamp")[0]
     assert (lamp["wayd_crossing"][0][0] @ side).min() > 0.5
-    assert lamp["wayd_crossing"][0][0][:, 1].min() > 4.7
+    assert lamp["wayd_crossing"][0][0][:, 1].min() > 7.0
+    assert (lamp["wayd_crossing"][0][0] @ side).min() > 2.0
     board = made("overhead")[0]["sign_route_kayakubo"][0][0]
     assert (board @ side).min() > 0.5 and board[:, 1].min() > 5.0
 
@@ -91,3 +92,11 @@ def test_the_cables_hang_between_the_poles_and_clear_the_road():
     p = spots(made("cable")[0])
     assert 4.7 < p[:, 1].min() and p[:, 1].max() < 6.1
     assert -0.1 < p[:, 0].min() and p[:, 0].max() < 30.1
+
+
+def test_a_crossing_lamp_of_either_style_is_painted_and_the_walker_one_stands_on_a_dark_pole():
+    painted = set(wayside_d.pictures(lambda a: a, None, 64)) | {"steel", "bolt", "lamp_glow", "sign_crosswalk", "sash_dark", "case_white"}
+    for style in ("", "walker"):
+        lamp = wayside_d.crosslamp(np.zeros(3), np.array([0.0, 0, 1]), 6.6, style)
+        assert set(lamp) <= painted, set(lamp) - painted
+        assert ("wayd_dark" in lamp) == (style == "walker")

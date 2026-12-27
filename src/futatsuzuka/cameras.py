@@ -11,7 +11,7 @@ REACH = 60.0
 LEAF_REACH = 35.0
 SKIP = ("FAR_meadow", "LINE")
 LEAVES = ("TREE_leafy", "TREE_conifer", "BUSH", "FAR")
-THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "net_white", "net_black", "net_birds", "navi", "kerb_orange", "creeper", "flag", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "road_lemon")
+THIN = ("wire", "net", "tuft", "spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "net_white", "net_black", "net_birds", "navi", "kerb_orange", "creeper", "flag", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale")
 FLOOR = ("1GROUND", "1ROAD", "1GRAVEL", "1SHOULDER")
 PAVED = ("1ROAD",)
 SHIFT = 1 << 20
@@ -25,6 +25,8 @@ CLEAR = 1.4
 SEEN = 0.9
 FRAME = 7.0
 OVERHEAD = 6.0
+OPEN = 9.0
+CROWD = 60.0
 SIGHTS = (0.0, 1366.0)
 
 
@@ -217,6 +219,18 @@ def candidates(course, scene, a, look):
     return eye[keep], j[keep], sign[keep], height[keep]
 
 
+def crowded(scene, eyes, aims, gap=0.35):
+    way = aims - eyes
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    right = np.cross(way, [0.0, 1.0, 0.0])
+    right /= np.maximum(np.linalg.norm(right, axis=1, keepdims=True), 1e-9)
+    up = np.cross(right, way)
+    across, rise = (x.ravel() for x in np.meshgrid(np.linspace(-0.45, 0.45, 7), (-0.08, 0.06, 0.2), indexing="ij"))
+    rays = way[:, None] + right[:, None] * across[:, None] + up[:, None] * rise[:, None]
+    steps = np.arange(gap * 2, OPEN, gap)
+    return scene.blocked(eyes[:, None, None] + rays[:, :, None] * steps[:, None]).any(2).mean(1)
+
+
 def pick(course, scene, a, cap, look, least, far):
     s, n = course["s"], len(course["s"])
     eye, j, sign, height = candidates(course, scene, a, look)
@@ -232,7 +246,7 @@ def pick(course, scene, a, cap, look, least, far):
     last = np.where(good.any(1), len(idx) - 1 - np.argmax(good[:, ::-1], 1), 0)
     span = s[idx[last]] - s[a]
     outside = (course["radius"][j] < BEND) & (-course["direction"][j] * sign > 0)
-    score = span + 6.0 * outside + 5.0 * course["busy"][j] - height - 0.05 * np.abs(s[j] - s[a] - 0.75 * cap)
+    score = span + 6.0 * outside + 5.0 * course["busy"][j] - height - 0.05 * np.abs(s[j] - s[a] - 0.75 * cap) - CROWD * crowded(scene, eye, course["target"][(a + idx[last]) // 2])
     best = int(np.argmax(score))
     if span[best] >= least:
         return eye[best], int(idx[last[best]]), float(share[best, last[best]])

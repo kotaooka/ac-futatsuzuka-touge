@@ -649,8 +649,6 @@ def pictures(cache):
     out["sill_rust"] = picture(blend(np.array([112, 54, 42]) * (0.8 + 0.2 * speck), np.array([66, 40, 34]), 0.55 * ramp(cloud(own, speck.shape[:2], 45), 0.2, 1.8)))
     out["road_green"] = picture(sound.mean(-1, keepdims=True) * [58, 70, 59])
     out["road_pale"] = picture(sound.mean(-1, keepdims=True) * 0.6 * [67, 64, 56] + 0.4 * np.array([67, 64, 56]))
-    lemon = 0.32 * ramp(cloud(own, speck.shape[:2], 5) + 0.8 * cloud(own, speck.shape[:2], 40), 0.4, 1.9)
-    out["road_lemon"] = picture(blend(np.array([182, 173, 126]) * (0.72 + 0.28 * speck), np.array([92, 88, 78]), lemon))
     out["bolt"] = picture(blend(np.array([88, 84, 78]) * speck, np.array([74, 44, 30]), 0.6 * ramp(cloud(own, speck.shape[:2], 60), 0.0, 1.5)))
     ribbed = np.abs(((np.arange(speck.shape[1]) + 0.5) / speck.shape[1] * 20) % 1 - 0.5)[None, :, None]
     streak = 0.35 * ramp(cloud(own, speck.shape[:2], (130, 5)), 0.5, 2.6)
@@ -698,6 +696,8 @@ def pictures(cache):
     out["steel"] = picture(blend(zinc, ALGAE, 0.15 * ramp(cloud(rng, shape, 30), 1.0, 2.2)))
     out["wire"] = Image.new("RGB", (16, 16), (22, 22, 24))
     out["lamp_glow"] = Image.new("RGB", (16, 16), (236, 240, 246))
+    out["lamp_side"] = Image.new("RGB", (16, 16), (214, 218, 220))
+    out["lamp_body"] = out["steel"]
     out |= fx.pictures()
     out["hedge"], out["spray"] = foliage(branches), sprays(branches)
     out["spray_fresh"] = toned(out["spray"], FRESH)

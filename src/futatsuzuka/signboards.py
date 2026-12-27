@@ -419,8 +419,11 @@ def adverts(font):
     draw.rectangle([0, 0, 24, 1024], fill=(40, 130, 196))
     draw.rectangle([488, 0, 512, 1024], fill=(40, 130, 196))
     draw.polygon([(150, 150), (100, 205), (200, 205)], fill=(206, 40, 40))
+    behind = care.copy()
     draw.polygon([(430, 180), (375, 145), (375, 215)], fill=(206, 40, 40))
     out["ad_hospital"] = care
+    ImageDraw.Draw(behind).polygon([(330, 180), (385, 145), (385, 215)], fill=(206, 40, 40))
+    out["ad_hospital_back"] = behind
     food = Image.new("RGB", (870, 1024), WHITE)
     ImageDraw.Draw(food).rectangle([0, 540, 870, 1024], fill=(224, 104, 52))
     for words, y, high, ink in (("お食事処", 130, 190, INK), ("車検・整備", 330, 140, (206, 40, 40)), ("この先すぐ", 460, 84, INK), ("山の宿", 720, 230, WHITE), ("日帰り・宴会", 920, 110, WHITE)):
@@ -529,6 +532,11 @@ def wayside(font):
     draw.polygon([(60, 1944), (150, 1880), (150, 1920), (236, 1920), (236, 1968), (150, 1968), (150, 2008)], fill=WHITE)
     draw.rectangle([300, 1874, 440, 2014], fill=(28, 92, 176))
     write(tower, bold, "P", 370, 1944, 120, WHITE, upright=False)
+    out["ad_tower_back"] = tower.copy()
+    draw.rectangle([0, 1840, 512, 2048], fill=(30, 142, 84))
+    draw.polygon([(452, 1944), (362, 1880), (362, 1920), (276, 1920), (276, 1968), (362, 1968), (362, 2008)], fill=WHITE)
+    draw.rectangle([72, 1874, 212, 2014], fill=(28, 92, 176))
+    write(tower, bold, "P", 142, 1944, 120, WHITE, upright=False)
     out["ad_tower"] = tower
     drug = plate(bold, (2048, 1024), WHITE, [("やまびこ薬局", 1024, 170, 200, (46, 140, 84), flat), ("どちらの処方せんも", 1024, 440, 170, (196, 52, 48), flat), ("受け付けます", 1024, 650, 170, (196, 52, 48), flat), ("駐車場あり", 860, 870, 150, (62, 68, 72), flat)])
     draw = ImageDraw.Draw(drug)
@@ -550,8 +558,6 @@ def wayside(font):
     write(kei, black, "くるま工房", 256, 1770, 88, INK, upright=False)
     write(kei, black, "みのり", 256, 1910, 140, RED, upright=False)
     out["ad_kei"] = kei
-    clinic = plate(bold, (512, 1024), (24, 92, 170), [("さくら歯科", 256, 70, 140, WHITE), ("この先 300 m", 256, 900, 66, (240, 214, 70), flat)])
-    out["ad_dental"] = clinic
     care = plate(bold, (1024, 1024), WHITE, [("デイサービス", 512, 250, 140, leaf, flat), ("ひだまりの丘", 512, 480, 156, (214, 110, 30), flat), ("左折 200 m", 512, 800, 120, WHITE, flat)], leaf)
     ImageDraw.Draw(care).rectangle([60, 690, 964, 910], fill=leaf)
     write(care, bold, "左折 200 m", 512, 800, 120, WHITE, upright=False)
@@ -727,16 +733,8 @@ def streets(font):
     ImageDraw.Draw(halt).polygon([(40, 18), (472, 18), (256, 462)], fill=RED)
     write(halt, font, "止まれ", 256, 120, 108, WHITE, upright=False)
     out["halt"] = halt
-    out["crosswalk"] = Image.new("RGB", (512, 512), WHITE)
-    draw = ImageDraw.Draw(out["crosswalk"])
-    draw.polygon([(256, 16), (496, 214), (496, 496), (16, 496), (16, 214)], fill=(24, 80, 170))
-    draw.polygon([(256, 84), (462, 452), (50, 452)], fill=WHITE)
-    draw.ellipse([238, 160, 278, 200], fill=INK)
-    draw.line([(258, 200), (250, 300)], fill=INK, width=44)
-    for a, b in (((250, 296), (206, 396)), ((252, 296), (304, 390)), ((250, 216), (204, 280)), ((262, 216), (306, 270))):
-        draw.line([a, b], fill=INK, width=22)
-    for x in (108, 180, 252, 324, 396):
-        draw.polygon([(x, 414), (x + 34, 414), (x + 26, 442), (x - 12, 442)], fill=INK)
+    out["crosswalk"] = wayside_d.walker_sign()
+    out["schoolcross"] = wayside_d.crossing_sign(512, wayside_d.CROSSER)
     out["noentry"] = Image.new("RGB", (512, 512), WHITE)
     draw = ImageDraw.Draw(out["noentry"])
     draw.ellipse([10, 10, 502, 502], fill=(196, 28, 34))

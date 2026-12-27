@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d
 
-from . import hardware, lumber, roadside
+from . import crossing, hardware, lumber, roadside
 from .mesh import dense_edge, to_track
 
 UP = hardware.UP
@@ -229,16 +229,18 @@ def lamp(foot, high, face):
     axes = (side, hardware.unit(UP + face * 0.35), hardware.unit(face - UP * 0.35))
     top = foot + UP * high
     head = top + face * 0.42 + UP * 0.05
-    under = head - axes[1] * 0.045
+    under = head - axes[1] * 0.068
     q = under + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) @ np.array([side * 0.12, axes[2] * 0.26])
     return {
         "pole_cream": [hardware.lathe(foot, UP, [0.057, 0.057, 0.0], [-0.4, high + 0.05, high + 0.055], 16), hardware.block(foot + UP * 1.1 + face * 0.056, (side, UP, face), (0.07, 0.24, 0.012))],
-        "steel": [hardware.rod(top - UP * 0.06, head - axes[2] * 0.2, 0.024, 10), hardware.block(head, axes, (0.32, 0.075, 0.62))],
+        "steel": [hardware.rod(top - UP * 0.06, head - axes[2] * 0.2, 0.024, 10)],
+        "lamp_body": [hardware.block(head, axes, (0.32, 0.075, 0.62))],
+        "lamp_side": crossing.glazed(q, axes[1]),
         "lamp_glow": [hardware.wound(q, np.full((4, 2), 0.5), np.tile(-axes[1], (4, 1)), QUAD.copy())],
     }
 
 
-def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25):
+def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25, rim=0.0):
     line = np.asarray(line, float)
     path = dense_edge(np.c_[line[:, :2], line[:, 2] if line.shape[1] > 2 else np.full(len(line), wide)], step)
     path, share = path[:, :2], path[:, 2, None] * np.linspace(-0.5, 0.5, across)
@@ -246,18 +248,28 @@ def draped(line, wide, dem, origin, tile, lift=0.03, across=5, step=0.25):
     side = np.c_[-way[:, 1], way[:, 0]]
     at = path[:, None] + side[:, None] * share[..., None]
     z = dem.sample(at[..., 0].ravel() + origin[0], at[..., 1].ravel() + origin[1]).reshape(at.shape[:2])
-    p = np.stack([at[..., 0], z + lift, -at[..., 1]], -1)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+    if rim:
+        inside = np.minimum(np.minimum(run, run[-1] - run)[:, None], np.abs(share[:, :1]) - np.abs(share))
+        lift = lift * np.clip(inside / rim, 0, 1)
+    p = np.stack([at[..., 0], z + lift, -at[..., 1]], -1)
     uv = np.stack(np.broadcast_arrays((np.linspace(0, 1, across))[None] * (wide / tile[0] if tile[0] else 1), (run / (tile[1] or run[-1]))[:, None]), -1)
     return hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))
 
 
-APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "mouth": (2.0, 2.0), "evfloor": (0.0, 0.0), "gas_in": (0.0, 0.0), "gas_slab": (8.0, 8.0)}
+APRON = {"grate": (0.0, STONE * 4), "paver_grey": (1.2, 1.2), "paver_red": (1.2, 1.2), "paver_band": (1.2, 1.2), "strip": (1.2, 1.2), "plain": (2.0, 2.0), "mouth": (2.0, 2.0), "evfloor": (0.0, 0.0), "gas_in": (0.0, 0.0), "gas_slab": (8.0, 8.0)}
+
+LIFT = {"grate": 0.045, "strip": 0.045, "gas_in": 0.06, "paver_red": 0.055, "paver_band": 0.012}
 
 
 def apron(line, wide, style, dem, origin):
-    name = {"strip": "kerb_plain", "plain": "walk_plain", "mouth": "walk_mouth", "evfloor": "sign_shop_evfloor", "gas_in": "sign_gas_in"}.get(style, style)
-    return {name: [draped(line, wide, dem, origin, APRON[style], {"grate": 0.045, "strip": 0.045, "gas_in": 0.06, "paver_red": 0.055}.get(style, 0.036), across=max(5, round(wide / 0.5) + 1))]}
+    name = {"strip": "kerb_plain", "plain": "walk_plain", "mouth": "walk_mouth", "evfloor": "sign_shop_evfloor", "gas_in": "sign_gas_in", "paver_band": "paver_red"}.get(style, style)
+    return {name: [draped(line, wide, dem, origin, APRON[style], LIFT.get(style, 0.036), across=max(5, round(wide / 0.5) + 1))]}
+
+
+def treads(things, dem, origin):
+    laid = [thing for thing in things if thing.kind == "apron"]
+    return [draped(t.points, t.high, dem, origin, (1.0, 1.0), LIFT.get(t.style, 0.036), across=max(5, 2 * round(t.high / 0.5) + 1), rim=min(0.25, t.high / 4)) for t in laid]
 
 
 def sill(line, high, dem, origin):

@@ -736,13 +736,13 @@ def signs(fitted, bold, black, narrow):
         fitted(fire, bold, letter, 256, 220 + k * 280, 240, WHITE)
     out["gas_fire"] = fire
     out["gas_goods"] = goods(np.random.default_rng(411))
-    for name, words, ground, tone in (("oil", "オイル交換", (236, 188, 52), (190, 30, 34)), ("wash", "手洗い洗車", (44, 138, 204), WHITE)):
-        cloth = Image.new("RGB", (512, 2048), ground)
-        ImageDraw.Draw(cloth).rectangle([0, 1720, 512, 2048], fill=tone)
-        for k, letter in enumerate(words):
-            fitted(cloth, black, letter, 256, 190 + k * 310, 280, tone, 330)
-        fitted(cloth, bold, "受付中", 256, 1880, 130, ground, 400)
-        out[f"gas_flag_{name}"] = cloth
+    oil = Image.new("RGB", (1024, 460), (24, 104, 190))
+    pen = ImageDraw.Draw(oil)
+    pen.polygon([(0, 330), *[(x, 330 - 150 * (x / 1024) ** 1.6) for x in range(0, 1025, 32)], (1024, 460), (0, 460)], fill=(20, 74, 150))
+    pen.line([(x, 326 - 150 * (x / 1024) ** 1.6) for x in range(0, 1025, 16)], fill=(150, 206, 238), width=14)
+    fitted(oil, black, "オイル交換", 512, 170, 178, WHITE, 940, [(8, (14, 56, 120))], slant=0.12)
+    fitted(oil, bold, "お気軽にどうぞ", 600, 372, 88, (250, 226, 90), 760)
+    out["gas_oil"] = oil
     leave = Image.new("RGB", (512, 1024), WHITE)
     ImageDraw.Draw(leave).rectangle([50, 90, 462, 880], fill=(206, 34, 36))
     fitted(leave, black, "出", 256, 290, 330, WHITE)

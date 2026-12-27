@@ -22,7 +22,6 @@ SAMPLES = {
     "infoboard": ({"base": 2.0, "high": 2.3}, [[0, 0, 0]]),
     "oldshop": ({"high": 2.7}, WALL),
     "openbay": ({"base": 9.0, "high": 3.1}, WALL),
-    "mirrors": ({"high": 2.75}, [[0, 0, 0]]),
     "pylon": ({"base": 2.2, "high": 5.9}, [[0, 0, 0]]),
     "diamond": ({"high": 3.3}, [[0, 0, 0]]),
 }

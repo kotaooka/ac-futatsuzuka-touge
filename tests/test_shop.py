@@ -604,3 +604,12 @@ def test_no_edging_crosses_the_end_where_another_sidewalk_goes_on():
 
     assert across([])
     assert not across([ahead])
+
+
+def test_a_bent_tube_keeps_its_width_where_it_stands_upright():
+    path = np.array([[0, -0.5, 0], [0, 2, 0], [0, 4, 0], [0.3, 4.6, 0], [2, 4.8, 0.0]])
+    p = shop.swept(path, 0.05, 12)[0].reshape(-1, 3)
+    for at in path:
+        near = p[np.linalg.norm(p - at, axis=1) < 0.2]
+        assert np.ptp(near, axis=0).max() > 0.09, at
+    assert np.isfinite(shop.swept(np.array([[0, 0, 0], [0, 1.0, 0]]), 0.05, 8)[0]).all()

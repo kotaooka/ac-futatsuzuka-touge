@@ -55,14 +55,17 @@ STEEP = 0.22
 BURIED = 0.3
 PANEL = 3.6
 PILLAR = 0.32
-NOTICES = {"market_round": (1.7, 1.3, False), "tour_board": (2.4, 0.4, False), "garage_board": (2.0, 0.5, False), "lot_closed": (1.2, 0.6, False), "school_way": (0.5, 1.09, True), "walk_care": (0.5, 1.09, True), "shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_dental": (0.9, 1.8, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "flag_tour": (0.45, 1.7, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_flag_oil": (0.55, 2.2, True), "gas_flag_wash": (0.55, 2.2, True), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.6, 1.5, True), "way_in": (1.6, 2.8, True), "care_home": (1.4, 1.1, True), "hill_green": (1.5, 1.0, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True), "ad_market": (2.6, 3.6, True), "farm_name": (7.2, 0.9, False), "cafe_stand": (0.6, 1.2, True), "clinic_sign": (1.2, 2.4, True)}
+NOTICES = {"market_round": (1.7, 1.3, False), "tour_board": (2.4, 0.4, False), "garage_board": (2.0, 0.5, False), "lot_closed": (1.2, 0.6, False), "school_way": (0.5, 1.09, True), "walk_care": (0.5, 1.09, True), "shop_quiet": (0.96, 0.6, False), "shop_rear": (1.14, 0.76, False), "arrow_both": (0.78, 0.56, True), "hall_right": (0.82, 0.27, False), "freeze": (0.4, 1.2, True), "road_notice": (0.5, 1.0, True), "large_permit": (0.5, 1.0, True), "keep_out": (0.9, 1.2, False), "slow_in": (0.6, 0.9, False), "road_closed": (0.55, 1.4, True), "hall_stand": (0.6, 1.8, False), "cemetery_board": (1.8, 2.7, True), "landfill": (2.8, 1.5, True), "landfill_plate": (0.32, 1.6, False), "parking": (2.4, 1.2, True), "parking3": (1.8, 0.9, True), "camera_home": (0.5, 1.0, True), "ad_teeth": (5.3, 2.8, True), "ad_paint": (5.4, 2.5, True), "ad_clinic": (2.0, 4.6, True), "ad_stone": (2.6, 2.3, True), "ad_hospital": (3.0, 4.4, True), "ad_hill": (1.6, 4.0, True), "ad_food": (3.4, 4.0, True), "ad_garage": (1.4, 3.6, True), "ad_snack": (0.9, 1.9, False), "shop_in": (0.55, 1.2, True), "poster_lights": (0.34, 1.4, False), "ad_grave": (1.0, 4.0, True), "ad_grill": (2.7, 4.2, True), "flag_veg": (0.6, 2.2, True), "flag_lunch": (0.6, 2.2, True), "ad_guard": (1.8, 2.7, True), "ad_forest": (1.8, 1.35, True), "ad_lumber": (4.8, 1.3, False), "ad_woods": (3.6, 1.0, False), "ad_craft": (0.62, 2.3, True), "bend_left": (0.5, 0.67, True), "bend_right": (0.5, 0.67, True), "rockfall": (0.36, 1.44, True), "ad_panel": (0.8, 2.4, True), "ad_pump": (0.75, 3.4, True), "ad_tower": (0.85, 4.6, True), "ad_drug": (1.7, 1.15, True), "ad_care": (1.5, 1.5, True), "ad_pledge": (2.0, 4.0, True), "ad_town": (2.0, 1.25, True), "fire_watch": (0.96, 0.32, False), "ad_kei": (0.9, 4.4, True), "flag_safe": (0.45, 1.5, True), "flag_tour": (0.45, 1.7, True), "gas_swirl": (4.4, 2.0, False), "gas_end": (1.1, 1.9, False), "gas_handwash": (3.2, 0.8, False), "gas_check": (4.0, 0.95, False), "gas_fair": (2.6, 0.7, False), "gas_mark": (1.1, 1.1, False), "gas_oil": (2.0, 0.9, False), "gas_out": (0.55, 1.05, False), "yard_ahead": (0.6, 1.5, True), "way_in": (1.6, 2.8, True), "care_home": (1.4, 1.1, True), "hill_green": (1.5, 1.0, True), "yard_pale": (0.8, 1.6, False), "yard_banner": (2.6, 1.3, False), "memorial": (1.6, 1.5, True), "slogan": (0.95, 3.6, True), "ad_market": (2.6, 3.6, True), "farm_name": (7.2, 0.9, False), "cafe_stand": (0.6, 1.2, True), "clinic_sign": (1.2, 2.4, True)}
 PLACED = ("road_closed",)
-DOUBLE = ("school_way", "walk_care", "ad_market", "cafe_stand", "clinic_sign", "flag_safe", "flag_tour", "ad_kei", "flag_veg", "flag_lunch", "ad_dental", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "gas_flag_oil", "gas_flag_wash", "slogan")
+DOUBLE = ("school_way", "walk_care", "ad_market", "cafe_stand", "clinic_sign", "flag_safe", "flag_tour", "ad_kei", "flag_veg", "flag_lunch", "ad_panel", "ad_pump", "ad_tower", "ad_drug", "ad_hospital", "shop_in", "gas_end", "gas_out", "slogan")
 TILE = {"red": (2.7, 2.7), "brown": (2.7, 2.7), "grey": (2.7, 2.7), "flat": (3.0, 3.0), "concrete": (2.0, 2.0)}
 NOTICES |= premium.NOTICES | corners.NOTICES
 DOUBLE += corners.DOUBLE
 NOTICES |= wayside_d.NOTICES | wayside_e.NOTICES | wayside_f.NOTICES | wayside_g.NOTICES
 DOUBLE += wayside_f.DOUBLE
+FLAGS = tuple(name for name in NOTICES if name.startswith("flag_"))
+HUNG = ("ad_pump", "ad_kei")
+TURNED = ("ad_tower", "ad_hospital")
 
 
 @dataclass
@@ -540,7 +543,43 @@ def movable(a, b, face, style):
 REACH = 1.5
 
 
+def cloth(centre, face, wide, high, wave=0.045, over=10):
+    right = np.cross(UP, face)
+    u = np.linspace(0, 1, over + 1)
+    sway, slope = wave * (1 - np.cos(3 * np.pi * u)), wave * 3 * np.pi * np.sin(3 * np.pi * u) / wide
+    p = np.stack([centre + right * wide * (at - 0.5) + face * (0.006 + bend) + UP * high * (0.5 - v) for at, bend in zip(u, sway) for v in (0.0, 1.0)])
+    n = hardware.unit(np.repeat(face - np.outer(slope, right), 2, 0))
+    uv = np.stack([np.repeat(u, 2), np.tile([0.0, 1.0], over + 1)], 1)
+    return hardware.wound(p, uv, n, hardware.lattice(over + 1, 2))
+
+
+def nobori(foot, low, face, style):
+    wide, high, _ = NOTICES[style]
+    right, centre = np.cross(UP, face), foot + UP * (low + high / 2)
+    hem, top = foot - right * (wide / 2 + 0.03), low + high + 0.06
+    p, uv, n, tris = cloth(centre, face, wide, high)
+    made = {f"sign_{style}": [(p, uv, n, tris), hardware.wound(p - face * 0.012, uv * [-1, 1] + [1, 0], -n, tris.copy())]}
+    rings = [hardware.block(hem + UP * (low + high * k) + right * 0.018, (right, UP, face), (0.05, 0.045, 0.034)) for k in (0.03, 0.28, 0.53, 0.78, 0.97)]
+    made["trim_white"] = [hardware.rod(hem - UP * 0.4, hem + UP * (top + 0.03), 0.014, 10), hardware.rod(hem + UP * top, hem + UP * top + right * (wide + 0.05), 0.008, 8), *rings]
+    return made
+
+
+def hung(foot, low, face, style):
+    wide, high, _ = NOTICES[style]
+    right, centre = np.cross(UP, face), foot + UP * (low + high / 2)
+    axes, post_at = (right, UP, face), foot - right * (wide / 2 + 0.1)
+    made = {f"sign_{style}": [picture(centre + face * 0.075, face, wide, high), picture(centre - face * 0.075, -face, wide, high)]}
+    made["trim_white"] = [hardware.block(centre, axes, (wide + 0.05, high + 0.05, 0.14)), hardware.rod(post_at - UP * 0.6, post_at + UP * (low + high + 0.1), 0.057, 16)]
+    made["steel"] = [hardware.block(post_at + right * 0.05 + UP * (low + high * k), axes, (0.13, 0.07, 0.13)) for k in (0.1, 0.5, 0.9)]
+    made["steel"] += [hardware.block(post_at + UP * 0.01, axes, (0.24, 0.03, 0.24))]
+    return made
+
+
 def notice(foot, low, face, style):
+    if style in FLAGS:
+        return nobori(foot, low, face, style)
+    if style in HUNG:
+        return hung(foot, low, face, style)
     wide, high, legs = NOTICES[style]
     right = np.cross(UP, face)
     centre = foot + UP * (low + high / 2)
@@ -548,7 +587,7 @@ def notice(foot, low, face, style):
     deep = 0.11 if double and held else 0.05 if double else 0.03
     made = {f"sign_{style}": [picture(centre + face * (deep / 2 + 0.005), face, wide, high)], "steel": [hardware.block(centre, (right, UP, face), (wide, high, deep))]}
     if double:
-        made[f"sign_{style}"].append(picture(centre - face * (deep / 2 + 0.005), -face, wide, high))
+        made.setdefault(f"sign_{style}" + "_back" * (style in TURNED), []).append(picture(centre - face * (deep / 2 + 0.005), -face, wide, high))
     back = 0.0 if double else deep / 2 + 0.045
     if held:
         made["steel"] += [hardware.rod(foot + right * k * wide * 0.38 - UP * 0.6 - face * back, centre + right * k * wide * 0.38 + UP * high * 0.4 - face * back, 0.04, 12) for k in (-1, 1)]
@@ -604,7 +643,7 @@ def forecourts(things):
 
 
 def views(things, road, rows, origin, crown=4.0):
-    wide = {"monument": 3.4, "column": 1.2}
+    wide = {"monument": 3.4, "column": 1.2, "infoboard": 3.0}
     signs = [seen(t.points[0, :2] + origin, heading(t.facing), wide.get(t.kind) or NOTICES[t.style][0] + (crown if t.style.startswith("ad_") else 1.0), 10.0 if t.style.startswith("ad_") else 7.0) for t in things if t.kind in ("notice", *wide)]
     for row in rows:
         if row.kind == "sign":
@@ -827,6 +866,15 @@ def covered(thing):
     return thing, ring, thing.points[:, 2].min()
 
 
+def port(thing, dem, origin, deep=1.2, over=0.35):
+    foot = grounded(thing.points[:2], dem, origin)
+    a, b = thing.points[0, :2], thing.points[1, :2]
+    way = (b - a) / np.linalg.norm(b - a)
+    side = np.array([-way[1], way[0]]) * deep
+    a, b = a - way * 0.35, b + way * 0.35
+    return np.array([a - side, b - side, b + side, a + side]), foot[:, 1].min() + thing.high + over
+
+
 def hidden(quad, tops):
     middle = quad.mean(0) + hardware.unit(np.cross(quad[1] - quad[0], UP)) * 0.3
     return any(quad[:, 1].min() < top and inside_polygon(middle[None, [0, 2]] * [1, -1], ring)[0] for ring, top in tops)
@@ -851,11 +899,12 @@ def lamps(things, dem, origin):
 def gathered(things, dem, origin, kit=None):
     made, hits = {}, []
     tops = [covered(thing) for thing in things if thing.kind in ("block", "hip", "house")]
+    fronts = [port(thing, dem, origin) for thing in things if thing.kind == "garage"] + [port(thing, dem, origin, over=1.1) for thing in things if thing.kind == "oldshop"]
     for thing in things:
         face = heading(thing.facing)
         foot = None if thing.kind in ("block", "hip", "house") else to_track(thing.points, (0, 0)) if thing.kind in ("signal", "walk") and thing.points.shape[1] == 3 else grounded(thing.points, dem, origin)
         if thing.kind in ("block", "hip", "house"):
-            others = [(ring, top) for other, ring, top in tops if other is not thing]
+            others = [(ring, top) for other, ring, top in tops if other is not thing] + fronts
             got, skin = {"block": block, "hip": hip, "house": houses.house}[thing.kind](thing, lambda quad, others=others: above(quad, dem, origin) and not hidden(quad, others))
             hits += skin
         elif thing.kind == "gate":
@@ -890,9 +939,11 @@ def gathered(things, dem, origin, kit=None):
             got = notice(foot[0], thing.high, face, thing.style)
             legs = NOTICES[thing.style][2] or thing.high < 0.5
             right = np.cross(UP, face) * NOTICES[thing.style][0] * 0.38
-            if legs:
+            if thing.style in FLAGS or thing.style in HUNG:
+                hits.append(post(foot[0] - right * 1.4, 0.12, 2.0))
+            elif legs:
                 hits += [post(foot[0] + right * k, 0.12, 2.0) for k in (-1, 1)]
-            if legs or thing.high < REACH:
+            if thing.style not in (*FLAGS, *HUNG) and (legs or thing.high < REACH):
                 wide, tall, _ = NOTICES[thing.style]
                 hits.append(hardware.block(foot[0] + UP * (thing.high + tall - 0.5) / 2, (hardware.unit(right), UP, face), (wide, thing.high + tall + 0.5, 0.1)))
         elif thing.kind == "monument":
@@ -901,6 +952,10 @@ def gathered(things, dem, origin, kit=None):
         elif thing.kind == "column":
             got = column(foot[0], thing.high, face, thing.style)
             hits.append(post(foot[0], 0.8))
+        elif thing.kind == "chain":
+            foot = grounded(evened(thing.points, 3.5), dem, origin)
+            got = closing.chained(foot, thing.high)
+            hits.append(roadside.barrier(foot))
         elif thing.kind == "closure":
             foot = grounded(evened(thing.points, closing.GAP), dem, origin)
             got, ends = closing.closure(foot, face, facing_picture, on_ground(dem, origin), arrow=thing.style)
@@ -964,7 +1019,7 @@ def gathered(things, dem, origin, kit=None):
             got = {name: part if isinstance(part, list) else [part] for name, part in hardware.curve_mirror(foot[0], face, thing.high).items()}
             hits.append(post(foot[0], 0.12))
         elif thing.kind == "garage":
-            got = garden.garage(foot, thing.high, face)
+            got = garden.garage(foot, thing.high, face, 0.0 if thing.style == "flush" else 0.35)
             hits += [roadside.barrier(foot, high=thing.high), *got["wall_concrete"]]
         elif thing.kind == "pickets":
             foot = standing(thing.points, 2.0, dem, origin)
@@ -1126,6 +1181,9 @@ def gathered(things, dem, origin, kit=None):
             hits.append(post(foot[0], 0.3))
         elif thing.kind == "stairs":
             got = stairs.stairs(foot * [1, 0, 1] + UP * thing.points[:, 2:], thing.high)
+            level = foot * [1, 0, 1] + UP * thing.points[:, 2:]
+            across = np.cross(UP, hardware.unit((level[1] - level[0]) * [1, 0, 1])) * thing.high / 2
+            hits += closing.curtain(np.array([level[0] - across, level[0] + across]), 0.5, 2.5)
         elif thing.kind == "stay":
             got = stays.stay(foot[0], foot[1], thing.high)
             hits.append(post(foot[0], 0.15, 1.6))

@@ -11,14 +11,14 @@ GUARDS = {"beam": (1.55, 0.062, (0.09, 0.34)), "board": (1.1, 0.068, (0.11, 0.37
 DISC = 0.3
 CUT = {
     "halt": ([(-0.5, 0.5), (0.5, 0.5), (0.0, -0.5)], 0.8, 0.7),
-    "crosswalk": ([(0, 0.5), (0.5, 0.1), (0.5, -0.5), (-0.5, -0.5), (-0.5, 0.1)], 0.7, 0.66),
+    "crosswalk": ([(-0.045, 0.485), (0.0, 0.5), (0.045, 0.485), (0.495, -0.42), (0.49, -0.47), (0.45, -0.5), (-0.45, -0.5), (-0.49, -0.47), (-0.495, -0.42)], 0.76, 0.76),
     "within": ([(-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)], 0.6, 0.16),
 }
+CUT["schoolcross"] = CUT["crosswalk"]
 STACK = 0.64
 SHAPES = {"akigawa": (1.56, 0.42, True, True), "nagatabashi": (1.54, 0.42, False, True)}
 TIP = 0.36
 THICK = 0.16
-WALK = 0.11
 
 
 def plate(centre, face, wide, high, thick=0.03):
@@ -119,7 +119,7 @@ def capped(foot, axes, wide, high, bury=0.35):
 
 
 def guard(foot, face, style):
-    way, foot = np.cross(UP, face), foot + UP * WALK
+    way = np.cross(UP, face)
     axes = (way, UP, face)
     if style in GUARDS:
         return bumper(foot, axes, style)
@@ -192,15 +192,20 @@ def streetlight(foot, high, face, style):
             hardware.lathe(foot, UP, [0.092, 0.092], [2.35, 2.41], 18),
             hardware.block(foot + UP * 0.62 + face * 0.084, axes, (0.075, 0.3, 0.012)),
             hardware.rod(top - UP * 0.06, top - UP * 0.02 + face * 0.34, 0.028, 10),
-            hardware.block(top + UP * 0.0 + face * 0.62, axes, (0.3, 0.05, 0.62)),
-            hardware.block(top + UP * 0.035 + face * 0.56, axes, (0.2, 0.03, 0.4)),
         ],
         "bolt": [hardware.lathe(foot + side * x + face * z, UP, [0.014, 0.014, 0.0], [0.0, 0.05, 0.052], 6) for x in (-0.115, 0.115) for z in (-0.115, 0.115)],
     }
-    under = top - UP * 0.027 + face * 0.64
+    made["lamp_body"] = [hardware.block(top + face * 0.62, axes, (0.3, 0.05, 0.62)), hardware.block(top + UP * 0.035 + face * 0.56, axes, (0.2, 0.03, 0.4))]
+    under = top - UP * 0.055 + face * 0.64
     q = under + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) @ np.array([side * 0.12, face * 0.25])
     made["lamp_glow"] = [hardware.wound(q, np.full((4, 2), 0.5), np.tile(-UP, (4, 1)), QUAD.copy())]
+    made["lamp_side"] = glazed(q, UP)
     return made
+
+
+def glazed(ring, up, tall=0.03):
+    middle = ring.mean(0)
+    return [hardware.wound(np.array([a, b, b + up * tall, a + up * tall]), np.full((4, 2), 0.5), np.tile(hardware.unit((a + b) / 2 - middle), (4, 1)), QUAD.copy()) for a, b in zip(ring, np.roll(ring, -1, 0), strict=True)]
 
 
 def gantry(foot, high, face, style):

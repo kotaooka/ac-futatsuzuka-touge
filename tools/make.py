@@ -67,6 +67,7 @@ def make_track(out):
             dem = yard.mended(dem, thing.points, thing.high, ORIGIN)
     dem = verge.benched(road, rows, dem)
     everywhere = land.Layered(dem, land.wide(CACHE))
+    side_roads = land.reached(side_roads, [*shapes, *(land.outline(kind, knots) for _, kind, knots in side_roads if kind == "brickwalk" or kind.startswith("kerbwalk")), *land.pieces(road)], everywhere)
     akigawa_part = surveyed("akigawa", shapes)
     branches = [akigawa_part, surveyed("circuit", [*shapes, *akigawa_part.shapes], (akigawa_part.ground, everywhere))]
     grounds = [branch.ground for branch in branches]

@@ -13,6 +13,7 @@ from . import (
     closing,
     drawn,
     fetch,
+    forecourt,
     forest,
     gorge,
     land,
@@ -126,7 +127,7 @@ def skirt(points, tris):
     return p, np.r_[one, one[:, ::-1]], np.r_[a, b, b, a]
 
 
-def hem(points, tris, rings, reach=1.2, deep=1.2):
+def hem(points, tris, rings, reach=1.2, deep=1.2, over=None, high=2.2):
     name = np.unique(np.round(points * 200).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
     ends = np.r_[tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]
     order, count = np.unique(np.sort(name[ends], 1), axis=0, return_inverse=True, return_counts=True)[1:]
@@ -134,10 +135,13 @@ def hem(points, tris, rings, reach=1.2, deep=1.2):
     middle = points[ends].mean(1)[:, :2]
     beside = [cKDTree(land.ringed(ring, 0.1)).query(middle, distance_upper_bound=reach)[0] < reach for ring in rings]
     a, b = ends[np.any(beside, axis=0)].T
-    n, drop = len(a), np.array([0, 0, deep])
+    n, drop, top = len(a), np.array([0, 0, deep]), points.copy()
+    if over is not None:
+        rise = over.sample(points[:, 0], points[:, 1]) - 0.05 - points[:, 2]
+        top[:, 2] += np.where((rise > 0) & (rise < high), rise, 0)
     k = np.arange(n)
     one = np.r_[np.c_[k, n + k, 2 * n + k], np.c_[k, 2 * n + k, 3 * n + k]]
-    return np.r_[points[a], points[b], points[b] - drop, points[a] - drop], np.r_[one, one[:, ::-1]]
+    return np.r_[top[a], top[b], points[b] - drop, points[a] - drop], np.r_[one, one[:, ::-1]]
 
 
 def rim_of(shape):
@@ -270,7 +274,7 @@ def ground(road, lines, dividers, dem, shapes, surface, cache, origin=ORIGIN, wh
         hung, flap, source = skirt(spot[used], tri)
         meshes.append(Mesh(f"SKIRT_J_{number:03d}", hung, paint.tile_uv(points[used], key)[source], flap, f"road_{key[0]}_{key[1]}", normal=np.tile([0.0, 1.0, 0.0], (len(hung), 1))))
     if below:
-        hung, flap = hem(bed, tris[near & ~paved], [ring for ring, _ in below])
+        hung, flap = hem(bed, tris[near & ~paved], [ring for ring, _ in below], over=dem)
         for number, (key, used, tri) in enumerate(by_tile(hung, flap)):
             jobs[key] = jobs.get(key, False)
             meshes.append(Mesh(f"SKIRT_G_{number:03d}", to_track(hung[used], origin), paint.tile_uv(hung[used], key), tri, f"ground_{key[0]}_{key[1]}", normal=np.tile([0.0, 1.0, 0.0], (len(used), 1))))
@@ -308,7 +312,7 @@ SEEN = {"spray": 130.0, "spray_azalea": 130.0, "spray_fresh": 130.0, "spray_bamb
 FROM = {"arm": 85.0}
 GROUP = {"pole_parts": 1, "arm": 1, "fence_parts": 12000}
 SAME = {"fine_dark": "sash_dark", "fine_white": "trim_white", "fine_steel": "steel", "antenna": "steel", "arm": "steel", "bush_core": "hedge", "post_white": "beam_white", "pole_white": "beam_white"}
-FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "planting", "bolt", "fine_dark", "fine_white", "fine_steel", "sash_dark", "sash_white", "grille", "bottle", "antenna")
+FLAT = ("wire", "tuft", "window_glow", "fence_parts", "navi", "white", "yellow", "manhole", "flag", "road_red", "road_worn", "road_green", "road_pale", "planting", "bolt", "fine_dark", "fine_white", "fine_steel", "sash_dark", "sash_white", "grille", "bottle", "antenna")
 PAINT = ("white", "yellow")
 
 
@@ -341,7 +345,7 @@ def material(name):
         return Material(name, "ksPerPixel", {**PLAIN, **(SHINY if name not in ("kerb_walk", "kerb_orange", "bed_block") else {}), "ksAmbient": 0.55, "ksDiffuse": 0.26}, picture)
     if name in ("lane", "walk_tar"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.35, "ksDiffuse": 0.35, "ksSpecular": 0}, picture)
-    if name in ("road_red", "road_worn", "road_green", "road_pale", "road_lemon"):
+    if name in ("road_red", "road_worn", "road_green", "road_pale"):
         return Material(name, "ksPerPixel", {**PLAIN, "ksSpecular": 0}, picture)
     if name == "gas_ceiling":
         return Material(name, "ksPerPixel", {**PLAIN, "ksAmbient": 0.75, "ksSpecular": 0}, picture)
@@ -350,7 +354,7 @@ def material(name):
 
 
 def fences(road, rows, things, dem, origin=ORIGIN):
-    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "masonry", "closure", "ditch", "mound", "pipes", "pickets", "garden", "bed")]
+    out = [structures.grounded(structures.evened(thing.points, 0.5), dem, origin)[:, [0, 2]] for thing in things if thing.kind in ("net", "rail", "gate", "retaining", "masonry", "closure", "chain", "ditch", "mound", "pipes", "pickets", "garden", "bed")]
     for thing in things:
         if thing.kind in ("retaining", "masonry"):
             foot = structures.evened(thing.points, 0.5)
@@ -388,6 +392,12 @@ def enclosed(road, shapes, dem, origin, more=()):
     return merge("1WALL_RIM", "rail", closing.enclosure(road, shapes, dem, origin, more), renderable=False, shadows=False)
 
 
+def holed(parts, holes):
+    for hole in holes:
+        parts = [land.carved(part, hole) for part in parts]
+    return [part for part in parts if len(part[3])]
+
+
 def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, surface=(), linked=(), rim=True, clear=()):
     rows = roadside.beside_fence(rows)
     made, hits = roadside.gathered(road, [row for row in rows if row.kind not in verge.MAKERS], dem, origin, kit)
@@ -396,10 +406,14 @@ def furnished(road, rows, things, marks, dem, shapes, origin=ORIGIN, kit=None, s
         for name, group in more.items():
             made.setdefault(name, []).extend(group)
         hits += walls
+    holes = [ring - origin for ring in clear]
+    for name in ("gas_slab", "sign_gas_in"):
+        if name in made:
+            made[name] = holed(made[name], holes)
     joints = span.joints(things, dem, origin)
-    walks = span.floors(things) + joints
-    if joints:
-        made.setdefault("steel", []).extend(joints)
+    walks = span.floors(things) + [part for name, parts in joints.items() if name != "wall_concrete" for part in parts] + [part for thing in things if thing.kind == "apron" for part in holed(forecourt.treads([thing], dem, origin), holes if thing.style in ("gas_slab", "gas_in") else [])]
+    for name, parts in joints.items():
+        made.setdefault(name, []).extend(parts)
     made["tuft"] = roadside.tufts(road, rows, dem, [*shapes, *clear, *(yard.outline(thing.points, thing.high, 0.3) + origin for thing in things if thing.kind == "ditch")], origin)
     meshes = []
     for name in sorted(made):
@@ -417,8 +431,8 @@ CLOSE = np.array([[0, -700], [0, 0], [0, 700], [-740, 100], [-1100, 600], [-1450
 PAVED = {"lane": ("1ROAD_SIDE", "lane"), "gravel": ("1ROAD_GRAVEL", "gravel"), "yard_concrete": ("1ROAD_CONCRETE", "yard_concrete"), "soil": ("1ROAD_SOIL", "soil"), "walkway": ("1ROAD_WALK", "lane"), "brickwalk": ("1ROAD_BRICK", "brick_walk"), "plainwalk": ("1ROAD_PLAIN", "walk_plain"), "bricktop": ("1ROAD_BRICKTOP", "walk_brick"), "tartop": ("1ROAD_PLAINTAR", "walk_tar"), "greytop": ("1ROAD_GREYTOP", "walk_grey"), "kerb": ("1KERB_WALK", "kerb_walk"), "skirt": ("SKIRT_LOT", "lane")}
 
 
-def sheets_of(rows, dem, origin, floor, shapes):
-    return [mesh for name, parts in land.paved(rows, dem, origin, floor, shapes).items() for mesh in merge(*PAVED.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)]
+def sheets_of(rows, dem, origin, floor, shapes, road=None):
+    return [mesh for name, parts in land.paved(rows, dem, origin, floor, shapes, road=road).items() for mesh in merge(*PAVED.get(name, (f"LINE_SIDE_{name}", name)), parts, shadows=False)]
 
 
 def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN, floor=None, buildings=(), poles=(), lines=(), sheets=fetch.ON_ROAD, area=land.HOME, far=True, beyond=None, trees=None, seen=False, laid=None, paved=None):
@@ -427,7 +441,7 @@ def scenery(road, dem, shapes, side_roads, rings, cache, rows=(), origin=ORIGIN,
     lanes = [land.outline(kind, knots, origin) for _, kind, knots in side_roads if kind != "plain"]
     photo = survey.Photo(Path(cache) / "ortho")
     meshes, trunks, count = forest.built(road, [*shapes, *lanes], rings, cache, photo, dem, origin, held, floor, buildings, poles, lines, bare, sheets, area, trees, seen)
-    meshes += paved if paved is not None else sheets_of(side_roads, laid or dem, origin, floor, shapes)
+    meshes += paved if paved is not None else sheets_of(side_roads, laid or dem, origin, floor, shapes, road)
     meshes += land.outer(cache, origin, ground=beyond, close=CLOSE, wood=True) if far else []
     walls = [structures.post(foot, max(2 * thick, 0.25), 2.5) for foot, thick in trunks]
     meshes += merge("1WALL_TREE", "bark_leafy", walls, renderable=False, shadows=False)

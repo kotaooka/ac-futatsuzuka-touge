@@ -207,3 +207,11 @@ def test_a_concrete_wall_can_carry_a_fence_on_its_top():
     rail = np.concatenate([part[0] for part in made["pipe_white"]])
     assert abs(solid[:, 1].max() - (1.45 - garden.FENCED)) < 0.01
     assert rail[:, 1].max() > 1.35 and solid[:, 1].max() - 0.45 < rail[:, 1].min() < solid[:, 1].max()
+
+
+def test_two_garages_side_by_side_share_a_flat_front_without_lapping_over_each_other():
+    way = np.array([0.0, 0, 1])
+    left = garden.garage(np.array([[0.0, 0, 0], [4.0, 0, 0]]), 2.7, way, 0.0)
+    right = garden.garage(np.array([[4.0, 0, 0], [8.0, 0, 0]]), 2.7, way, 0.0)
+    assert spots(left["wall_concrete"])[:, 0].max() == pytest.approx(4.0, abs=0.01)
+    assert spots(right["wall_concrete"])[:, 0].min() == pytest.approx(4.0, abs=0.01)

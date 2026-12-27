@@ -220,7 +220,7 @@ def boards(fitted, bold, black, brush, hall):
     draw = ImageDraw.Draw(spring)
     draw.rectangle([0, 0, 1023, 1575], outline=(46, 120, 84), width=22)
     fitted(spring, bold, "日の出の山あいの湯", 420, 90, 52, (96, 70, 60), 420)
-    fitted(spring, brush, "するする温泉", 600, 220, 176, ink, 780)
+    fitted(spring, brush, "ぬるぬる温泉", 600, 220, 176, ink, 780)
     fitted(spring, bold, "ひので", 512, 470, 92, ink, 330)
     fitted(spring, black, "寛容の里", 600, 640, 170, ink, 700)
     draw.rectangle([422, 1010, 602, 1552], fill=green)

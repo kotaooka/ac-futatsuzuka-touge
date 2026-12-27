@@ -6,10 +6,10 @@ from .grid import ORIGIN
 from .mesh import to_track
 
 ROADS = ("road_-?", "lane", "yard_concrete")
-LINES = ("navi", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "road_lemon", "manhole")
+LINES = ("navi", "white", "yellow", "road_red", "road_worn", "road_green", "road_pale", "manhole")
 GRASS = ("ground_?", "land_?")
 STONE = ("gravel", "plant_rust", "gutter_?", "rib_concrete", "face_?", "wall_concrete", "wall_aged", "wall_rib", "wall_post", "wall_brick", "wall_brown", "wall_tile", "wall_shop", "brick_walk", "walk_plain", "walk_brick", "walk_tar", "walk_grey", "paver_?", "grate", "bed_block", "wall_block", "wall_plank", "wall_split", "wall_slat", "wall_brickface", "shutter_box", "wall_umber", "wall_greige", "wall_light", "wall_cream", "wall_timber", "wall_mortar", "porch_?", "walk_mouth", "eave_board", "kerb_stone", "kerb_walk", "kerb_orange", "kerb_plain", "planting", "trim_?", "recess", "roof_flat", "roof_concrete", "grave", "pole", "gas_slab", "gas_wall_?", "crag", "log_end", "slat_brown", "pole_cream", "wall_plank_old", "wall_siding", "wall_window", "wall_works", "stone_old", "wall_char", "wall_civic", "wall_mortar_old", "tile_edge", "timber_old", "wayd_timber", "wayg_timber", "yard_crush", "yard_sand", "yard_soil")
-SMOOTH = ("store_?", "vend_?", "rail", "shop_?", "gas_band_?", "gas_red", "gas_yellow", "gas_floor", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "bottle", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "fence", "fence_parts", "gas_brush", "gas_ceiling", "gas_garage", "gas_light", "gas_tank", "gas_tyre", "panel_white", "roof_brown", "wall_aqua", "wall_ochre", "wall_zinc", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts", "awning_white", "board_dark", "fascia_white", "flasher_?", "gate_blue", "marker_amber", "rust_iron", "shutter_grey", "umber_band", "water", "wayd_crossing", "wayd_rib", "wayd_shutter", "wayd_yellow", "wayg_black", "wayg_box", "wayg_eave", "wayg_glass", "wayg_olive", "wayg_teal", "wayg_yellow", "yard_machine", "torii_red")
+SMOOTH = ("store_?", "vend_?", "rail", "shop_?", "gas_band_?", "gas_red", "gas_yellow", "gas_floor", "gas_post", "gas_room_?", "pipe_green", "pipe_forest", "pipe_sage", "pipe_teal", "pipe_navy", "pipe_sky", "pipe_mint", "pipe_white", "window_pane", "sash_dark", "grille", "steel", "beam_white", "bolt", "panel_hole", "locker", "locker_plain", "wall_metal", "case_white", "bottle", "band_orange", "sill_rust", "orange", "mirror", "sign_?", "signal", "signal_*", "bracket", "sash_brown", "fence", "fence_parts", "gas_brush", "gas_ceiling", "gas_garage", "gas_light", "gas_tank", "gas_tyre", "panel_white", "roof_brown", "wall_aqua", "wall_ochre", "wall_zinc", "panel", "sheet", "cone", "bar", "barricade", "barricade_leg", "lamp_glow", "lamp_side", "lamp_body", "lamp_cone", "window_glow", "prefab", "prefab_window", "prefab_door", "paint_blue", "roof_red", "roof_grey", "roof_slate", "roof_kawara", "roof_kawara_red", "roof_kawara_brown", "roof_white", "roof_tin_?", "ridge_cap", "sash_white", "door_house", "wall_navy", "pole_parts", "awning_white", "board_dark", "fascia_white", "flasher_?", "gate_blue", "marker_amber", "rust_iron", "shutter_grey", "umber_band", "water", "wayd_crossing", "wayd_dark", "wayd_rib", "wayd_shutter", "wayd_yellow", "wayg_black", "wayg_box", "wayg_eave", "wayg_glass", "wayg_olive", "wayg_teal", "wayg_yellow", "yard_machine", "torii_red")
 ROUGH = (*GRASS, "car_cover", "car_cover_silver", "canopy", "meadow", "conifer", "leafy", "far_conifer", "far_leafy", "far_stand", "spray", "spray_azalea", "spray_fresh", "spray_bamboo", "spray_gold", "spray_dark", "shrub", "creeper", "tuft", "hedge", "azalea", "bark_?", "net", "net_white", "net_birds", "net_black", "flag", "culm", "culm_dry", "cloth_red", "yard_bag", "yard_tarp")
 SOAKED = (*ROADS, *STONE, "soil")
 COVERED = (*ROADS, *LINES, *STONE, "soil", "hedge", "azalea", "wall_?", "window_pane", "sash_dark", "grille", "prefab")
@@ -59,6 +59,24 @@ VALUE_0=225,235,255,0.3
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 
+[MATERIAL_ADJUSTMENT_9]
+ACTIVE=1
+DESCRIPTION=the sides of the street lamp covers
+MATERIALS=lamp_side
+KEY_0=ksEmissive
+VALUE_0=225,235,255,0.05
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
+[MATERIAL_ADJUSTMENT_10]
+ACTIVE=1
+DESCRIPTION=the housings of the street lamps catching their own light
+MATERIALS=lamp_body
+KEY_0=ksEmissive
+VALUE_0=225,235,255,0.004
+VALUE_0_OFF=0,0,0
+CONDITION=NIGHT_SMOOTH
+
 [CONDITION_0]
 NAME=FUTATSUZUKA_CONES
 INPUT=SUN
@@ -105,7 +123,7 @@ CONDITION=NIGHT_SMOOTH
 [MATERIAL_ADJUSTMENT_6]
 ACTIVE=1
 DESCRIPTION=the lit signs of the fuel stations and the drugstore
-MATERIALS=gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm, sign_drug_name, sign_drug_mark, sign_bank_mark, sign_bank_atm, vend_front
+MATERIALS=gas_light, gas_band_amber, sign_gas_brand, sign_gas_price_amber, sign_gas_price_farm, sign_gas_room, sign_gas_blue, sign_gas_farm, sign_drug_name, sign_drug_mark, sign_bank_mark, sign_bank_atm, vend_front, wayd_crossing
 KEY_0=ksEmissive
 VALUE_0=255,248,232,0.008
 VALUE_0_OFF=0,0,0
@@ -129,7 +147,7 @@ LUT=(|0=1|86=1|88=0|180=0|)
 NAME=FUTATSUZUKA_SIGNALS
 INPUT=SUN
 LUT=(|0=0|86=0|88=1|180=1|)
-FLASHING_FREQUENCY=0.9
+FLASHING_FREQUENCY=1.3
 FLASHING_SMOOTHNESS=0.15
 FLASHING_SKIP_OFF_STATE=0
 FLASHING_NOISE_AMPLITUDE=0
@@ -159,7 +177,7 @@ ACTIVE=1
 DESCRIPTION=red signals flashing at night
 MATERIALS=signal_t_s_red
 KEY_0=ksEmissive
-VALUE_0=255,30,20,0.006
+VALUE_0=255,34,22,0.012
 VALUE_0_OFF=0,0,0
 CONDITION=FUTATSUZUKA_SIGNALS
 
@@ -184,18 +202,18 @@ CONDITION=FUTATSUZUKA_DAY
 [MATERIAL_ADJUSTMENT_12]
 ACTIVE=1
 DESCRIPTION=the lit signs of the shop
-MATERIALS=shop_light, shop_band, sign_shop_plate, sign_shop_tall, sign_shop_small
+MATERIALS=shop_band, sign_shop_name, sign_shop_plate, sign_shop_tall, sign_shop_small
 KEY_0=ksEmissive
-VALUE_0=255,248,232,0.005
+VALUE_0=255,248,232,0.0085
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 
 [MATERIAL_ADJUSTMENT_13]
 ACTIVE=1
 DESCRIPTION=the inside of the lit shop
-MATERIALS=shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_name, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step
+MATERIALS=shop_light, shop_room, shop_shelf, shop_drink, shop_frozen, shop_mags, shop_tobacco, shop_menu, shop_hot, shop_till, shop_cafe, shop_wood, shop_blind, shop_floor, shop_eaves, shop_trim, sign_shop_flag, sign_shop_pill, sign_shop_bins, sign_shop_atm, sign_shop_copier, shop_step
 KEY_0=ksEmissive
-VALUE_0=255,244,224,0.0026
+VALUE_0=255,244,224,0.0015
 VALUE_0_OFF=0,0,0
 CONDITION=NIGHT_SMOOTH
 

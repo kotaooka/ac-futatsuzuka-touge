@@ -65,7 +65,7 @@ def kerb(line, side, ground, origin):
     high = line[:, 2] + LIFT
     turn = np.radians(np.linspace(0, 90, 5))
     flat = np.ones(len(line))[:, None]
-    gutter = np.stack([flat * [-GUTTER, -GUTTER / 2, -0.012], flat * [0.004, 0.007, 0.012]], -1)
+    gutter = np.stack([flat * [-GUTTER, -GUTTER / 2, -0.012], flat * [0.012, 0.014, 0.018]], -1)
     small = np.minimum(ROUND, line[:, 2] * 0.9)[:, None]
     x = np.concatenate([flat * -0.012, small * (1 - np.cos(turn)), flat * STONE], 1)
     y = np.concatenate([flat * 0.0, high[:, None] - small * (1 - np.sin(turn)), high[:, None]], 1)
@@ -148,6 +148,16 @@ def continued(knots, others):
     return any(beside(middle[None], a, b)[0] < TOUCH for ring in others for a, b in zip(ring, np.roll(ring, -1, 0), strict=True))
 
 
+def heading(line, spread=0.985):
+    step = np.diff(line, axis=0)
+    long = np.hypot(*step.T)
+    step, long = step[long > 1e-6], long[long > 1e-6]
+    turn = step / long[:, None]
+    alike = turn[:: max(1, len(turn) // 200)] @ turn.T > spread
+    way = (step * alike[(alike * long).sum(1).argmax(), :, None]).sum(0)
+    return way / np.hypot(*way)
+
+
 def parts(ring, ground, origin=ORIGIN, plain=None, others=()):
     ring, count = rims(ring)
     front = dense_edge(np.c_[ring[:count, :2], np.zeros(count)], STEP)[:, :2]
@@ -167,8 +177,7 @@ def parts(ring, ground, origin=ORIGIN, plain=None, others=()):
         behind = inward(back)
     made = [*kerb(front, ahead, ground, origin), *edging(back, behind, rise, ground, origin)]
     inner = np.vstack([front[:, :2] + ahead * STONE, (back + behind * EDGE)[0 if sides[0] else 2 : None if sides[1] else -2]])
-    way = front[-1, :2] - front[0, :2]
-    way = way / np.hypot(*way)
+    way = heading(front[:, :2])
     out = {"kerb": made}
     for name, shape in zip(("brickwalk", "plainwalk"), [inner] if plain is None else halved(inner, *plain), strict=False):
         if len(shape) > 2:

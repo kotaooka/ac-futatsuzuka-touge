@@ -338,6 +338,8 @@ def dressing(thing, ring, base, wall, roof, extras, doorway, seen):
     lowest = ring[:, 1].min() if "lean" not in extras else min(ring[:, 1])
     storeys = max(int((lowest - base + 0.9) / STOREY), 1)
     under, split = dwelling.lower_wall(wall, roof, lowest - base, rng)
+    if "plain" in extras:
+        under, split = None, None
     if under and split is None:
         split = (lowest - base) / storeys - 0.03
     if under and (split < FOOT + 0.3 or split > lowest - base - 0.4):

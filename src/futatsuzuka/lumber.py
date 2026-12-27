@@ -102,7 +102,7 @@ def signs(bold, narrow):
     image = Image.new("RGB", (728, 1024), green)
     draw = ImageDraw.Draw(image)
     put = lambda text, x, y, size, ink, font=bold: draw.text((x, y), text, font=ImageFont.truetype(str(font), size), fill=ink, anchor="mm")
-    for k, (title, roman, far) in enumerate((("日の出町役場", "Hinode Town Office", "960m"), ("みどり温泉入口", "Midori Onsen Ent.", "420m"))):
+    for k, (title, roman, far) in enumerate((("日の出町役場", "Hinode Town Office", "960m"), ("ぬるぬる温泉入口", "Nurunuru Onsen Ent.", "420m"))):
         top = 6 + k * 196
         draw.rectangle([0, top - 6, 728, top + 186], fill=white)
         draw.rounded_rectangle([10, top + 4, 718, top + 180], 60, outline=blue, width=6)

@@ -87,25 +87,34 @@ def crosspillar(foot, face, high):
     return made
 
 
-def crosslamp(foot, face, high, over=2.4):
+CROSSER = [(-0.045, 0.485), (0.0, 0.5), (0.045, 0.485), (0.495, -0.42), (0.49, -0.47), (0.45, -0.5), (-0.45, -0.5), (-0.49, -0.47), (-0.495, -0.42)]
+TRIANGLE = [(-0.09, 0.5), (0.09, 0.5), (0.5, -0.3), (0.5, -0.5), (-0.5, -0.5), (-0.5, -0.3)]
+
+
+def crosslamp(foot, face, high, style="", over=2.4, wide=1.12, tall=1.0, deep=0.34):
+    from .crossing import cut
+
     high = high or 7.5
+    skin, look_of, shape = ("wayd_dark", "sign_crosswalk", CROSSER) if style == "walker" else ("steel", "wayd_crossing", TRIANGLE)
+    if style == "walker":
+        over, wide, tall = 3.3, 1.0, 1.0
     way = np.cross(UP, face)
-    turn = np.linspace(0, np.pi / 2, 9)[:, None]
-    path = np.concatenate([[foot + UP * 1.2], foot + UP * (high - 1.1) + way * 1.1 * (1 - np.cos(turn)) + UP * 1.1 * np.sin(turn), [foot + UP * high + way * over]])
-    made = {"steel": [hardware.lathe(foot, UP, [0.085, 0.085, 0.057], [-0.5, 1.15, 1.22], 18), hardware.block(foot + UP * 0.015, (way, UP, face), (0.36, 0.03, 0.36))]}
-    put(made, "steel", *(hardware.rod(a, b, 0.052, 12) for a, b in pairwise(path)), *(hardware.lathe(p - UP * 0.001, UP, [0.0, 0.052, 0.0], [-0.052, 0.0, 0.052], 10) for p in path[1:-1]))
-    lamp = foot + UP * (high + 0.02) + way * (over + 0.3)
-    put(made, "steel", hardware.block(lamp, (way, UP, face), (0.7, 0.1, 0.26)))
-    put(made, "lamp_glow", hardware.block(lamp - UP * 0.055, (way, UP, face), (0.5, 0.012, 0.19)))
-    beam = foot + UP * (high - 1.75)
-    put(made, "steel", hardware.rod(beam, beam + way * 1.75, 0.03, 10), hardware.lathe(beam, UP, [0.055, 0.075, 0.075, 0.055], [-0.05, -0.05, 0.05, 0.05], 14))
-    centre = beam + way * 1.2 - UP * 0.52
-    for x in (-0.25, 0.25):
-        put(made, "steel", hardware.rod(centre + way * x + UP * 0.38, centre + way * x + UP * 0.55, 0.012, 6))
-    put(made, "steel", hardware.block(centre, (way, UP, face), (0.82, 0.82, 0.05)))
-    for look in (face, -face):
-        s = Spot(centre, look)
-        put(made, "wayd_crossing", s.front((-0.41, 0.41), (-0.41, 0.41), 0.03))
+    turn = np.linspace(0, np.pi / 2.4, 9)[:, None]
+    bend = foot + UP * (high - 1.1) + way * 1.1 * (1 - np.cos(turn)) + UP * 1.1 * np.sin(turn)
+    path = np.concatenate([[foot + UP * 1.2], bend, [foot + UP * (high + 0.25) + way * (over + 0.06)]])
+    made = {skin: [hardware.lathe(foot, UP, [0.085, 0.085, 0.057], [-0.5, 1.15, 1.22], 18), hardware.block(foot + UP * 0.015, (way, UP, face), (0.36, 0.03, 0.36))]}
+    put(made, skin, *(hardware.rod(a, b, 0.052, 12) for a, b in pairwise(path)), *(hardware.lathe(p - UP * 0.001, UP, [0.0, 0.052, 0.0], [-0.052, 0.0, 0.052], 10) for p in path[1:-1]))
+    middle = foot + UP * (high + 0.25 + tall * 0.4) + way * (over + wide / 2)
+    for look in (1, -1):
+        put(made, look_of, cut(middle + face * look * deep / 2, face * look, shape, wide, tall))
+    ring = np.array([*shape, shape[0]])
+    for a, b in pairwise(ring):
+        q = middle + np.array([p[0] * wide * way + p[1] * tall * UP + k * deep / 2 * face for p, k in ((a, -1), (b, -1), (b, 1), (a, 1))])
+        out = hardware.unit((b[1] - a[1]) * tall * -way + (b[0] - a[0]) * wide * UP)
+        put(made, skin, hardware.wound(q, np.array([[0, 0], [1, 0], [1, 0.3], [0, 0.3]]), np.tile(out, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]])))
+    for x in (-0.27, 0.27):
+        put(made, skin, hardware.block(middle + way * x * wide - UP * (tall / 2 + 0.035), (way, UP, face), (0.26, 0.07, deep * 0.8)))
+        put(made, "lamp_glow", hardware.block(middle + way * x * wide - UP * (tall / 2 + 0.073), (way, UP, face), (0.2, 0.008, deep * 0.6)))
     return made
 
 
@@ -278,7 +287,7 @@ def built(thing, foot, face):
         return bigmirror(foot[0], face, wide, high), [pillar(foot[0], 0.14, high)]
     if kind == "overhead":
         return overhead(foot[0], face, high), [pillar(foot[0], 0.28, 3.0)]
-    got = {"crosspillar": crosspillar, "crosslamp": crosslamp, "twinmirror": twinmirror}[kind](foot[0], face, high)
+    got = {"crosspillar": crosspillar, "crosslamp": crosslamp, "twinmirror": twinmirror}[kind](foot[0], face, high, *([thing.style] if kind == "crosslamp" else []))
     return got, [pillar(foot[0], 0.3 if kind == "crosspillar" else 0.16, 1.9)]
 
 
@@ -302,22 +311,72 @@ def pictures(picture, grain, size=512):
         "wayd_shutter": coat((146, 152, 148), slats * streak),
         "wayd_timber": coat((98, 68, 46), fibre, 0.12),
         "wayd_yellow": coat((222, 172, 30), np.ones((size, size)), 0.05),
+        "wayd_dark": coat((52, 48, 46), np.ones((size, size)), 0.06),
         "wayd_crossing": crossing_sign(),
     }
 
 
-def crossing_sign(size=512):
-    image = Image.new("RGB", (size, size), (228, 230, 230))
+def walker_sign(size=512):
+    image = Image.new("RGB", (size, size), (238, 240, 240))
     draw = ImageDraw.Draw(image)
-    draw.rectangle([10, 10, size - 11, size - 11], fill=(24, 84, 172))
-    draw.polygon([(256, 44), (474, 466), (38, 466)], fill=(238, 240, 240))
-    ink = (24, 26, 30)
-    draw.ellipse([238, 150, 280, 192], fill=ink)
-    draw.line([(258, 196), (250, 304)], fill=ink, width=46)
-    for a, b in (((250, 300), (208, 398)), ((252, 300), (306, 394)), ((250, 214), (206, 278)), ((262, 214), (308, 268))):
-        draw.line([a, b], fill=ink, width=22)
-    for x in (112, 182, 252, 322, 392):
-        draw.polygon([(x, 416), (x + 34, 416), (x + 26, 446), (x - 12, 446)], fill=ink)
+    white = (240, 242, 242)
+    ring = np.array([(x + 0.5, 0.5 - y) for x, y in CROSSER])
+    middle = np.array([0.5, 0.64])
+    at = lambda points: [(x * size, y * size) for x, y in points]
+    draw.polygon(at(middle + (ring - middle) * 0.925), fill=(18, 84, 178))
+    draw.rectangle([0.17 * size, 0.865 * size, 0.83 * size, 0.905 * size], fill=white)
+    for x in (0.215, 0.665):
+        draw.rectangle([x * size, 0.735 * size, (x + 0.12) * size, 0.775 * size], fill=white)
+
+    def limb(points, thick):
+        draw.line(at(points), fill=white, width=int(thick * size), joint="curve")
+        for x, y in points:
+            draw.ellipse([(x - thick / 2) * size, (y - thick / 2) * size, (x + thick / 2) * size, (y + thick / 2) * size], fill=white)
+
+    draw.ellipse([0.462 * size, 0.225 * size, 0.542 * size, 0.315 * size], fill=white)
+    draw.polygon(at([(0.44, 0.262), (0.468, 0.21), (0.536, 0.21), (0.565, 0.262)]), fill=white)
+    draw.polygon(at([(0.45, 0.33), (0.55, 0.33), (0.558, 0.58), (0.452, 0.58)]), fill=white)
+    limb([(0.462, 0.35), (0.40, 0.45), (0.365, 0.53)], 0.034)
+    limb([(0.54, 0.35), (0.60, 0.44), (0.635, 0.50)], 0.034)
+    limb([(0.482, 0.57), (0.455, 0.69), (0.385, 0.815), (0.355, 0.80)], 0.052)
+    limb([(0.53, 0.57), (0.585, 0.685), (0.625, 0.82), (0.66, 0.822)], 0.052)
+    return image
+
+
+def crossing_sign(size=1024, shape=TRIANGLE):
+    image = Image.new("RGB", (size, size), (222, 226, 230))
+    draw = ImageDraw.Draw(image)
+    white = (240, 242, 242)
+
+    def at(points):
+        return [(x * size, y * size) for x, y in points]
+
+    ring = np.array([(x + 0.5, 0.5 - y) for x, y in shape])
+    middle = np.array([0.5, 0.62])
+    draw.polygon(at(middle + (ring - middle) * 0.95), fill=(22, 72, 160))
+    draw.rectangle([0.09 * size, 0.885 * size, 0.91 * size, 0.915 * size], fill=white)
+    for x in (0.115, 0.79):
+        draw.rectangle([x * size, 0.77 * size, (x + 0.095) * size, 0.815 * size], fill=white)
+
+    def limb(points, thick):
+        draw.line(at(points), fill=white, width=int(thick * size), joint="curve")
+        for x, y in points:
+            r = thick / 2
+            draw.ellipse([(x - r) * size, (y - r) * size, (x + r) * size, (y + r) * size], fill=white)
+
+    draw.ellipse([0.365 * size, 0.425 * size, 0.435 * size, 0.495 * size], fill=white)
+    draw.polygon(at([(0.352, 0.445), (0.375, 0.42), (0.38, 0.46)]), fill=white)
+    draw.polygon(at([(0.385, 0.505), (0.42, 0.505), (0.462, 0.695), (0.335, 0.695)]), fill=white)
+    limb([(0.388, 0.52), (0.335, 0.575), (0.30, 0.565)], 0.026)
+    limb([(0.38, 0.69), (0.365, 0.77), (0.325, 0.835)], 0.032)
+    limb([(0.42, 0.69), (0.432, 0.765), (0.455, 0.84), (0.478, 0.838)], 0.032)
+    draw.ellipse([0.535 * size, 0.325 * size, 0.615 * size, 0.405 * size], fill=white)
+    draw.polygon(at([(0.53, 0.362), (0.545, 0.325), (0.605, 0.325), (0.618, 0.362)]), fill=white)
+    draw.polygon(at([(0.545, 0.42), (0.61, 0.42), (0.625, 0.64), (0.54, 0.64)]), fill=white)
+    draw.rounded_rectangle([0.6 * size, 0.435 * size, 0.665 * size, 0.565 * size], 0.015 * size, fill=white)
+    limb([(0.552, 0.44), (0.51, 0.53), (0.455, 0.565), (0.418, 0.525)], 0.03)
+    limb([(0.565, 0.63), (0.55, 0.735), (0.51, 0.835), (0.488, 0.832)], 0.04)
+    limb([(0.602, 0.63), (0.645, 0.73), (0.71, 0.805), (0.725, 0.79)], 0.04)
     return image
 
 

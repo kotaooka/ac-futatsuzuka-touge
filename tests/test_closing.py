@@ -1,4 +1,5 @@
 import itertools
+import json
 import pickle
 from pathlib import Path
 
@@ -35,6 +36,14 @@ def test_the_boards_of_a_closed_road_face_the_way_told_and_stand_on_the_ground()
     assert steel[:, 1].min() == pytest.approx(Flat().sample(0, 0), abs=0.02)
 
 
+def test_a_chain_across_a_yard_hangs_between_its_posts_and_stops_a_car():
+    made, hits = structures.gathered([structures.Thing("chain", np.array([[0.0, 0.0], [0.0, 6.0]]), high=0.7)], Flat(), (0, 0))
+    floor = Flat().sample(0, 0)
+    links = np.concatenate([p[0] for p in made["steel"]])
+    assert floor + 0.3 < links[:, 1].min() < floor + 0.6 and len(made["beam_white"]) == 3
+    assert np.concatenate([p[0] for p in hits])[:, 1].max() > floor + 0.7
+
+
 class Slope:
     def sample(self, x, y):
         return 5 + 0.12 * np.asarray(x, float) - 0.08 * np.asarray(y, float)
@@ -51,7 +60,7 @@ def test_a_closed_road_board_is_placed_on_sloping_ground_and_not_driven_into_it(
         assert over.min() > -0.03 and (name == "steel" or over.min() < 0.02)
 
 
-@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 17), (DATA / "circuit", 20)])
+@pytest.mark.parametrize(("folder", "count"), [(DATA, 3), (DATA / "akigawa", 16), (DATA / "circuit", 24)])
 def test_every_way_out_is_closed_close_to_the_road_but_off_the_carriageway_walks_and_marks(folder, count):
     ways = [t for t in structures.load(folder / "structures.csv") if t.kind == "closure"]
     assert len(ways) == count
@@ -68,7 +77,9 @@ def test_every_way_out_is_closed_close_to_the_road_but_off_the_carriageway_walks
     saved = [ROOT / "cache" / f"{name}.pkl" for name in ("akigawa", "circuit")]
     if not all(path.exists() for path in saved):
         pytest.skip("測量データが無い")
-    edges = cKDTree(np.concatenate([np.concatenate([road.left, road.right]) for road in (pickle.loads(path.read_bytes())["road"] for path in saved)]) - ORIGIN)
+    crossroads = np.array(json.loads((DATA / "akigawa" / "junctions.json").read_text(encoding="utf-8"))["store"], float)
+    corner = land.dense_edge(np.c_[crossroads, np.zeros(len(crossroads))], 0.25)[:, :2]
+    edges = cKDTree(np.concatenate([corner + ORIGIN, *(np.concatenate([road.left, road.right]) for road in (pickle.loads(path.read_bytes())["road"] for path in saved))]) - ORIGIN)
     gaps = np.array([edges.query(structures.evened(way.points, 0.25)[:, :2])[0].min() for way in ways if way.points[:, 0].mean() > -1540])
     assert gaps.min() > 0.75 and np.median(gaps) < 6 and gaps.max() < 20
 
@@ -187,3 +198,11 @@ def test_the_boards_never_stand_in_front_of_each_other_even_on_a_narrow_way(cone
     made, _ = closing.closure(foot, np.array([0.0, 0.0, 1.0]), structures.facing_picture, arrow="right")
     spans = sorted((part[0][:, 0].min(), part[0][:, 0].max()) for name, parts in made.items() if name in ("sign_closed", "sign_works") for part in parts)
     assert spans and all(one[1] < two[0] + 0.02 for one, two in itertools.pairwise(spans))
+
+
+def test_a_car_cannot_climb_the_stairs_that_stand_open():
+    way = structures.Thing("stairs", np.array([[0.0, 0.0, 0.0], [0.0, 4.0, 2.0]]), high=2.0)
+    _, hits = structures.gathered([way], Flat(), (0, 0))
+    wall = np.concatenate([part[0] for part in hits])
+    foot = wall[np.abs(wall[:, 2]) < 0.2]
+    assert np.ptp(foot[:, 0]) >= 1.9 and np.ptp(foot[:, 1]) > 2

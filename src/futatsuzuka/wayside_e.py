@@ -9,7 +9,7 @@ from .fittings import Spot
 from .hardware import UP
 from .premium import quad, slabbed
 
-KINDS = ("flasher", "chevron", "bamboo", "lagging", "jizo", "torii", "vboard", "lantern", "endmark", "noticecase", "infoboard", "oldshop", "openbay", "mirrors", "pylon", "diamond")
+KINDS = ("flasher", "chevron", "bamboo", "lagging", "jizo", "torii", "vboard", "lantern", "endmark", "noticecase", "infoboard", "oldshop", "openbay", "pylon", "diamond")
 NOTICES = {"way_ready": (2.1, 0.62, True), "ad_garden": (1.5, 2.7, True), "poster_town": (0.8, 1.1, False), "rule_plate": (0.72, 0.62, False)}
 CHEVRON = (0.45, 0.62)
 CULM = 0.052
@@ -398,24 +398,6 @@ def openbay(foot, face, deep, high):
     return made, [hardware.slab(ring - UP * 0.3, ring + UP * (high + 1.5))]
 
 
-def mirrors(foot, face, high):
-    made = {"orange": [hardware.mirror_post(foot, high + 0.2)]}
-    right = np.cross(UP, face)
-    way = hardware.unit(-right * 0.95 + face * 0.3)
-    put(made, "steel", hardware.rod(foot + UP * (high - 0.06) - right * 0.95, foot + UP * (high - 0.06) + right * 0.4, 0.024, 10))
-    for out, x, axis in ((0.16, 0.46, hardware.unit(face + right * 0.25)), (0.1, -0.5, hardware.unit(way)), (0.1, -0.95, hardware.unit(way * 0.8 - face * 0.6))):
-        axis = hardware.unit(axis - UP * 0.12)
-        head = foot + UP * high + right * x + axis * (out + 0.1)
-        got = hardware.mirror_head(head, axis, 0.3)
-        put(made, "orange", got["orange"])
-        put(made, "mirror", got["mirror"])
-        put(made, "steel", hardware.rod(foot + UP * (high - 0.06) + right * x, head - axis * 0.1, 0.02, 8))
-    s = Spot(foot, face)
-    put(made, "sign_care_plate", plate(s, (-0.09, 0.09), (high - 1.45, high - 0.85), 0.062))
-    put(made, "steel", s.plain((-0.095, 0.095), (high - 1.455, high - 0.845), (0.046, 0.06)))
-    return made, [hardware.block(foot + UP, s.axes, (0.14, 2.6, 0.14))]
-
-
 def pylon(foot, face, low, high, wide=0.82):
     s, made = Spot(foot, face), {}
     put(made, "pipe_sky", hardware.rod(foot + s.side * wide * 0.5 - UP * 0.5, foot + s.side * wide * 0.5 + UP * (high + 0.05), 0.06, 16))
@@ -437,8 +419,8 @@ def diamond(foot, face, high, half=0.32):
 
 def built(thing, foot, face):
     kind, base, high = thing.kind, thing.base, thing.high
-    if kind in ("flasher", "mirrors", "lantern", "endmark", "diamond"):
-        return {"flasher": flasher, "mirrors": mirrors, "lantern": lantern, "endmark": endmark, "diamond": diamond}[kind](foot[0], face, high)
+    if kind in ("flasher", "lantern", "endmark", "diamond"):
+        return {"flasher": flasher, "lantern": lantern, "endmark": endmark, "diamond": diamond}[kind](foot[0], face, high)
     if kind in ("jizo", "torii", "noticecase", "infoboard"):
         return {"jizo": jizo, "torii": torii, "noticecase": noticecase, "infoboard": infoboard}[kind](foot[0], face, base, high)
     if kind == "chevron":
@@ -637,10 +619,6 @@ def boards(fitted, bold, black):
     for k, letter in enumerate("内科・整形外科・リハビリ"):
         fitted(ward, bold, "｜" if letter == "ー" else letter, 70, 540 + k * 94, 62, blue)
     out["ad_ward"] = ward
-    care = Image.new("RGB", (192, 640), (40, 92, 170))
-    for k, letter in enumerate("自転車注意"):
-        fitted(care, black, letter, 96, 74 + k * 122, 108, white)
-    out["care_plate"] = care
     narrows = Image.new("RGB", (512, 512), (240, 188, 28))
     draw = ImageDraw.Draw(narrows)
     draw.polygon([(256, 22), (490, 256), (256, 490), (22, 256)], outline=(28, 26, 24), width=14)
