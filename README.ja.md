@@ -2,19 +2,33 @@
 
 [English](README.md) | 日本語
 
-**東京都が公開している点群データから作った、日の出町の二ツ塚峠の Assetto Corsa 用コースです。**
+**東京都が公開している点群データから作った、日の出町の二ツ塚峠と、そのまわりの道の Assetto Corsa 用コースです。**
 
-道の形、勾配、道幅、まわりの地形は、東京都の 0.25 m 標高データから起こしました。頂上側の T 字路から、ふもと側の Y 字路までを走れます。下りと上りがあり、どちらも左側車線を走ります。
+道の形、勾配、道幅、まわりの地形は、東京都の 0.25 m 標高データから起こしました。1.4 km の峠に、秋川街道と永田橋通りをつないであり、1 周 7.6 km を走れます。コンビニやガソリンスタンド、道沿いの駐車場にも入れます。
 
 実際の場所：[Google マップで見る](https://www.google.com/maps?q=35.7576,139.2535)
 
 ![石積みの擁壁の下のカーブ](docs/images/course-stone-wall.jpg)
 
 - コース名：Futatsuzuka Pass（フォルダ名 `ko_futatsuzuka_pass`）
-- 道：約 1.4 km、標高差 54 m の 2 車線。道幅はほとんどの区間で 7.6〜10.2 m
-- レイアウト：下り（Downhill）、上り（Uphill）。計測区間はどちらも 1.26 km。AI の車とアイデアルラインは左側車線だけを走る
-- 台数：4 台まで
+- 道：二ツ塚峠 約 1.4 km（標高差 54 m、道幅はほとんどの区間で 7.6〜10.2 m）、秋川街道 約 3.1 km、永田橋通りから峠へ上がる道 約 3.3 km
 - 季節は夏
+
+| レイアウト | 走り方 | 計測 | 台数 |
+|---|---|---|---|
+| Downhill | T 字路から Y 字路へ、左側車線を下る | 1.26 km | 4 |
+| Uphill | Y 字路から T 字路へ、左側車線を上る | 1.26 km | 4 |
+| Kayakubo | かやくぼ交差点のコンビニの駐車場から出て、自由に走る。オンラインの集まり向け | 峠の下りだけ | 18 |
+| Full Lap | 秋川街道 → 二ツ塚峠の下り → 永田橋通りを、道幅いっぱいに使って周回する | 1 周 7.6 km | 12 |
+| Full Lap Reverse | Full Lap の逆回り。永田橋通り → 二ツ塚峠の上り → 秋川街道 | 1 周 7.6 km | 12 |
+
+どのレイアウトでも、全部の道を走れます。
+
+## コース図
+
+矢印は Full Lap の進む向き、下の図はその高低です。Full Lap Reverse は逆に回ります。
+
+![コースの全体図](docs/images/course-map.jpg)
 
 ## 入れ方
 
@@ -47,13 +61,32 @@
 <tr>
 <td colspan="2"><img src="docs/images/course-y-junction.jpg" alt="ふもと側の Y 字路" width="100%"><br>ふもと側の Y 字路</td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/images/course-kayakubo.jpg" alt="かやくぼ交差点" width="100%"><br>かやくぼ交差点</td>
+<td width="50%"><img src="docs/images/course-sakamoto.jpg" alt="秋川街道の坂本交差点" width="100%"><br>秋川街道の坂本交差点</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="秋川街道、林の中のカーブ" width="100%"><br>秋川街道、林の中のカーブ</td>
+<td width="50%"><img src="docs/images/course-bridge.jpg" alt="永田橋通りの橋" width="100%"><br>永田橋通りの橋</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-drugstore.jpg" alt="永田橋通りの薬局" width="100%"><br>永田橋通りの薬局</td>
+<td width="50%"><img src="docs/images/course-fuel-night.jpg" alt="夜のガソリンスタンド" width="100%"><br>夜のガソリンスタンド</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-loop-bend.jpg" alt="ふもとから峠へ上がるカーブ" width="100%"><br>ふもとから峠へ上がるカーブ</td>
+<td width="50%"><img src="docs/images/course-loop-forest.jpg" alt="杉林の中のカーブ" width="100%"><br>杉林の中のカーブ</td>
+</tr>
 </table>
 
 ## データと精度
 
 | データ | 使い方 |
 |---|---|
-| 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（0.25 m と 0.5 m の標高、航空写真 各 12 図郭、点群 6 図郭。2022 年 7 月〜2023 年 1 月計測） | 路面の高さ、道の端、地形、木と建物の位置と高さ、道から離れた地面の色 |
+| 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（標高、航空写真、点群。2022 年 7 月〜2023 年 1 月計測） | 路面の高さ、道の端、地形、木と建物の位置と高さ、道から離れた地面の色 |
 | OpenStreetMap | 道を探し始める線 |
 | 国土地理院 標高タイル | 遠くの山。1 m メッシュは路面の高さの照合にも使用 |
 
@@ -65,7 +98,7 @@
 
 ![320 m、840 m、1250 m 地点の断面](docs/images/cross-sections.png)
 
-T 字路から Y 字路までの高さと勾配です。下の段は、別の測量である国土地理院の標高（1 m メッシュ）との差です。
+下の図と表は、二ツ塚峠の区間のものです。まず、T 字路から Y 字路までの高さと勾配です。下の段は、別の測量である国土地理院の標高（1 m メッシュ）との差です。
 
 ![標高、20 m ごとの勾配、国土地理院の標高との差](docs/images/elevation-profile.png)
 
@@ -86,16 +119,17 @@ T 字路から Y 字路までの高さと勾配です。下の段は、別の測
 | 路面と東京都の 0.25 m 標高の差 | 95 % の点で 0.03 m 以内 |
 | 路面と国土地理院の 1 m 標高の差 | 中央値 −0.01 m、95 % の点で 0.07 m 以内 |
 
-道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。286 件のうち、位置を確認した物が 178 件、推定した物が 108 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
+道ばたの物は、種類・位置・根拠を [`data/roadside.csv`](data/roadside.csv) と [`data/structures.csv`](data/structures.csv) に 1 件ごとに記録しています。秋川街道の分は `data/akigawa/`、永田橋通りの分は `data/circuit/` にあります。合わせて 3,087 件のうち、位置を確認した物が 651 件、推定した物が 2,436 件です。数字は `tools/check_road.py`、図は `tools/figures.py` で出せます。
 
 ## 入っているもの
 
 - 路面：黄色と白の線、赤い舗装、くの字の線、矢印、マンホールと継ぎ目（小さな段差と振動があります）
 - 当たり判定：ガードレール、金網、擁壁、法面、建物、電柱など
+- 店：コンビニ（店内と駐車枠つき）、ガソリンスタンド、薬局、直売所など。店や施設の名前と看板は架空のものです
 - 景色：点群から位置を決めた杉と広葉樹の森、植え込み、石積み、のり枠、ガードレール、カーブミラー、標識、信号機、電線、沿道の建物
-- AI：下りと上りの走行ラインとアイデアルライン
+- AI：すべてのレイアウトの走行ラインとアイデアルライン。AI の車と走れるのは Downhill、Uphill、Full Lap、Full Lap Reverse。Kayakubo では、AI の車は駐車枠から出られない
 - リプレイカメラ：2 組
-- CSP：街灯、窓明かり、夜に点滅する信号、雨の水たまり、草、霧、VAO
+- CSP：街灯、窓明かり、青・黄・赤と切り替わる信号、雨の水たまり、草、霧、VAO
 
 ### 距離表示アプリ（Futatsuzuka Distance）
 
@@ -110,9 +144,9 @@ T 字路から Y 字路までの高さと勾配です。下の段は、別の測
 | 地形・道・木・建物・地面の色 | 東京都デジタルツイン実現プロジェクト 多摩地域点群データ（標高・点群・航空写真。東京都）を加工して作成。[公開ページ](https://www.geospatial.jp/ckan/dataset/tokyopc-tama-2023) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | 道の位置 | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | 遠くの山 | 国土地理院 [地理院タイル（標高タイル）](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成 | [国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) |
-| 路面・地面・樹皮・コンクリート・壁の質感、電柱と金網の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
+| 路面・地面・樹皮・コンクリート・壁の質感、電柱・金網・カバーをかけた車の部品、草 | [Poly Haven](https://polyhaven.com/)（質感と部品の一覧は `src/futatsuzuka/assets.py`、草は `grass_medium_01`） | CC0 |
 | 葉 | [ambientCG](https://ambientcg.com/) の LeafSet014、LeafSet022、LeafSet024 | CC0 |
-| 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors） | SIL Open Font License 1.1 |
+| 看板の文字 | Zen Maru Gothic（Copyright 2021 The Zen Maru Gothic Project Authors）、Zen Kaku Gothic New（Copyright 2022 The Zen Kaku Gothic Project Authors）、M PLUS 1p（Copyright 2016 The M+ Project Authors）、M PLUS Rounded 1c（Copyright 2016 The Rounded M+ Project Authors）、Mochiy Pop One（Copyright 2020 The Mochiypop Project Authors）、Yuji Boku（Copyright 2021 The Yuji Project Authors）、Archivo Narrow（Copyright 2019 The Archivo Narrow Project Authors） | SIL Open Font License 1.1 |
 
 - コースを再配布・改変するときは、東京都、OpenStreetMap、国土地理院の表示を残してください
 - 出典の各団体が、このコースの内容を確認・保証したものではありません

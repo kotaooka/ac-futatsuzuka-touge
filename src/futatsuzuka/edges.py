@@ -140,10 +140,10 @@ def drawn(line, marks, soft=4.0):
 def widened(lines, shoulder=SHOULDER):
     across = lines["left"] - lines["right"]
     across /= np.hypot(*across.T)[:, None]
-    return lines["left"] + across * shoulder, lines["right"] - across * shoulder
+    return lines.get("left_edge", lines["left"] + across * shoulder), lines.get("right_edge", lines["right"] - across * shoulder)
 
 
-def laid(dem, left, right, across=17):
+def laid(dem, left, right, across=17, gaps=()):
     middle = resample((left + right) / 2, STEP)
     given = np.r_[0, np.cumsum(np.hypot(*np.diff((left + right) / 2, axis=0).T))]
     along = np.linspace(0, given[-1], len(middle))
@@ -151,6 +151,8 @@ def laid(dem, left, right, across=17):
     f = np.linspace(0, 1, across)[None, :, None]
     spots = right[:, None] * (1 - f) + left[:, None] * f
     z = dem.sample(spots[..., 0].ravel(), spots[..., 1].ravel()).reshape(spots.shape[:2])
+    for start, end in gaps:
+        z[(along > start) & (along < end)] = np.nan
     missing = ~np.isfinite(z)
     for j in range(across):
         z[:, j] = fill(z[:, j], ~missing[:, j])

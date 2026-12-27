@@ -140,14 +140,14 @@ def test_every_chevron_lies_midway_between_the_centre_line_and_the_edge_line(mea
     assert seen >= 29
 
 
-def test_the_night_gate_at_the_y_is_shut_from_pillar_to_pillar():
+def test_the_gate_at_the_y_stands_open_on_both_pillars_so_the_round_road_goes_through():
     things = structures.load(DATA / "structures.csv")
     pillars = np.array([t.points[0, :2] for t in things if t.kind == "pillar" and t.points[0, 1] < -560])
     leaves = [t.points[:, :2] for t in things if t.kind == "gate" and cKDTree(pillars).query(t.points[:, :2])[0].min() < 0.6]
     assert len(pillars) == 2 and len(leaves) == 2
-    ends = np.concatenate(leaves)
-    assert max(np.hypot(*(ends - p).T).min() for p in pillars) < 0.4
-    assert min(np.hypot(*(a - b)) for a, b in itertools.product(*leaves)) < 0.2
+    hinges = [cKDTree(leaf).query(pillars)[0] for leaf in leaves]
+    assert sorted(int(h.argmin()) for h in hinges) == [0, 1] and max(h.min() for h in hinges) < 0.4
+    assert min(np.hypot(*(a - b)) for a, b in itertools.product(*leaves)) > 7
     assert not [t for t in things if t.kind == "closure" and t.points[:, 1].mean() < -570]
 
 

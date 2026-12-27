@@ -2,7 +2,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from . import hardware, land, roadside
+from . import hardware, land, roadside, trees
 from .mesh import dense_edge, inside_polygon, to_track
 
 UP = hardware.UP
@@ -18,6 +18,7 @@ WINDOW = (1.55, 0.95)
 DOOR = (0.8, 1.9)
 LOW = 3.6
 OVERHANG = 0.12
+WALKED = land.LIFT + 0.11
 
 
 def along(line, step=0.5):
@@ -159,6 +160,140 @@ def mound(line, wide, high, dem, origin, seed=0):
     uv = np.stack(np.broadcast_arrays(run[:, None], arc[None]), -1)
     body = hardware.wound(p.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*p.shape[:2]))
     return {"azalea": [body], "spray_azalea": [roadside.leaves(p, normal, rng)]}, to_track(np.c_[path, dem.sample(*(path + origin).T)], (0, 0))
+
+
+def bushes(line, wide, high, dem, origin, seed=0):
+    path, side = along(line, 0.1)
+    rng = np.random.default_rng(seed + int(abs(path[0, 0] * 31 + path[0, 1] * 17)))
+    made = {"bush_core": [], "spray_fresh": [], "shrub": []}
+    at, long = 0.3, 0.1 * (len(path) - 1)
+    turn, lean = np.linspace(0, 2 * np.pi, 13), np.linspace(-0.25, np.pi / 2, 8)
+    while at < long - 0.2:
+        size = rng.uniform(0.3, 0.46) * wide / 0.9
+        tall = high * rng.uniform(0.72, 1.12) * (0.62 if rng.random() < 0.18 else 1.0)
+        i = min(int(at / 0.1), len(path) - 1)
+        middle = path[i] + side[i] * rng.normal(0, 0.05)
+        lumps = 1 + 0.16 * gaussian_filter1d(gaussian_filter1d(rng.normal(size=(len(lean), len(turn))), 0.7, axis=0), 0.8, axis=1, mode="wrap") * 2
+        lumps[:, -1] = lumps[:, 0]
+        reach = size * np.cos(lean)[:, None] * lumps * (0.8 + 0.2 * np.sin(np.clip(lean, 0, 1.2)))[:, None]
+        level = float(dem.sample(*(middle[None] + origin).T)[0])
+        p = np.stack([middle[0] + reach * np.cos(turn), level + 0.06 + tall * 0.93 * (0.18 + 0.82 * np.sin(lean))[:, None] * lumps, -middle[1] + reach * np.sin(turn)], -1)
+        normal = hardware.unit(p - (np.array([middle[0], level + tall * 0.35, -middle[1]])))
+        uv = np.stack(np.broadcast_arrays(turn[None] * size, np.linspace(0, tall, len(lean))[:, None]), -1)
+        core = p * 0.82 + np.array([middle[0], level + tall * 0.3, -middle[1]]) * 0.18
+        made["bush_core"].append(hardware.wound(core.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3), hardware.lattice(*p.shape[:2])))
+        made["spray_fresh"].append(roadside.leaves(p.transpose(1, 0, 2), normal.transpose(1, 0, 2), rng))
+        crown = p[4:7, :-1].reshape(-1, 3)
+        k = rng.choice(len(crown), 4, replace=False)
+        made["shrub"].append(trees.shoots(crown[k] - UP * 0.05, hardware.unit(normal[4:7, :-1].reshape(-1, 3)[k] * [1, 0, 1]), rng, 0.2, 0.36))
+        at += size * rng.uniform(1.35, 1.8) + (rng.uniform(0.25, 0.5) if rng.random() < 0.14 else 0.0)
+    coarse, across = along(line, 0.5)
+    half = wide / 2 + 0.08
+    offsets = np.array([-half, -half * 0.5, 0.0, half * 0.5, half])
+    spots = coarse[:, None] + across[:, None] * offsets[:, None]
+    ground = dem.sample(spots[..., 0] + origin[0], spots[..., 1] + origin[1]) + np.array([0.04, 0.07, 0.085, 0.07, 0.04])
+    p = np.stack([spots[..., 0], ground, -spots[..., 1]], -1)
+    made["planting"] = [hardware.wound(p.reshape(-1, 3), spots.reshape(-1, 2) / 1.5, np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))]
+    made["kerb_walk"] = [part for sign in (-1, 1) for part in curbing(coarse + across * sign * (half + 0.05), dem, origin)]
+    return made, to_track(np.c_[path[::3], dem.sample(*(path[::3] + origin).T)], (0, 0))
+
+
+def ivy(line, wide, high, dem, origin, seed=0):
+    path, side = along(line, 0.1)
+    rng = np.random.default_rng(seed + int(abs(path[0, 0] * 31 + path[0, 1] * 17)))
+    made = {"spray_dark": [], "spray_fresh": []}
+    long = 0.1 * (len(path) - 1)
+    turn, lean = np.linspace(0, 2 * np.pi, 13), np.linspace(-0.4, np.pi / 2, 8)
+    cover = gaussian_filter1d(rng.normal(size=len(path)), 9, mode="nearest")
+    cover = (cover - cover.min()) / max(np.ptp(cover), 1e-9)
+    at = 0.25
+    while at < long - 0.2:
+        i = min(int(at / 0.1), len(path) - 1)
+        tall = high * (0.25 + 0.85 * cover[i]) * rng.uniform(0.8, 1.1)
+        size = rng.uniform(0.28, 0.45)
+        way = np.array([side[i][1], -side[i][0]])
+        lumps = 1 + 0.35 * gaussian_filter1d(rng.normal(size=(len(lean), len(turn))), 0.8, axis=1, mode="wrap")
+        lumps[:, -1] = lumps[:, 0]
+        ring = np.cos(lean)[:, None] * lumps
+        spread = ring * np.cos(turn) * size
+        thick = ring * np.sin(turn) * wide * 0.22
+        plan = path[i] + spread[..., None] * way + thick[..., None] * side[i]
+        level = float(dem.sample(*(path[i][None] + origin).T)[0])
+        p = np.stack([plan[..., 0], level + 0.1 + np.clip(tall * (0.3 + 0.7 * np.sin(lean))[:, None] * np.clip(lumps, 0.7, 1.15), 0, high * 1.1), -plan[..., 1]], -1)
+        normal = hardware.unit(p - np.array([path[i][0], level + tall * 0.4, -path[i][1]]))
+        made["spray_dark" if rng.random() < 0.7 else "spray_fresh"].append(roadside.leaves(p.transpose(1, 0, 2), normal.transpose(1, 0, 2), rng))
+        at += size * rng.uniform(0.7, 1.2)
+    coarse, across = along(line, 0.5)
+    spots = coarse[:, None] + across[:, None] * (np.linspace(-0.5, 0.5, 5) * wide)[:, None]
+    ground = dem.sample(spots[..., 0] + origin[0], spots[..., 1] + origin[1]) + np.array([0.05, 0.07, 0.08, 0.07, 0.05]) + high * 0.1
+    p = np.stack([spots[..., 0], ground, -spots[..., 1]], -1)
+    made["planting"] = [hardware.wound(p.reshape(-1, 3), spots.reshape(-1, 2) / 1.5, np.tile(UP, (p.size // 3, 1)), hardware.lattice(*p.shape[:2]))]
+    return {name: parts for name, parts in made.items() if parts}, to_track(np.c_[path[::3], dem.sample(*(path[::3] + origin).T)], (0, 0))
+
+
+def curbing(path, dem, origin, wide=0.1, high=0.1):
+    way = ahead_of(path)
+    side = np.c_[-way[:, 1], way[:, 0]]
+    level = dem.sample(*(path + origin).T)
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))] / 2.4
+    lines = [np.c_[(path + side * k * wide / 2)[:, 0], level + z, -(path + side * k * wide / 2)[:, 1]] for k, z in ((-1, -0.25), (-1, high), (1, high), (1, -0.25))]
+    out = np.c_[side[:, 0], np.zeros(len(side)), -side[:, 1]]
+    parts = []
+    for (a, b), n, u in zip(((0, 1), (1, 2), (2, 3)), (-out, np.tile(UP, (len(path), 1)), out), ((1.0, 0.8), (0.68, 0.78), (0.8, 1.0))):
+        p = np.stack([lines[a], lines[b]], 1).reshape(-1, 3)
+        uv = np.stack([np.tile(u, len(path)), np.repeat(run, 2)], -1)
+        parts.append(hardware.wound(p, uv, np.repeat(n, 2, 0), hardware.lattice(len(path), 2)))
+    return parts
+
+
+def ahead_of(path):
+    return hardware.unit(np.gradient(path, axis=0))
+
+
+def weeds(line, count, high, dem, origin, seed=0):
+    line = np.asarray(line, float)[:, :2]
+    rng = np.random.default_rng(seed + int(abs(line[0, 0] * 53 + line[0, 1] * 29)))
+    path = along(line, 0.1)[0] if len(line) > 1 else line
+    root = path[rng.integers(0, len(path), max(round(count * max(0.1 * (len(path) - 1), 1.0)), 1))] + rng.normal(0, 0.05 if len(line) > 1 else 0.13, (max(round(count * max(0.1 * (len(path) - 1), 1.0)), 1), 2))
+    z = dem.sample(*(root + origin).T) + WALKED
+    root = np.c_[root[:, 0], z, -root[:, 1]]
+    tall = high * rng.uniform(0.5, 1.15, len(root))
+    out = []
+    for turn in (0.0, np.pi / 2):
+        a = rng.uniform(0, np.pi, len(root)) + turn
+        wide = np.c_[np.cos(a), np.zeros(len(a)), np.sin(a)] * (tall * rng.uniform(0.6, 1.0, len(a)))[:, None]
+        low, top = root - UP * 0.02, root + UP * tall[:, None]
+        q = np.stack([low - wide, low + wide, top + wide, top - wide], 1)
+        uv = np.stack([(rng.integers(0, 4, len(a))[:, None] + np.array([[0, 1, 1, 0]])) / 4, np.tile([1.0, 1.0, 0.02, 0.02], (len(a), 1))], -1)
+        out.append(roadside.cards(q, uv, np.tile(UP, (len(q), 4, 1))))
+    return {"tuft": out}
+
+
+def laid(made, level, dem, origin):
+    out = {}
+    for name, parts in made.items():
+        out[name] = []
+        for p, *rest in parts:
+            under = dem.sample(p[:, 0] + origin[0], origin[1] - p[:, 2])
+            out[name].append((np.c_[p[:, 0], p[:, 1] + np.where(np.isfinite(under), under - level, 0), p[:, 2]], *rest))
+    return out
+
+
+def cover(foot, face, style, radius=0.33):
+    centre = foot + UP * (WALKED + 0.006)
+    side, a = np.cross(UP, face), np.linspace(0, 2 * np.pi, 28, endpoint=False)
+    spoke = np.cos(a)[:, None] * side + np.sin(a)[:, None] * face
+    k = np.arange(28)
+    made = {}
+    if style == "patch":
+        p = np.vstack([centre, centre + spoke * radius * 1.25])
+        return {"kerb_plain": [hardware.wound(p, np.vstack([[0.5, 0.5], np.c_[np.cos(a), np.sin(a)] * 0.2 + 0.5]), np.tile(UP, (len(p), 1)), np.c_[np.zeros(28, int), 1 + k, 1 + (k + 1) % 28])]}
+    if style == "framed":
+        q = centre + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) @ np.array([side, face]) * radius * 1.35
+        made["kerb_plain"] = [hardware.wound(q, np.array([[0, 1], [1, 1], [1, 0], [0, 0]]) * 0.45, np.tile(UP, (4, 1)), np.array([[0, 1, 2], [0, 2, 3]]))]
+    p = np.vstack([centre, centre + spoke * radius]) + UP * 0.012
+    made["manhole"] = [hardware.wound(p, np.vstack([[0.5, 0.5], np.c_[np.cos(a), np.sin(a)] * 0.5 + 0.5]), np.tile(UP, (len(p), 1)), np.c_[np.zeros(28, int), 1 + k, 1 + (k + 1) % 28])]
+    return made
 
 
 def picture(centre, way, face, size):

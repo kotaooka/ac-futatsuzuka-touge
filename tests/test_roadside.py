@@ -55,6 +55,29 @@ def test_a_hedge_keeps_to_its_measured_width():
     assert 0.7 < y.max() < 0.95
 
 
+def test_a_hedge_over_a_drop_reaches_down_to_the_ground():
+    class Drop:
+        def sample(self, x, y, order=1):
+            return np.where(np.asarray(x) > 4.8, -1.5, 0.0)
+
+    made, _ = roadside.gathered(straight(), [row("hedge", 20, 60, "left", [0.3, 1.3])], Drop(), (0, 0))
+    p = np.concatenate([part[0] for part in made["hedge"]])
+    assert p[p[:, 0] > 5.0][:, 1].min() == pytest.approx(-1.65, abs=0.02)
+    assert p[p[:, 0] < 4.6][:, 1].min() > -0.5
+
+
+def test_a_tall_hedge_on_a_steep_bank_does_not_hang_in_the_air():
+    class Bank:
+        def sample(self, x, y, order=1):
+            return -1.3 * np.clip(np.asarray(x) - 4.6, 0, 3.2)
+
+    tall = row("hedge", 20, 60, "left", [0.8, 3.3], "2.2")
+    made, _ = roadside.gathered(straight(), [tall], Bank(), (0, 0))
+    p = np.concatenate([part[0] for part in made["hedge"]])
+    foot = p[(p[:, 0] > 7.0) & (p[:, 1] < 0)]
+    assert len(foot) and (foot[:, 1] < Bank().sample(foot[:, 0], foot[:, 2])).all()
+
+
 def test_the_net_is_behind_the_rail():
     made, _ = everything([row("fence", 20, 60, "right", [0.2])])
     assert made["net"][:, 0].max() < -4.4
@@ -128,7 +151,8 @@ def test_grass_keeps_off_the_road_and_out_of_the_hedge():
 def test_every_texture_is_made():
     names = {name.removesuffix(".dds") for name in build.textures(DATA.parent / "cache")}
     used = {m.name for m in build.furnished(straight(1366.0), roadside.load(DATA / "roadside.csv"), structures.load(DATA / "structures.csv"), verge.load_marks(DATA / "marks.csv"), Flat(), [], (0, 0), kit.load(DATA.parent / "cache"))[0]}
-    assert used <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names
+    shown = {build.material(name).textures["txDiffuse"].removesuffix(".dds") for name in used}
+    assert shown <= names and {"asphalt", "asphalt_nm", "grass", "white", "yellow", "far"} <= names
 
 
 def test_no_sign_pole_or_mirror_stands_inside_a_cut_slope_or_wall():
@@ -187,3 +211,22 @@ def test_no_barrier_is_two_faces_in_the_same_place():
     line = np.c_[np.arange(0.0, 9.0), np.zeros(9), np.zeros(9)]
     for p, _, _, t in (roadside.barrier(line), *closing.curtain(line, 1.0, 4.0)):
         assert not hardware.doubled(p, t).any()
+
+
+def test_a_wrapped_pole_is_the_plain_pole_with_a_band_round_it():
+    foot, inward = np.array([1.0, 2.0, 3.0]), np.array([1.0, 0.0, 0.0])
+    bare = roadside.mast(foot, inward, 2.0, 11.0, "lamp")
+    wrapped = roadside.mast(foot, inward, 2.0, 11.0, "lamp+band")
+    assert set(wrapped) - set(bare) == {"sign_hazard"}
+    points = wrapped["sign_hazard"][0][0]
+    assert 2.5 < points[:, 1].min() and points[:, 1].max() < 4.0
+    assert set(roadside.mast(foot, inward, 2.0, 8.0, "plain+band")) == {"pole", "sign_hazard"}
+
+
+def test_a_hedge_is_cut_where_a_side_road_opens_and_a_rail_is_left_alone():
+    mouth = np.array([[2.0, -40.0], [12.0, -40.0], [12.0, -48.0], [2.0, -48.0]])
+    rows = [row("hedge", 20, 80, "left", [0.2, 0.9], "0.7"), row("rail", 20, 80, "left", [0.3]), row("hedge", 41, 47, "left", [0.2, 0.9], "0.7"), row("hedge", 20, 80, "right", [0.2, 0.9], "0.7")]
+    made = roadside.trimmed(straight(), rows, [mouth])
+    assert [(one.kind, one.side) for one in made] == [("hedge", "left"), ("hedge", "left"), ("rail", "left"), ("hedge", "right")]
+    assert made[0].end < 39.8 and made[0].end > 39 and made[1].start > 48.2 and made[1].end == 80
+    assert made[2] is rows[1]

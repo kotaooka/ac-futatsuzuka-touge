@@ -3,35 +3,83 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 from . import lane as lanes
+from . import lap as laps
 from .ailine import beyond, hints, ideal_line
 from .aispline import write_ai
-from .cameras import scene_of, sights, write_cameras
+from .cameras import Scene, scene_of, sights, write_cameras
 from .grid import ORIGIN, ORIGIN_LATLON
-from .kn5 import Kn5, Node, write_kn5
+from .kn5 import Kn5, Node, lean, write_kn5
 from .mesh import to_track
 
 TRACK_ID = "ko_futatsuzuka_pass"
 PITS = 4
+CARD = (355, 200)
+JOIN = 80.0
+START_MARK = (255, 122, 26, 255)
 YEAR = 2026
 GATE_OUT = 1.0
+PIT_EDGE = 1.2
+EXIT = [(-1431.0, -1441.0), (-1436.0, -1432.0), (-1443.0, -1419.5), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
+ENTRY = [(-1437.5, -1393.0), (-1434.0, -1402.0), (-1429.0, -1411.5), (-1424.2, -1420.5), (-1425.0, -1426.0), (-1430.5, -1428.5), (-1436.5, -1426.0), (-1440.5, -1421.0), (-1450.0, -1407.5), (-1456.0, -1399.5), (-1459.6, -1393.0), (-1460.0, -1389.0)]
+VISIT = [("far", 1, 22.0, 3050.0), ("far", -1, 3050.0, 2990.0), ("yard", ENTRY), ("far", -1, 2978.0, 34.0)]
+TOWN_IN = [(-1313.8, -1536.0), (-1329.0, -1525.4), (-1342.2, -1515.4), (-1357.9, -1503.0), (-1374.4, -1490.4), (-1390.2, -1473.6), (-1405.6, -1455.9), (-1415.6, -1438.9), (-1425.6, -1421.9), (-1433.6, -1406.9), (-1439.8, -1395.6)]
+TOWN_OUT = [(-1436.7, -1393.0), (-1430.4, -1405.1), (-1422.4, -1420.1), (-1412.4, -1437.1), (-1402.4, -1454.1), (-1387.8, -1471.4), (-1371.6, -1487.6), (-1356.1, -1500.0), (-1339.8, -1512.6), (-1327.0, -1522.6), (-1312.2, -1532.4)]
+ROUND = [("loop", -1, 3052.0, 10.0), ("yard", TOWN_IN), ("yard", TOWN_OUT), ("loop", 1, 10.0, 3052.0)]
+SIGHTS = [(-1446.0, -1413.0), (-1459.0, -1390.0), (-10.0, 533.0)]
 LAYOUTS = {
     "downhill": {
         "title": "Futatsuzuka Pass - Downhill",
         "text": "T字路からY字路へ、左側車線を下る。",
         "english": "Runs down the left lane from the T-junction to the Y-junction.",
         "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
+        "halt": 4, "tour": [*VISIT, ("home", 1, 16.0, 1345.0), *ROUND],
     },
     "uphill": {
         "title": "Futatsuzuka Pass - Uphill",
         "text": "Y字路からT字路へ、左側車線を上る。",
         "english": "Climbs the left lane from the Y-junction to the T-junction.",
-        "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1,
+        "start": 1325.0, "finish": 65.0, "grid": 1337.0, "gap": 7.0, "first": 1367.0, "stop": 22.0, "sign": -1, "halt": 4,
+        "tour": [*ROUND, ("home", -1, 1367.0, 20.0), *VISIT],
+    },
+    "kayakubo": {
+        "title": "Futatsuzuka Pass - Kayakubo",
+        "text": "かやくぼ交差点のそばの駐車場の 18 枠から出て、秋川街道と二ツ塚峠を自由に走る。オンラインのフリー走行向け。計測は二ツ塚峠の下りだけ。",
+        "english": "Free roam from the 18 bays of the car park by the Kayakubo junction, 3 km down the main road from the T-junction. Made for online cruising. Only the downhill run of the pass is timed.",
+        "start": 40.0, "finish": 1300.0, "grid": 30.0, "gap": 7.0, "first": 1.0, "stop": 1345.0, "sign": 1,
+        "spots": [
+            (-1436.2, -1446.8, 60.6), (-1437.6, -1444.4, 60.6), (-1438.9, -1441.9, 60.6), (-1440.3, -1439.5, 60.6),
+            (-1441.65, -1437.1, 60.6),
+            (-1440.5, -1433.2, 60.6), (-1441.9, -1430.7, 60.6), (-1443.3, -1428.3, 60.6), (-1446.0, -1423.4, 60.6),
+            (-1447.4, -1421.0, 60.6), (-1448.8, -1418.6, 60.6), (-1450.2, -1416.2, 60.6), (-1451.5, -1413.7, 60.6),
+            (-1452.9, -1411.3, 60.6), (-1461.2, -1409.5, 0.0), (-1458.4, -1409.5, 0.0), (-1426.3, -1443.1, 331.6),
+            (-1423.0, -1441.4, 329.8),
+        ],
+        "tour": [
+            ("yard", EXIT), ("far", -1, 2978.0, 34.0), ("home", 1, 16.0, 1345.0), *ROUND, ("home", -1, 1352.0, 16.0), ("far", 1, 34.0, 3050.0), ("far", -1, 3050.0, 2990.0),
+        ],
+    },
+    "full_lap": {
+        "title": "Futatsuzuka Pass - Full Lap",
+        "text": "秋川街道から二ツ塚峠を下り、永田橋通りを通って戻る 1 周 7.6 km。道幅をいっぱいに使う周回レース向け。",
+        "english": "A 7.6 km lap for circuit racing: up the main road, down the pass and back along Nagatabashi-dori, using the whole width of the road.",
+        "line": ("far", 2760.0), "sign": -1, "grid": 2768.0, "gap": 7.0, "pits": 12, "hotlap": 2910.0,
+        "sectors": [("home", 40.0, 1), ("home", 1300.0, 1)],
+        "lap": [("home", 1, 16.0, 1330.0), ("mouth", (29.5, -566.0), (33.6, -573.5)), ("loop", -1, 3030.0, 10.0), ("yard", TOWN_IN, TOWN_OUT), ("far", -1, 2965.0, 45.0)],
+    },
+    "full_lap_reverse": {
+        "title": "Futatsuzuka Pass - Full Lap Reverse",
+        "text": "Full Lap の逆回り。永田橋通りから二ツ塚峠を上り、秋川街道を下って戻る 1 周 7.6 km。",
+        "english": "The Full Lap the other way round: along Nagatabashi-dori, up the pass and back down the main road. 7.6 km a lap, using the whole width of the road.",
+        "line": ("far", 2790.0), "sign": 1, "grid": 2782.0, "gap": 7.0, "pits": 12, "hotlap": 2640.0,
+        "sectors": [("home", 1300.0, -1), ("home", 40.0, -1)],
+        "lap": [("home", -1, 1330.0, 16.0), ("far", 1, 45.0, 2965.0), ("yard", TOWN_OUT, TOWN_IN), ("loop", 1, 10.0, 3030.0), ("mouth", (33.6, -573.5), (29.5, -566.0))],
     },
 }
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,11 +145,43 @@ def gate(name, road, s, sign, origin):
     return out
 
 
-def layout_nodes(road, paint, layout, origin=ORIGIN):
+def parked(layout, ground, origin=ORIGIN):
+    out = []
+    for x, y, facing in layout["spots"]:
+        z = float(ground.sample(np.array([x + ORIGIN[0]]), np.array([y + ORIGIN[1]]))[0])
+        a = np.radians(facing)
+        out.append((to_track(np.array([[x + ORIGIN[0], y + ORIGIN[1], z + 0.5]]), origin)[0], np.array([np.sin(a), 0.0, -np.cos(a)])))
+    return out
+
+
+def spots_of(ground, origin=ORIGIN):
+    spots = np.array(SIGHTS, float) + origin
+    return to_track(np.c_[spots, ground.sample(spots[:, 0], spots[:, 1])], origin)
+
+
+def lap_nodes(roads, layout, origin=ORIGIN):
+    name, at = layout["line"]
+    road, sign = roads[name][0], layout["sign"]
+    out = []
+    for i in range(layout["pits"]):
+        s = layout["grid"] - sign * i * layout["gap"]
+        k = int(np.searchsorted(road.s, s))
+        side = PIT_EDGE / np.hypot(*(road.left[k] - road.right[k]))
+        out += [Node(f"AC_PIT_{i}", frame(*place(road, s, side, origin, 0.5, sign))), Node(f"AC_START_{i}", frame(*place(road, s, 0.5, origin, 0.5, sign)))]
+    out.append(Node("AC_HOTLAP_START_0", frame(*place(road, layout["hotlap"], 0.5, origin, 0.5, sign))))
+    for i, (where, s, way) in enumerate([(name, at, sign), *layout["sectors"]]):
+        out += gate(f"AC_TIME_{i}", roads[where][0], s, way, origin)
+    return out
+
+
+def layout_nodes(road, paint, layout, origin=ORIGIN, ground=None):
     sign = layout["sign"]
     out = []
-    for i in range(PITS):
-        p, way = lane_place(road, paint, layout["grid"] - sign * i * layout["gap"], sign, origin, 0.5)
+    if "spots" in layout:
+        places = parked(layout, ground, origin)
+    else:
+        places = [lane_place(road, paint, layout["grid"] - sign * i * layout["gap"], sign, origin, 0.5) for i in range(PITS)]
+    for i, (p, way) in enumerate(places):
         out += [Node(f"AC_PIT_{i}", frame(p, way)), Node(f"AC_START_{i}", frame(p, way))]
         if i == 0:
             out.append(Node("AC_HOTLAP_START_0", frame(p, way)))
@@ -123,16 +203,55 @@ def surfaces_text():
     return "\n".join(rows)
 
 
-def draw_map(road, folder, origin, margin=20, size=1600):
-    left, right = (to_track(np.c_[e, np.zeros(len(e))], origin)[:, [0, 2]] for e in (road.left, road.right))
-    both = np.concatenate([left, right])
+def middles(roads, origin):
+    lines = [to_track(np.c_[(road.left + road.right) / 2, np.zeros(len(road.left))], origin)[:, [0, 2]] for road in roads]
+    if len(lines) > 1:
+        gap = np.hypot(*(lines[1] - lines[0][0]).T)
+        if gap.min() < JOIN:
+            lines[0] = np.concatenate([lines[1][[gap.argmin()]], lines[0]])
+    return lines
+
+
+def card(lines, timed, start, size=CARD, margin=14, fine=6, arrows=()):
+    points = np.concatenate(lines)
+    low, high = points.min(0), points.max(0)
+    scale = ((np.array(size) - 2 * margin) / np.maximum(high - low, 1)).min()
+    shift = (np.array(size) - (high - low) * scale) / 2
+
+    def spots(line):
+        return [tuple(p) for p in ((np.asarray(line) - low) * scale + shift) * fine]
+
+    big = Image.new("RGBA", (size[0] * fine, size[1] * fine), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    for line in lines:
+        draw.line(spots(line), fill=(255, 255, 255, 130), width=round(2.2 * fine), joint="curve")
+    draw.line(spots(timed), fill=(255, 255, 255, 255), width=round(3.6 * fine), joint="curve")
+    x, y = spots([start])[0]
+    for reach, colour in ((7.5, (255, 255, 255, 255)), (5.5, START_MARK)):
+        draw.ellipse([x - reach * fine, y - reach * fine, x + reach * fine, y + reach * fine], fill=colour)
+    path = np.array(spots(timed)) / fine
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+    for share in arrows:
+        tail, tip = (np.array([np.interp(share * run[-1] + k, run, path[:, j]) for j in (0, 1)]) for k in (-6.0, 6.0))
+        way = (tip - tail) / np.hypot(*(tip - tail))
+        side = np.array([-way[1], way[0]]) * 6.5
+        draw.polygon([tuple(p * fine) for p in (tip + way * 2, tail + side, tail - side)], fill=START_MARK)
+    return big.resize(size, Image.LANCZOS)
+
+
+def drawn_flat(paths, origin):
+    return [to_track(np.c_[path, np.zeros(len(path))], origin)[:, [0, 2]] for path in paths]
+
+
+def draw_map(roads, folder, origin, beside=(), margin=20, size=1600):
+    lines = [*middles(roads, origin), *drawn_flat(beside, origin)]
+    both = np.concatenate([to_track(np.c_[e, np.zeros(len(e))], origin)[:, [0, 2]] for road in roads for e in (road.left, road.right)] + drawn_flat(beside, origin))
     lo, hi = both.min(0) - margin, both.max(0) + margin
     scale = max((hi - lo).max() / size, 0.1)
     w, h = np.ceil((hi - lo) / scale).astype(int)
     big = Image.new("RGBA", (int(w) * 2, int(h) * 2), (0, 0, 0, 0))
-    mid = (left + right) / 2
-    line = [tuple(p) for p in (mid - lo) / scale * 2]
-    ImageDraw.Draw(big).line(line, fill=(255, 255, 255, 255), width=12, joint="curve")
+    for mid in lines:
+        ImageDraw.Draw(big).line([tuple(p) for p in (mid - lo) / scale * 2], fill=(255, 255, 255, 255), width=12, joint="curve")
     image = big.resize((int(w), int(h)), Image.LANCZOS)
     image.save(folder / "map.png")
     (folder / "data" / "map.ini").write_text(
@@ -143,39 +262,71 @@ def draw_map(road, folder, origin, margin=20, size=1600):
     return image
 
 
-def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN):
+def write_lines(out, road, paint, meshes, origin=ORIGIN, linked=None, linked_paint=None, ground=None, looped=None):
+    touring = linked is not None
+    made = {}
+    for name, layout in offered(looped).items():
+        data = out / name / "data"
+        if "lap" in layout:
+            lane = laps.fast_lap({"home": (road, paint), "far": (linked, linked_paint), "loop": looped}, layout, ground, origin, laps.barriers(meshes))
+        elif touring:
+            lane = lanes.tour((road, paint), (linked, linked_paint), looped, layout, ground, origin)
+        else:
+            lane = lanes.fast_lane(road, paint, layout, origin)
+        write_ai(out / name / "ai" / "fast_lane.ai", lane)
+        write_ai(data / "ideal_line.ai", laps.ideal(lane) if "lap" in layout else ideal_line(lane, None if touring else beyond(road, layout, lane, origin)))
+        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
+        made[name] = lane
+    if touring:
+        marks = np.concatenate([sights(road, origin), spots_of(ground, origin)])
+        scene = Scene(meshes, np.concatenate([lane.points["position"] for lane in made.values()]))
+    else:
+        marks, scene = sights(road, origin), scene_of(road, meshes, origin)
+    with ThreadPoolExecutor(len(made)) as pool:
+        list(pool.map(lambda name: write_cameras(out / name / "data", made[name], scene, marks), made))
+
+
+def offered(looped):
+    return {name: layout for name, layout in LAYOUTS.items() if looped or "lap" not in layout}
+
+
+def write_track(folder, road, paint, materials, meshes, textures, extension="", origin=ORIGIN, more=None, linked=None, ground=None, linked_paint=None, beside=(), shaped=None, looped=None, level=None):
     out = Path(folder) / TRACK_ID
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    write_kn5(out / f"{TRACK_ID}_ground.kn5", Kn5(textures, materials, meshes, []))
-    scene, marks = scene_of(road, meshes, origin), sights(road, origin)
-    for name, layout in LAYOUTS.items():
+    write_kn5(out / f"{TRACK_ID}_ground.kn5", lean(Kn5(textures, materials, meshes, [])))
+    models = [f"{TRACK_ID}_ground.kn5"]
+    for tag, (written, _) in (more or {}).items():
+        models.append(f"{TRACK_ID}_{tag}.kn5")
+        shutil.copyfile(written, out / models[-1])
+    lined = level or ground
+    for name, layout in offered(looped).items():
+        ring = laps.fast_lap({"home": (road, paint), "far": (linked, linked_paint), "loop": looped}, layout, lined, origin, laps.barriers([*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)])) if "lap" in layout else None
+        nodes = lap_nodes({"home": (road, paint), "far": (linked, linked_paint)}, layout, origin) if ring else layout_nodes(road, paint, layout, origin, ground)
         data = out / name / "data"
         data.mkdir(parents=True)
         own = f"{TRACK_ID}_{name}.kn5"
-        write_kn5(out / own, Kn5({}, [], [], layout_nodes(road, paint, layout, origin)))
+        write_kn5(out / own, Kn5({}, [], [], nodes))
         (out / f"models_{name}.ini").write_text(
-            "\n".join(f"[MODEL_{i}]\nFILE={f}\nPOSITION=0,0,0\nROTATION=0,0,0\n" for i, f in enumerate([f"{TRACK_ID}_ground.kn5", own])),
+            "\n".join(f"[MODEL_{i}]\nFILE={f}\nPOSITION=0,0,0\nROTATION=0,0,0\n" for i, f in enumerate([*models, own])),
             encoding="ascii",
         )
         (data / "surfaces.ini").write_text(surfaces_text(), encoding="ascii")
         (data / "lighting.ini").write_text("[LIGHTING]\nSUN_PITCH_ANGLE=45\nSUN_HEADING_ANGLE=45\n", encoding="ascii")
         (data / "groove.ini").write_text("[HEADER]\nGROOVES_NUMBER=0\n", encoding="ascii")
         (data / "crew.ini").write_text("[HEADER]\nVERSION=1\n", encoding="ascii")
-        lane = lanes.fast_lane(road, paint, layout, origin)
-        shown, length = ideal_line(lane, beyond(road, layout, lane, origin)), abs(layout["finish"] - layout["start"])
-        write_ai(out / name / "ai" / "fast_lane.ai", lane)
-        write_ai(data / "ideal_line.ai", shown)
-        (data / "ai_hints.ini").write_text(hints(lane), encoding="ascii")
-        write_cameras(data, lane, scene, marks)
-        outline = draw_map(road, out / name, origin)
+        roads = [road] if linked is None else [linked, road]
+        draw_map(roads, out / name, origin, beside)
         ui = out / "ui" / name
         ui.mkdir(parents=True)
-        outline.thumbnail((355, 200))
-        card = Image.new("RGBA", (355, 200), (0, 0, 0, 0))
-        card.paste(outline, ((355 - outline.width) // 2, (200 - outline.height) // 2))
-        card.save(ui / "outline.png")
+        lines = middles(roads, origin)
+        if ring:
+            timed, length = laps.ring(ring), float(ring.points["length"][-1])
+        else:
+            first, last = sorted((layout["start"], layout["finish"]))
+            timed, length = lines[-1][(road.s >= first) & (road.s <= last)], last - first
+        card([*lines, *drawn_flat(beside, origin)], timed, nodes[0].matrix[3][[0, 2]], arrows=(0.2, 0.55, 0.85) if ring else ()).save(ui / "outline.png")
         preview(name).save(ui / "preview.png")
         info = {
             "name": layout["title"],
@@ -190,13 +341,16 @@ def write_track(folder, road, paint, materials, meshes, textures, extension="", 
             "year": YEAR,
             "length": f"{length:.0f}",
             "width": f"{np.percentile(road.width, 5):.1f}-{np.percentile(road.width, 95):.1f}",
-            "pitboxes": str(PITS),
-            "run": "a to b",
+            "pitboxes": str(len(layout.get("spots", range(layout.get("pits", PITS))))),
+            "run": "circuit" if ring else "a to b",
             "author": "kotaooka",
             "version": version(),
             "url": "https://github.com/kotaooka/ac-futatsuzuka-touge",
         }
         (ui / "ui_track.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+    if shaped:
+        shaped(out)
+    write_lines(out, road, paint, [*meshes, *(mesh for _, theirs in (more or {}).values() for mesh in theirs)], origin, linked, linked_paint, level or ground, looped)
     if extension:
         (out / "extension").mkdir()
         (out / "extension" / "ext_config.ini").write_text(extension, encoding="utf-8")

@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 
 import numpy as np
@@ -6,6 +7,7 @@ from .kn5 import LIMIT, Mesh
 
 CELL = 60.0
 FEW = 3000
+BODY = 30000
 
 
 def merge(name, material, parts, limit=LIMIT, **options):
@@ -30,12 +32,45 @@ def merge(name, material, parts, limit=LIMIT, **options):
     return out
 
 
+PLACED = re.compile(r"(road|road_mask|ground|ground_mask|land)_-?\d+_-?\d+\.dds")
+
+
+def own_names(materials, textures, tag):
+    def named(name):
+        return f"{tag}_{name}" if PLACED.fullmatch(name) else name
+
+    for one in materials:
+        one.textures = {slot: named(name) for slot, name in one.textures.items()}
+    return {named(name): data for name, data in textures.items()}
+
+
+def shared(mesh, most=BODY):
+    tris = np.asarray(mesh.triangles, int)
+    middle = np.asarray(mesh.points, float)[tris].mean(1)
+    done, waiting = [], [np.arange(len(tris))]
+    while waiting:
+        mine = waiting.pop()
+        if len(mine) <= most:
+            done.append(mine)
+            continue
+        spots = middle[mine][:, [0, 2]]
+        order = mine[np.argsort(spots[:, np.ptp(spots, axis=0).argmax()], kind="stable")]
+        waiting += [order[: len(order) // 2], order[len(order) // 2 :]]
+    out, normal = [], mesh.normals()
+    for k, mine in enumerate(done):
+        used, t = np.unique(tris[mine], return_inverse=True)
+        out.append(replace(mesh, name=f"{mesh.name}_{k:02d}", points=mesh.points[used], uv=mesh.uv[used], normal=normal[used], triangles=t.reshape(-1, 3)))
+    return out
+
+
 def tiled(meshes, size=CELL, few=FEW):
+    meshes = [part for mesh in meshes for part in (shared(mesh) if mesh.name.startswith("1") and len(mesh.triangles) > BODY else [mesh])]
     out = []
     for mesh in meshes:
         flat = np.asarray(mesh.points, float)[:, [0, 2]]
-        long = len(flat) and np.ptp(flat, axis=0).max() > 2 * size
-        if not long or not mesh.renderable or not mesh.name.startswith(("OBJ_", "LINE_")) or (len(mesh.triangles) < few and not mesh.lod_out):
+        if not len(flat):
+            continue
+        if np.ptp(flat, axis=0).max() <= 2 * size or not mesh.renderable or not mesh.name.startswith(("OBJ_", "LINE_")) or (len(mesh.triangles) < few and not mesh.lod_out):
             out.append(mesh)
             continue
         tris = np.asarray(mesh.triangles, int)

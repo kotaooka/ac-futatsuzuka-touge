@@ -80,9 +80,9 @@ def test_missing_data_stops_with_the_sheet_numbers(tmp_path):
         fetch.require(tmp_path, PLAN)
 
 
-def test_the_plan_covers_twelve_sheets_and_points_only_along_the_road():
+def test_the_plan_covers_the_sheets_of_both_roads_and_points_only_along_them():
     kinds = {k: [s for kind, s in fetch.PLAN if kind == k] for k in ("grd25", "grd50", "ortho", "lp")}
-    assert [len(kinds[k]) for k in ("grd25", "grd50", "ortho", "lp")] == [12, 12, 12, 6]
+    assert [len(kinds[k]) for k in ("grd25", "grd50", "ortho", "lp")] == [12 + 15 + 14, 12 + 15 + 14, 12 + 15 + 14, 6 + 12 + 8]
     assert set(kinds["lp"]) < set(kinds["grd25"])
 
 

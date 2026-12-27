@@ -51,25 +51,29 @@ def pane(centre, way, n, wide, high, cell=None):
     return hardware.wound(q, uv, np.tile(n, (4, 1)), QUAD.copy())
 
 
+def sash(centre, way, n, wide, high, sashes, lit, cells, skin, hood=0.0):
+    out = {skin: []}
+    frame, each, axes = out[skin], wide / sashes, (way, UP, n)
+    for k in range(sashes):
+        at = centre + way * (each * (k + 0.5) - wide / 2)
+        out.setdefault("window_glow" if lit else "window_pane", []).append(pane(at, way, n, each - 0.04, high, None if lit else cells[k]))
+    for side in (-1, 1):
+        frame.append(hardware.block(centre + way * side * (wide / 2 + 0.02) + n * 0.02, axes, (0.05, high + 0.1, 0.09)))
+        frame.append(hardware.block(centre + UP * side * (high / 2 + 0.025) + n * (0.02 if side > 0 else 0.04), axes, (wide + 0.09, 0.05, 0.09 if side > 0 else 0.14)))
+    frame += [hardware.block(centre + way * (each * k - wide / 2) + n * 0.015, axes, (0.05, high, 0.05)) for k in range(1, sashes)]
+    if hood:
+        frame.append(hardware.block(centre + UP * (high / 2 + 0.16) + n * hood / 2, axes, (wide + 0.34, 0.05, hood)))
+    return out
+
+
 def windows(ring, base, wall, seen=None):
     kind = KINDS[wall]
     out = {"window_glow": [], "window_pane": [], kind["frame"]: []}
-    frame = out[kind["frame"]]
     for centre, way, n, wide, high, sashes, lit, cells in openings(ring, base, wall):
-        whole = pane(centre, way, n, wide, high)
-        if seen and not seen(whole[0]):
+        if seen and not seen(pane(centre, way, n, wide, high)[0]):
             continue
-        each = wide / sashes
-        for k in range(sashes):
-            at = centre + way * (each * (k + 0.5) - wide / 2)
-            out["window_glow" if lit else "window_pane"].append(pane(at, way, n, each - 0.04, high, None if lit else cells[k]))
-        axes = (way, UP, n)
-        for side in (-1, 1):
-            frame.append(hardware.block(centre + way * side * (wide / 2 + 0.02) + n * 0.02, axes, (0.05, high + 0.1, 0.09)))
-            frame.append(hardware.block(centre + UP * side * (high / 2 + 0.025) + n * (0.02 if side > 0 else 0.04), axes, (wide + 0.09, 0.05, 0.09 if side > 0 else 0.14)))
-        frame += [hardware.block(centre + way * (each * k - wide / 2) + n * 0.015, axes, (0.05, high, 0.05)) for k in range(1, sashes)]
-        if kind["hood"]:
-            frame.append(hardware.block(centre + UP * (high / 2 + 0.16) + n * kind["hood"] / 2, axes, (wide + 0.34, 0.05, kind["hood"])))
+        for name, parts in sash(centre, way, n, wide, high, sashes, lit, cells, kind["frame"], kind["hood"]).items():
+            out[name] += parts
     return out
 
 
@@ -109,6 +113,15 @@ def outdoor(at, way, n, flip=1):
     feet = [hardware.block(at + UP * 0.035 + way * k, axes, (0.08, 0.07, 0.32)) for k in (-0.28, 0.28)]
     seam = hardware.block(at + UP * 0.36 + n * 0.15 + way * 0.2 * flip, axes, (0.008, 0.56, 0.006))
     return {"trim_white": [body], "grille": [ring], "sash_dark": [*feet, seam]}
+
+
+def bracket(at, way, n, reach=0.5, drop=0.34):
+    axes = way, UP, n
+    out = []
+    for k in (-0.28, 0.28):
+        root = at + way * k
+        out += [hardware.block(root + n * reach / 2 - UP * 0.02, axes, (0.04, 0.04, reach)), hardware.block(root + n * 0.03 - UP * drop / 2, axes, (0.04, drop, 0.04)), hardware.rod(root + n * 0.03 - UP * (drop - 0.03), root + n * (reach - 0.06) - UP * 0.04, 0.014, 6)]
+    return {"steel": out}
 
 
 def duct(at, n, high=0.95, reach=0.4, radius=0.09):

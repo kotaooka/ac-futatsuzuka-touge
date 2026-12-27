@@ -80,10 +80,11 @@ def turning(position):
     return np.r_[np.inf, radius, np.inf], np.r_[-1.0, np.where(cross > 0, -1.0, 1.0), 1.0]
 
 
-def speeds(radius, step, grade, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP, first=0.0, last=CREEP, cap=None):
+def speeds(radius, step, grade, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP, first=0.0, last=CREEP, cap=None, rest=()):
     limit = np.minimum(np.sqrt(grip * GRAVITY * np.minimum(radius, 1e9)), top)
     limit = limit if cap is None else np.minimum(limit, cap)
     limit[0], limit[-1] = min(first, limit[0]), min(last, limit[-1])
+    limit[list(rest)] = 0.0
 
     def spare(v, i):
         return np.sqrt(max(1 - (v * v / (radius[i] * GRAVITY * grip)) ** 2, 0.0))
@@ -105,7 +106,7 @@ def heave(grade, step, crest=CREST, dip=DIP):
     return np.sqrt(most / np.maximum(np.abs(arc), 1e-9))
 
 
-def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP):
+def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP, rest=()):
     position = np.asarray(position, np.float32).astype(float)
     n = len(position)
     move = np.diff(position, axis=0)
@@ -114,7 +115,7 @@ def spline(position, sides, up, grip=GRIP, accel=ACCEL, brake=BRAKE, top=TOP):
     grade = forward[:, 1].copy()
     grade[0] = 0
     radius, direction = turning(position)
-    v = speeds(radius, step, grade, grip, accel, brake, top, cap=heave(grade, step))
+    v = speeds(radius, step, grade, grip, accel, brake, top, cap=heave(grade, step), rest=rest)
     push = np.r_[(v[1:] ** 2 - v[:-1] ** 2) / (2 * step[1:]) + GRAVITY * grade[1:], 0]
     side = np.cross(forward, up)
     points = np.zeros(n, POINT)

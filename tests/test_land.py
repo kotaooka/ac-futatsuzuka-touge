@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 from futatsuzuka import drawn, land
 from futatsuzuka.grid import Raster
-from futatsuzuka.mesh import inside_polygon
+from futatsuzuka.mesh import Mesh, inside_polygon
 
 DATA = Path(__file__).parents[1] / "data"
 
@@ -218,6 +218,25 @@ def test_a_gravel_lot_comes_out_as_its_own_pale_stony_surface():
     assert land.outline("gravel", ring[0][2], (0, 0)).shape == (4, 2)
 
 
+def test_concrete_yards_and_fields_come_out_as_their_own_surfaces():
+    ring = np.array([[0, 0], [12, 0], [12, 9], [0, 9]], float)
+    made = land.paved([("yard", "concrete", ring), ("farm", "field", ring + [20, 0])], Slope(), (0, 0), middles={}, reds={})
+    assert {"yard_concrete", "soil"} <= set(made) and "lane" not in made
+    assert land.outline("concrete", ring, (0, 0)).shape == land.outline("field", ring, (0, 0)).shape == (4, 2)
+    floor = drawn.Floor(land.lanes([("farm", "field", ring)], Slope(), (0, 0)), None, (0, 0))
+    assert np.isfinite(floor.sample(np.array([6.0]), np.array([4.0]))).all()
+
+
+def test_a_yard_over_ground_without_height_is_named_instead_of_built():
+    class Half(Slope):
+        def sample(self, east, north, order=1):
+            return np.where(np.asarray(east) < 6, super().sample(east, north), np.nan)
+
+    ring = np.array([[0, 0], [12, 0], [12, 9], [0, 9]], float)
+    with pytest.raises(ValueError, match="yard_7"):
+        land.paved([("yard_7", "lot", ring)], Half(), (0, 0), middles={}, reds={})
+
+
 def test_the_south_east_corner_is_paved_right_up_to_the_junction():
     from pathlib import Path
 
@@ -266,3 +285,174 @@ def test_no_paved_lot_runs_over_the_white_line_at_the_edge_of_the_road():
             line = lines[side][s > NO_LINES, :2]
             assert not inside_polygon(line, shape).any(), (name, side)
             assert cKDTree(land.ringed(shape, 0.05)).query(line)[0].min() > 0.08, (name, side)
+
+
+def hill():
+    side = np.arange(0.0, 501, 50)
+    x, y = np.meshgrid(side, side)
+    corners = np.c_[x.ravel(), 0.3 * x.ravel(), -y.ravel()]
+    i = np.arange(x.size).reshape(x.shape)
+    return corners, np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+
+
+def test_a_wooded_hill_far_off_gets_a_bumpy_top_of_tree_crowns():
+    corners, quads = hill()
+    points, tris = land.crowned(corners, quads)
+    rise = points[:, 1] - 0.3 * points[:, 0]
+    inner = (points[:, 0] > 60) & (points[:, 0] < 440) & (points[:, 2] < -60) & (points[:, 2] > -440)
+    assert 0.7 < rise[inner].std() < 2
+    assert abs(rise[inner].mean()) < 1.5
+    assert (np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])[:, 1] > 0).all()
+
+
+def test_the_crowns_meet_the_coarse_hill_beside_them_without_a_crack():
+    corners, quads = hill()
+    points, _ = land.crowned(corners, quads)
+    rim = (points[:, 0] < 0.01) | (points[:, 0] > 499.9) | (points[:, 2] > -0.01) | (points[:, 2] < -499.9)
+    assert points[rim, 1] == pytest.approx(0.3 * points[rim, 0], abs=1e-6)
+
+
+def test_a_lot_ends_in_a_clean_line_where_it_meets_the_road():
+    lot = np.array([[0.0, 0.0], [20.0, 1.0], [19.0, 14.0], [1.0, 13.0]])
+    mouth = np.array([[-3.0, -4.0], [24.0, -3.0], [23.0, 4.3], [-2.0, 6.1]])
+    part = land.tucked([land.lot_parts(lot, Slope(), (0, 0), mouths=[mouth])], [mouth], (0, 0))[0]
+    floor = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    grid = np.stack(np.meshgrid(np.arange(1.5, 18.5, 0.1), np.arange(1.5, 12.5, 0.1)), -1).reshape(-1, 2)
+    over = floor.sample(*grid.T) - Slope().sample(*grid.T)
+    line = 6.1 + (grid[:, 0] + 2.0) * (4.3 - 6.1) / 25.0
+    assert (over[grid[:, 1] < line - 0.45] < -0.02).all()
+    assert (over[grid[:, 1] > line + 0.05] > 0.005).all()
+
+
+def test_a_lid_covers_the_channel_and_leaves_the_rest():
+    array = np.full((40, 40), 10.0)
+    array[:, 18:22] = 8.0
+    raster = Raster(array, 0.0, 10.0, 0.25)
+    cover = np.array([[3.0, 2.0, 10.0], [7.0, 2.0, 10.4], [7.0, 5.0, 10.4], [3.0, 5.0, 10.0]])
+    made = land.lidded(raster, [cover], origin=np.zeros(2))
+    assert made.sample(np.array([5.0]), np.array([3.5]))[0] == pytest.approx(10.2, abs=0.02)
+    assert made.sample(np.array([5.0]), np.array([8.0]))[0] == pytest.approx(8.0)
+    assert (raster.array[:, 18:22] == 8.0).all()
+
+
+def test_the_bank_of_a_yard_does_not_reach_into_a_wall():
+    dem = Raster(np.full((40, 40), 5.0), 0.0, 10.0, 0.25)
+    face = np.array([[2.0, 2.0], [8.0, 2.0], [8.0, 4.0], [2.0, 4.0]])
+    points = np.array([[3.0, 3.0, 6.5], [3.0, 5.0, 6.5], [4.0, 3.0, 4.2]])
+    assert np.allclose(land.lowered(points, [face], dem)[:, 2], [5.0, 6.5, 4.2])
+    assert points[0, 2] == 6.5
+
+
+def test_rows_of_trees_stand_only_on_wooded_hills():
+    g = np.arange(-400, 401, land.COARSE)
+    x, y = np.meshgrid(g, g)
+    high = np.maximum(x, 0) * 0.5
+    cells = np.arange((len(g) - 1) ** 2)
+    points, uv, normal, tris, owner = land.stands(x, y, high, cells, (x > 0).astype(float))
+    assert len(points) and points[:, 0].min() > -land.COARSE - land.STAND[0] / 2
+    ground = np.maximum(points[:, 0], 0) * 0.5
+    low = uv[:, 1] > 0.5
+    assert np.median(points[low, 1] - ground[low]) < 0 < np.median(points[~low, 1] - ground[~low])
+    assert len(owner) == len(tris) and tris.max() == len(points) - 1
+    assert (normal[:, 1] > 0).all()
+
+
+def test_the_canopy_photo_keeps_no_black_holes():
+    photo = np.full((64, 64, 3), 60.0)
+    photo[10:30, 10:30] = 6.0
+    made = land.evened(photo, 0.5)
+    assert made[20, 20].mean() > 2.5 * 6
+    assert made[40, 40].mean() > made[20, 20].mean()
+
+
+def test_no_row_of_trees_stands_where_the_near_ground_is():
+    g = np.arange(-400, 401, land.COARSE)
+    x, y = np.meshgrid(g, g)
+    cells = np.arange((len(g) - 1) ** 2)
+    points = land.stands(x, y, x * 0.5, cells, np.ones(x.shape), taken=lambda spots: spots[:, 0] < 0)[0]
+    assert len(points) and points[:, 0].min() > -2
+
+
+def area(part):
+    p, tris = part[0], part[3]
+    return np.abs(np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1]).sum() / 2
+
+
+def test_a_lot_does_not_lie_under_another_lot():
+    square = np.array([[0.0, 0.0], [12.0, 0.0], [12.0, 12.0], [0.0, 12.0]])
+    rows = [("a", "lot", square), ("b", "gravel", square * [1.0, 0.7] + [6.0, 1.5]), ("c", "road", square)]
+    (_, first), (_, second) = land.yards(rows, Slope(), (0, 0))
+    assert area(first) == pytest.approx(144.0, rel=1e-6)
+    assert area(second) == pytest.approx(6.0 * 8.4, rel=1e-6)
+    assert second[0][second[3]][:, :, 0].min() == pytest.approx(12.0, abs=1e-6)
+
+
+def test_a_yard_is_cut_along_the_exact_shape_of_a_bent_junction():
+    yard = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 15.0], [0.0, 15.0]])
+    bent = np.array([[-2.0, -2.0], [22.0, -2.0], [22.0, 3.0], [12.0, 3.0], [10.0, 8.0], [7.0, 5.0], [-2.0, 4.0]])
+    part = land.lot_parts(yard, Slope(), (0, 0))
+    cut = land.carved(part, bent)
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(0.025, 20, 0.05), np.arange(0.025, 15, 0.05)))
+    kept = ~inside_polygon(np.c_[x, y], bent)
+    assert area(cut) == pytest.approx(kept.mean() * 300.0, rel=2e-3)
+    floor = drawn.Floor([Mesh("lane", cut[0], cut[1], cut[3], "lane")], None, (0, 0))
+    seen = np.isfinite(floor.sample(x, y))
+    assert (seen != kept).mean() < 0.004
+    whole = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    assert floor.sample(x[seen], y[seen]) == pytest.approx(whole.sample(x[seen], y[seen]), abs=1e-3)
+
+
+def test_a_yard_meets_the_junction_at_the_same_height():
+    yard = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 15.0], [0.0, 15.0]])
+    mouth = np.array([[-5.0, -5.0], [25.0, -5.0], [25.0, 4.0], [-5.0, 5.0]])
+    ((_, part),) = land.yards([("a", "lot", yard)], Slope(), (0, 0), [mouth], floor=land.Lifted(Slope(), 0.12))
+    x, y = part[0][:, 0], -part[0][:, 2]
+    line = 5.0 - (x + 5.0) / 30.0
+    over = part[0][:, 1] - Slope().sample(x, y)
+    rim = np.abs(y - line) < 1e-3
+    assert rim.sum() > 10 and over[rim] == pytest.approx(0.12, abs=0.006)
+    assert over[y > line + 3.1] == pytest.approx(land.LIFT, abs=1e-6)
+
+
+
+def test_a_yard_with_its_own_lid_is_told_from_the_rest():
+    yard = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], float)
+    whole, corner = (np.c_[yard * size - 0.1, np.full(4, 5.0)] for size in (1.05, 0.3))
+    assert [len(land.under(yard, [lid])) for lid in (whole, corner)] == [1, 0]
+
+
+class Bumpy:
+    def sample(self, x, y, order=1):
+        return Slope().sample(np.asarray(x), np.asarray(y)) + 0.04 * np.sin(np.asarray(x) * 2.0)
+
+
+def test_a_yard_follows_every_bump_of_the_junction_and_of_the_yard_beside_it():
+    first, second = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 9.0], [0.0, 9.0]]), np.array([[0.0, 9.0], [20.0, 9.0], [20.0, 15.0], [0.0, 15.0]])
+    mouth = np.array([[-5.0, -5.0], [25.0, -5.0], [25.0, 4.0], [-5.0, 4.0]])
+    one, two = (part for _, part in land.yards([("a", "lot", first), ("b", "lot", second)], Slope(), (0, 0), [mouth], floor=Bumpy()))
+    low, high = (drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0)) for part in (one, two))
+    x = np.arange(0.5, 19.5, 0.05)
+    assert low.sample(x, np.full(len(x), 4.002)) == pytest.approx(Bumpy().sample(x, np.full(len(x), 4.002)), abs=0.004)
+    assert high.sample(x, np.full(len(x), 9.002)) == pytest.approx(low.sample(x, np.full(len(x), 8.998)), abs=0.004)
+
+
+def test_a_yard_drawn_just_short_of_the_road_is_drawn_up_to_it():
+    road = np.array([[-5.0, -4.0], [25.0, -4.0], [25.0, 0.0], [-5.0, 0.0]])
+    yard = np.array([[0.0, 0.5], [20.0, 0.3], [20.0, 12.0], [0.0, 12.0]])
+    ((_, _, near),) = land.reached([("a", "lot", yard)], [road], Slope(), (0, 0))
+    ((_, part),) = land.yards([("a", "lot", near)], Slope(), (0, 0), floor=Slope(), walks=[road])
+    floor = drawn.Floor([Mesh("lane", part[0], part[1], part[3], "lane")], None, (0, 0))
+    x = np.arange(1.0, 19.0, 0.1)
+    assert floor.sample(x, np.full(len(x), 0.005)) == pytest.approx(Slope().sample(x, np.full(len(x), 0.005)), abs=0.004)
+    assert part[0][:, 2].max() < 1e-3 and near[:, 1].max() == pytest.approx(12.0)
+
+
+def test_a_yard_above_a_wall_stays_behind_it():
+    class Terrace:
+        def sample(self, x, y, order=1):
+            return np.where(np.asarray(y) > 0.25, 1.0, 0.0)
+
+    road = np.array([[-5.0, -4.0], [25.0, -4.0], [25.0, 0.0], [-5.0, 0.0]])
+    yard = np.array([[0.0, 0.5], [20.0, 0.5], [20.0, 12.0], [0.0, 12.0]])
+    ((_, _, near),) = land.reached([("a", "lot", yard)], [road], Terrace(), (0, 0))
+    assert near[:, 1].min() == pytest.approx(0.5)

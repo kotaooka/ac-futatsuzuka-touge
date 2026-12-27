@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -48,3 +49,29 @@ def test_the_crossarm_is_square_to_the_road():
     made = roadside.mast(np.zeros(3), np.array([1.0, 0, 0]), 0.0, 11.0, "lamp")
     size = np.ptp(made["arm"][0][0], axis=0)
     assert size[0] == pytest.approx(2.0) and size[2] < 0.2
+
+
+def test_a_thinned_part_keeps_its_size_and_loses_corners():
+    t = np.linspace(0, 2 * np.pi, 200, endpoint=False)
+    rows = [np.c_[np.cos(t) * 0.1, np.full(200, y), np.sin(t) * 0.1] for y in (0.0, 0.3)]
+    points = np.concatenate(rows)
+    normal = np.concatenate([np.c_[np.cos(t), np.zeros(200), np.sin(t)]] * 2)
+    k = np.arange(200)
+    faces = np.concatenate([np.c_[k, (k + 1) % 200, k + 200], np.c_[(k + 1) % 200, (k + 1) % 200 + 200, k + 200]])
+    p, _uv, n, f = kit.thinned((points, np.zeros((400, 2)), normal, faces), 0.016)
+    assert len(p) < 200 and f.max() == len(p) - 1
+    assert np.ptp(p, axis=0) == pytest.approx([0.2, 0.3, 0.2], abs=0.01)
+    assert np.linalg.norm(n, axis=1) == pytest.approx(1.0)
+
+
+def test_a_covered_car_stands_on_its_wheels_along_the_given_line():
+    path = Path("cache/cc0/covered_car/covered_car.gltf")
+    if not path.exists():
+        pytest.skip("素材が無い")
+    rear, front = np.array([10.0, 5.0, 0.0]), np.array([13.0, 5.3, 0.0])
+    made = kit.covered(kit.car(path), rear, front, "car_cover_silver")
+    cloth = made["car_cover_silver"][0][0]
+    wheels = np.concatenate([part[0] for part in made["car_cover"]])
+    assert len(made["car_cover"]) == 4 and 4.2 < np.ptp(cloth[:, 0]) < 4.6 and 1.6 < np.ptp(cloth[:, 2]) < 1.9
+    ground = 5 + (wheels[:, 0] - 10) * 0.1
+    assert (wheels[:, 1] - ground).min() == pytest.approx(0, abs=0.03)

@@ -183,3 +183,40 @@ def test_shoots_grow_out_of_the_slope_and_no_further_than_a_metre():
     way = np.tile([1.0, 0.0, 0.0], (50, 1))
     p = trees.shoots(np.zeros((50, 3)), way, np.random.default_rng(1))[0].reshape(50, 6, 3)
     assert p[:, :, 0].max(1).min() > 0.05 and np.linalg.norm(p, axis=2).max() < 1.2
+
+
+def test_a_listed_tree_is_not_planted_through_a_pole():
+    more = np.array([[10.0, 20.0, 12.0], [30.0, 20.0, 12.0]]), np.array(["leafy", "leafy"]), np.array([True, True])
+    spots, _, near = forest.joined(np.array([[100.0, 100.0, 8.0]]), np.array(["leafy"]), more, poles=[[10.3, -20.2]], origin=(0.0, 0.0))
+    assert spots[near][:, 0].tolist() == [30.0]
+
+
+class Aerial:
+    colours = np.array([[150, 148, 146], [70, 92, 60], [122, 108, 88], [40, 46, 38], [176, 160, 132]], float)
+
+    def sample(self, east, north):
+        return self.colours[np.clip((np.asarray(east) // 20).astype(int), 0, 4)]
+
+
+def test_a_tree_stands_only_where_the_aerial_photo_shows_a_crown_and_not_a_pole_over_asphalt_or_soil():
+    spots = np.array([[10.0 + 20 * k, 0.0, 9.0] for k in range(5)])
+    assert forest.crowned(Aerial(), spots).tolist() == [False, True, True, True, False]
+
+
+def test_a_second_place_kept_clear_does_not_undo_the_first():
+    yard = np.array([[0, 0], [20, 0], [20, 20], [0, 20]], float)
+    beside = np.array([[-6, 5], [6, 25], [-6, 25]], float)
+    spots = np.c_[np.random.default_rng(3).uniform(1, 19, (400, 2)), np.zeros(400)]
+    for blocks in ([yard, beside], [beside, yard]):
+        assert len(forest.off(spots, blocks)) == 0
+
+
+def test_a_small_street_tree_keeps_its_crown_over_the_road_and_the_footway():
+    over = forest.covered(Road(*(np.c_[np.full(101, x), -np.arange(0.0, 101.0)] for x in (0.0, 4.0, -4.0)), np.zeros((101, 5)), np.zeros(101, bool)), [np.array([[4, 0], [9, 0], [9, -100], [4, -100]], float)])
+    part = trees.leafy(5.2, np.random.default_rng(3), count=170)["leafy"]
+    leaf = part[0] + [4.8, 0, 50], *part[1:]
+    clear = forest.headroom(5.2, forest.HEADROOM, 0.48)
+    out = forest.trimmed(leaf, lambda q: over(np.c_[q[:, 0], -q[:, 2]]), 0.0, clear=clear)
+    assert 2.2 < clear < 2.7 and out[0][:, 1].min() >= clear
+    assert len(out[0]) > 0.4 * len(leaf[0])
+    assert forest.headroom(14.0, forest.HEADROOM, 0.48) == forest.HEADROOM

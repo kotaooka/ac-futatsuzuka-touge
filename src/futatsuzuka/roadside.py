@@ -94,7 +94,7 @@ def rail(road, row, origin):
     path = to_track(np.c_[at, z], origin)
     facing = np.c_[-n[:, 0], np.zeros(len(n)), n[:, 1]]
     made = hardware.rail(path, facing, 2.0)
-    return path, {"rail": made["rail"] + made["rail_post"]}
+    return path, {"beam_white" if row.style == "white" else "rail": made["rail"] + made["rail_post"]}
 
 
 def clamps(kit, foot, tops):
@@ -128,10 +128,14 @@ def curtain(low, top, tile):
     return join([hardware.wound(*flat, side * n.reshape(-1, 3), t.copy()) for side in (1, -1)])
 
 
+HANG = 2.6
+
+
 def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
     s = np.linspace(row.start, row.end, max(round((row.end - row.start) / 0.5), 2) + 1)
     inner, outer = row.offsets
     wide = outer - inner
+    tall = float(row.style) / 0.75 if row.style else tall
     shape = np.array([[0, -0.4], [0, 0.1], [-0.02, 0.4], [0.0, 0.62], [0.1, 0.73], [0.3, 0.75], [0.7, 0.75], [0.9, 0.73], [1.0, 0.62], [1.02, 0.4], [1.0, 0.1], [1.0, -0.6]])
     rng = np.random.default_rng(seed + int(row.start))
     rough = gaussian_filter1d(rng.normal(size=(len(s), len(shape), 2)), 0.8, axis=0) * wild
@@ -142,7 +146,10 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
         at, _, z = beside(road, row.side, s, shift)
         if ground:
             z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
-        points.append(to_track(np.c_[at, z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)], origin))
+        z = z + (h * tall * taper + rough[:, k, 1] * min(tall, 1.0) if h > 0 else h)
+        if k in (0, len(shape) - 1):
+            z = np.maximum(np.minimum(z, level(dem, at, z) - 0.15), z - max(HANG, 1.6 * tall))
+        points.append(to_track(np.c_[at, z], origin))
     p = np.stack(points, 1)
     along, across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1))], np.r_[0, np.cumsum(np.hypot(np.diff(shape[:, 0]) * wide, np.diff(shape[:, 1])))]
     uv = np.stack(np.broadcast_arrays(along[:, None], across[None]), -1)
@@ -155,7 +162,7 @@ def hedge(road, row, dem, origin, seed=0, tall=1.0, ground=False, wild=0.045):
         ring, n = p[i], hardware.unit(way.mean(0) * [1, 0, 1])
         k = np.arange(1, len(ring) - 1)
         ends.append(hardware.wound(ring, np.c_[across, ring[:, 1]], np.tile(n, (len(ring), 1)), np.c_[np.zeros(len(k), int), k, k + 1]))
-    made = {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng)]}
+    made = {"hedge": [join([body, *ends])], "spray": [leaves(p, normal, rng, 0 if tall > TALL else 1)]}
     return made | ({"shrub": [overgrown(p, normal, rng)]} if tall > TALL else {})
 
 
@@ -166,9 +173,9 @@ def overgrown(p, normal, rng):
     return trees.shoots(root[k] - way[k] * 0.12, level, rng, 0.6, 1.15)
 
 
-def leaves(p, normal, rng):
-    quads = np.stack([p[:-1, 1:-2], p[:-1, 2:-1], p[1:, 2:-1], p[1:, 1:-2]], 2).reshape(-1, 4, 3)
-    facing = normal[:-1, 1:-2].reshape(-1, 3)
+def leaves(p, normal, rng, low=1):
+    quads = np.stack([p[:-1, low:-2], p[:-1, low + 1 : -1], p[1:, low + 1 : -1], p[1:, low:-2]], 2).reshape(-1, 4, 3)
+    facing = normal[:-1, low:-2].reshape(-1, 3)
     area = np.linalg.norm(np.cross(quads[:, 1] - quads[:, 0], quads[:, 3] - quads[:, 0]), axis=1)
     k = rng.choice(len(quads), int(area.sum() * SPRAYS), p=area / area.sum())
     f, g = rng.random((2, len(k), 1))
@@ -267,7 +274,16 @@ def fittings(foot, across, high, kit, style):
     return join(out)
 
 
+WRAPS = {"band": ("sign_hazard", 0.55, 1.15, (0.0, 1.25)), "red": ("band_orange", 0.05, 1.3, (0.0, 1.0))}
+
+
 def mast(foot, inward, level_at, high, style, kit=None):
+    wrap = next((name for name in WRAPS if name in style), None)
+    if wrap:
+        made = mast(foot, inward, level_at, high, style.replace(wrap, "").strip("+"), kit)
+        look, low, tall, u = WRAPS[wrap]
+        made.setdefault(look, []).append(hardware.lathe(foot + UP * low, UP, [0.17, 0.181, 0.181, 0.17], [0.0, 0.004, tall - 0.004, tall], 18, u=u, v=[1.0, 0.99, 0.01, 0.0]))
+        return made
     out = {"pole": [hardware.lathe(foot, UP, [0.17, 0.17, 0.1, 0.0], [-1.0, 0.0, high, high + 0.03], 14, u=(0.0, 1.0), v=[-0.5, 0.0, 5.0, 5.05])]}
     if style != "plain":
         side = np.cross(UP, inward)
@@ -279,9 +295,11 @@ def mast(foot, inward, level_at, high, style, kit=None):
         root = foot + UP * (LAMP_HIGH - foot[1] + level_at)
         head = root + inward * 1.25 + UP * 0.4
         elbow = root + inward * 0.5 + UP * 0.28
-        out["steel"] += [hardware.rod(root, elbow, 0.028, 10), hardware.rod(elbow, head, 0.028, 10), lamp(head, inward + UP * 0.12)]
+        out["steel"] += [hardware.rod(root, elbow, 0.028, 10), hardware.rod(elbow, head, 0.028, 10)]
         out["steel"] += [hardware.lathe(root + UP * h, UP, [0.155, 0.155], [0.0, 0.05], 14) for h in (-0.2, 0.05)]
+        out["lamp_body"] = [lamp(head, inward + UP * 0.12)]
         out["lamp_glow"] = [lens(head, inward + UP * 0.12)]
+        out["lamp_side"] = [skirt(head, inward + UP * 0.12)]
     return out
 
 
@@ -315,6 +333,16 @@ def lens(base, reach, count=16):
     if np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])[1] > 0:
         t = t[:, ::-1]
     return p, np.full((len(p), 2), 0.5), np.tile(-up, (len(p), 1)), t
+
+
+def skirt(base, reach, count=24, tall=0.055):
+    up, reach = np.array([0.0, 1.0, 0.0]), reach / np.linalg.norm(reach)
+    side, a = np.cross(up, reach), np.linspace(0, 2 * np.pi, count + 1)
+    away = np.cos(a)[:, None] * reach * 0.2 + np.sin(a)[:, None] * side * 0.105
+    rim = base + reach * 0.41 - up * 0.078 + away
+    p = np.stack([rim, rim + away * 0.12 + up * tall], 1)
+    normal = np.repeat(hardware.unit(np.cos(a)[:, None] * reach * 0.105 + np.sin(a)[:, None] * side * 0.2), 2, 0)
+    return hardware.wound(p.reshape(-1, 3), np.full((len(normal), 2), 0.5), normal, hardware.lattice(count + 1, 2))
 
 
 def wires(tops):
@@ -415,6 +443,30 @@ def beside_fence(rows, clear=0.37):
     return out
 
 
+GROWN = ("hedge", "thicket", "ivy")
+
+
+def trimmed(road, rows, shapes, room=0.3, least=0.8):
+    out = []
+    for row in rows:
+        if row.kind not in GROWN or row.end <= row.start:
+            out.append(row)
+            continue
+        s = np.linspace(row.start, row.end, max(int((row.end - row.start) / 0.1), 2))
+        left, right = (np.stack([np.interp(s, road.s, side[:, k]) for k in (0, 1)], -1) for side in (road.left, road.right))
+        away = left - right if row.side == "left" else right - left
+        away /= np.hypot(*away.T)[:, None]
+        edge = left if row.side == "left" else right
+        spots = np.stack([edge + away * (offset + more) for offset in (row.offsets.min(), row.offsets.mean(), row.offsets.max()) for more in (-room, 0, room)], 1)
+        free = ~np.any([inside_polygon(spots.reshape(-1, 2), shape).reshape(spots.shape[:2]).any(1) for shape in shapes], 0) if len(shapes) else np.ones(len(s), bool)
+        edges = np.flatnonzero(np.diff(np.r_[False, free, False].astype(int))).reshape(-1, 2)
+        for first, last in edges:
+            start, end = s[first] + (room if first else 0), s[last - 1] - (room if last < len(s) else 0)
+            if end - start >= least:
+                out.append(replace(row, start=float(start), end=float(end)))
+    return out
+
+
 def gathered(road, rows, dem, origin, kit=None):
     made, hits, tops = {}, [], {}
     for row in rows:
@@ -443,7 +495,7 @@ def gathered(road, rows, dem, origin, kit=None):
                     at, _, z = beside(road, row.side, s, np.full(len(s), offset))
                     if row.kind == "thicket":
                         z = np.nan_to_num(dem.sample(at[:, 0], at[:, 1]), nan=z)
-                    hits.append(barrier(to_track(np.c_[at, z], origin), high=0.75 if row.kind == "hedge" else 1.5))
+                    hits.append(barrier(to_track(np.c_[at, z], origin), high=float(row.style or 0.75) if row.kind == "hedge" else 1.5))
             elif row.kind != "ivy":
                 hits.append(hardware.block(stand(road, row, dem, origin)[0] + UP, ([1, 0, 0], UP, [0, 0, 1]), (0.12, 3.0, 0.12)))
         for name, group in got.items():

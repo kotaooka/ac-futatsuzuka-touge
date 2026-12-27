@@ -51,10 +51,11 @@ def inside_road(road, points, reach=16.0, near=12):
     n = len(road.centre) - 1
     quad = np.stack([road.right[:-1], road.right[1:], road.left[1:], road.left[:-1]], 1)
     mid = quad.mean(1)
-    d, i = cKDTree(mid).query(points, k=min(near, n), distance_upper_bound=reach)
+    size = np.append(np.linalg.norm(quad - mid[:, None], axis=2).max(1) + 0.01, 0.0)
+    d, i = cKDTree(mid).query(points, k=min(near, n), distance_upper_bound=reach, workers=-1)
     hit = np.zeros(len(points), bool)
     for j in range(d.shape[1]):
-        k = np.nonzero(np.isfinite(d[:, j]) & ~hit)[0]
+        k = np.nonzero((d[:, j] <= size[i[:, j]]) & ~hit)[0]
         q, p = quad[i[k, j]], points[k]
         for tri in ((0, 1, 2), (0, 2, 3)):
             side = []
@@ -75,9 +76,48 @@ def dense_edge(points, longest=0.45):
     return np.concatenate([*parts, points[-1:]])
 
 
-def cornered(points, tris, spots, near):
+class Pile:
+    def __init__(self, rows):
+        self.rows, self.count = np.array(rows), len(rows)
+
+    def add(self, more):
+        end = self.count + len(more)
+        if end > len(self.rows):
+            grown = np.empty((max(end, 2 * len(self.rows)), *self.rows.shape[1:]), self.rows.dtype)
+            grown[: self.count] = self.rows[: self.count]
+            self.rows = grown
+        self.rows[self.count : end] = more
+        self.count = end
+
+    def __array__(self, dtype=None, copy=None):
+        return self.rows[: self.count]
+
+
+class Sheet:
+    def __init__(self, points, tris):
+        self.points, self.tris, self.box = Pile(points), Pile(np.asarray(tris, np.int64)), Pile(self.boxes(points, tris))
+
+    def boxes(self, points, tris):
+        spots = points[tris, :2]
+        return np.concatenate([spots.min(1), spots.max(1)], 1).reshape(-1, 4)
+
+    def touched(self, low, high):
+        box = np.asarray(self.box)
+        return np.flatnonzero((box[:, 0] <= high[0]) & (box[:, 1] <= high[1]) & (box[:, 2] >= low[0]) & (box[:, 3] >= low[1]))
+
+    def swap(self, gone, fresh):
+        self.box.rows[gone] = np.nan
+        self.tris.add(fresh)
+        self.box.add(self.boxes(self.points.rows, fresh))
+
+    def done(self):
+        return np.asarray(self.points).copy(), np.asarray(self.tris)[~np.isnan(np.asarray(self.box)[:, 0])]
+
+
+def cornered(sheet, spots, near):
     for spot in spots:
-        around = np.flatnonzero(((points[tris, :2].min(1) <= spot) & (points[tris, :2].max(1) >= spot)).all(1))
+        around = sheet.touched(spot, spot)
+        points, tris = np.asarray(sheet.points), np.asarray(sheet.tris)
         corners = points[tris[around], :2]
         ahead = np.roll(corners, -1, 1)
         long = np.hypot(*(ahead - corners).transpose(2, 0, 1))
@@ -88,35 +128,35 @@ def cornered(points, tris, spots, near):
         k = around[deep.argmax()]
         a, b, c = tris[k]
         share = np.linalg.solve(np.c_[points[[a, b, c], :2], np.ones(3)].T, np.r_[spot, 1.0])
-        points = np.vstack([points, np.r_[spot, share @ points[[a, b, c], 2]]])
-        m = len(points) - 1
-        tris = np.vstack([np.delete(tris, k, 0), [[a, b, m], [b, c, m], [c, a, m]]])
-    return points, tris
+        m = len(points)
+        sheet.points.add(np.r_[spot, share @ points[[a, b, c], 2]][None])
+        sheet.swap([k], np.array([[a, b, m], [b, c, m], [c, a, m]]))
 
 
 def cut(points, tris, polygons, near=0.02):
-    points, tris = np.asarray(points, float), np.asarray(tris)
+    sheet = Sheet(np.asarray(points, float), np.asarray(tris))
     for polygon in polygons:
-        spots = points[tris, :2]
-        mine = ((spots.min(1) <= polygon.max(0)) & (spots.max(1) >= polygon.min(0))).all(1)
-        used, own = np.unique(tris[mine], return_inverse=True)
+        mine = sheet.touched(polygon.min(0), polygon.max(0))
+        points = np.asarray(sheet.points)
+        used, own = np.unique(np.asarray(sheet.tris)[mine], return_inverse=True)
         few, fresh = parted(points[used], own.reshape(-1, 3), polygon, near)
         names = np.r_[used, len(points) + np.arange(len(few) - len(used))]
-        points, tris = np.vstack([points, few[len(used) :]]), np.concatenate([tris[~mine], names[fresh]])
-    return points, tris
+        sheet.points.add(few[len(used) :])
+        sheet.swap(mine, names[fresh])
+    return sheet.done()
 
 
 def parted(points, tris, polygon, near):
-    points, tris = cornered(points, tris, polygon, near)
+    sheet = Sheet(points, tris)
+    cornered(sheet, polygon, near)
     for a, b in zip(polygon, np.roll(polygon, -1, 0)):
         long = np.hypot(*(b - a))
         if long < 1e-6:
             continue
         way = (b - a) / long
         low, high = np.minimum(a, b), np.maximum(a, b)
-        spots = points[tris, :2]
-        mine = np.flatnonzero(((spots.min(1) <= high) & (spots.max(1) >= low)).all(1))
-        t = tris[mine]
+        mine = sheet.touched(low, high)
+        points, t = np.asarray(sheet.points), np.asarray(sheet.tris)[mine]
         off = (points[t, :2] - a) @ np.array([-way[1], way[0]])
         off = np.where(np.abs(off) < near, 0.0, off)
         next_off, u = np.roll(off, -1, 1), np.roll(t, -1, 1)
@@ -130,7 +170,7 @@ def parted(points, tris, polygon, near):
         _, first, back = np.unique(np.sort(np.stack([t[over], u[over]], 1), 1), axis=0, return_index=True, return_inverse=True)
         made = np.full(t.shape, -1)
         made[over] = len(points) + back.ravel()
-        points = np.vstack([points, at[over][first]])
+        sheet.points.add(at[over][first])
         count, fresh = over.sum(1), []
         one = np.flatnonzero(count == 1)
         k = over[one].argmax(1)
@@ -142,17 +182,23 @@ def parted(points, tris, polygon, near):
         top, left, right = (t[two, (k + i) % 3] for i in range(3))
         p, q = made[two, k], made[two, (k + 2) % 3]
         fresh += [np.c_[top, p, q], np.c_[p, left, right], np.c_[p, right, q]]
-        tris = np.concatenate([np.delete(tris, mine[count > 0], 0), *fresh])
-    return points, tris
+        sheet.swap(mine[count > 0], np.concatenate(fresh))
+    return sheet.done()
 
 
 def inside_polygon(points, polygon):
     p, q = np.asarray(points, float), np.asarray(polygon, float)
     hit = np.zeros(len(p), bool)
-    for a, b in zip(q, np.roll(q, -1, 0)):
-        cross = (a[1] > p[:, 1]) != (b[1] > p[:, 1])
-        run = np.divide(b[0] - a[0], b[1] - a[1]) if a[1] != b[1] else 0.0
-        hit ^= cross & (p[:, 0] < run * (p[:, 1] - a[1]) + a[0])
+    boxed = np.flatnonzero(((p >= q.min(0)) & (p <= q.max(0))).all(1))
+    boxed = boxed[np.argsort(p[boxed, 1], kind="stable")]
+    x, y = p[boxed].T
+    odd = np.zeros(len(boxed), bool)
+    ends = np.searchsorted(y, q[:, 1])
+    for a, b, i, j in zip(q, np.roll(q, -1, 0), ends, np.roll(ends, -1)):
+        if i != j:
+            span = slice(min(i, j), max(i, j))
+            odd[span] ^= x[span] < (b[0] - a[0]) / (b[1] - a[1]) * (y[span] - a[1]) + a[0]
+    hit[boxed] = odd
     return hit
 
 
@@ -185,13 +231,24 @@ def apart(road, fine, spots, reach=np.inf, close=14.0):
     return gap if fine is None else np.minimum(gap, cKDTree(fine).query(spots, distance_upper_bound=reach)[0] + close)
 
 
+def gridded(lo, hi, cell, road, fine, reach, block=60.0):
+    tree = cKDTree(road.centre if fine is None else np.vstack([road.centre, fine]))
+    e, n = np.arange(lo[0], hi[0], cell), np.arange(lo[1], hi[1], cell)
+    count = max(round(block / cell), 1)
+    for i in range(0, len(n), count):
+        for j in range(0, len(e), count):
+            x, y = e[j : j + count], n[i : i + count]
+            middle = np.array([x[0] + x[-1], y[0] + y[-1]]) / 2
+            if tree.query(middle)[0] <= reach + np.hypot(x[-1] - x[0], y[-1] - y[0]) / 2 + 1e-6:
+                yield np.stack(np.meshgrid(x, y), -1).reshape(-1, 2)
+
+
 def terrain(dem, road, rings=RINGS, pads=(), shelves=(), fine=None):
     lo, hi = road.centre.min(0) - rings[-1][0], road.centre.max(0) + rings[-1][0]
     clouds = []
     inner = 0.0
     for reach, cell in rings:
-        e, n = np.arange(lo[0], hi[0], cell), np.arange(lo[1], hi[1], cell)
-        g = np.stack(np.meshgrid(e, n), -1).reshape(-1, 2)
+        g = np.concatenate(list(gridded(lo, hi, cell, road, fine, reach)))
         d = apart(road, fine, g, reach)
         g = g[(d < reach) & (d >= inner)]
         clouds.append(g)
@@ -264,7 +321,7 @@ def knitted(road, points, rings=RINGS, fine=None):
 
 def mended(road, points, tris, keep, reach=14.0, near=64):
     middle = points[:, :2][tris].mean(1)
-    gap, _ = cKDTree(road.centre).query(middle)
+    gap, _ = cKDTree(road.centre).query(middle, distance_upper_bound=reach + 1, workers=-1)
     under = np.flatnonzero(gap < reach)
     under = under[inside_road(road, middle[under], near=near)]
     keep = np.array(keep, bool)
@@ -320,3 +377,8 @@ def split_by_chunk(points, tris, chunk):
                 continue
             out.append((int(c), used, inv.reshape(-1, 3)))
     return out
+
+
+def facing_up(p, tris):
+    turn = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])[:, 1].sum()
+    return tris if turn > 0 else tris[:, ::-1]

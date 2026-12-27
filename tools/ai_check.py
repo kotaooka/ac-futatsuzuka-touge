@@ -38,8 +38,9 @@ def main():
         print(f"  位置の飛び {len(jumps)} 回、接触 {(np.diff((hit >= 0).astype(int)) > 0).sum()} 回、3 輪以上が外 {(out >= 3).sum() * 0.2:.1f} 秒、止まっていた時間 {(~moving).sum() * 0.2:.1f} 秒、傷 {r[-1, 8:12].max():.1f}")
         ended = np.flatnonzero(laps > 0)
         run = r[: ended[0]] if len(ended) else r
-        beside = from_centre(saved, track.LAYOUTS[layout]["sign"], np.c_[run[:, 5], -run[:, 7]])
-        print(f"  計測の終わりまで：センターラインから車の中心まで 最小 {beside.min():.2f} m、車体がはみ出した時間 {(beside < HALF).sum() * 0.2:.1f} 秒")
+        if "lap" not in track.LAYOUTS[layout]:
+            beside = from_centre(saved, track.LAYOUTS[layout]["sign"], np.c_[run[:, 5], -run[:, 7]])
+            print(f"  計測の終わりまで：センターラインから車の中心まで 最小 {beside.min():.2f} m、車体がはみ出した時間 {(beside < HALF).sum() * 0.2:.1f} 秒")
         if r.shape[1] > 16:
             print(f"  上下の揺れ 中央 {np.median(r[moving, 16]):.2f} G・99 % {np.percentile(r[moving, 16], 99):.2f} G")
             for k in np.argsort(-r[:, 16] * moving)[:8]:

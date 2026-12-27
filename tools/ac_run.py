@@ -42,12 +42,14 @@ def race_text(base, track, layout, car, skin, sun, weather):
     return s.getvalue()
 
 
-def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8, limit=100, settle=1.2, ideal=False):
+def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8, limit=100, settle=1.2, ideal=False, rays=()):
     running = subprocess.run(["tasklist", "/FI", "IMAGENAME eq acs.exe"], capture_output=True, check=True).stdout
     if b"acs.exe" in running:
         raise SystemExit("Assetto Corsa is already running. Nothing was started or changed")
     race = Path(docs) / "cfg" / "race.ini"
-    keep = race.read_bytes()
+    saved = race.with_name("race.ini.before_test")
+    keep = saved.read_bytes() if saved.exists() else race.read_bytes()
+    saved.write_bytes(keep)
     assists = Path(docs) / "cfg" / "assists.ini"
     aids = assists.read_bytes() if ideal else None
     app = GAME / "apps" / "lua" / "futatsuzuka_dev"
@@ -57,9 +59,9 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
         app.mkdir(exist_ok=True)
         for f in (HERE / "ac_app").iterdir():
             shutil.copy(f, app / f.name)
-        for f in [*app.glob("*.jpg"), app / "result.txt"]:
+        for f in [*app.glob("*.jpg"), app / "result.txt", app / "rays.txt"]:
             f.unlink(missing_ok=True)
-        (app / "jobs.json").write_text(json.dumps({"delay": delay, "settle": settle, "quit": True, "shots": shots}))
+        (app / "jobs.json").write_text(json.dumps({"delay": delay, "settle": settle, "quit": True, "shots": shots, **({"rays": rays} if rays else {})}))
         race.write_text(race_text(race, track, layout, car, skin, sun, weather), encoding="utf-8")
         if ideal:
             assists.write_bytes(aids.replace(b"IDEAL_LINE=0", b"IDEAL_LINE=1"))
@@ -73,10 +75,11 @@ def run(docs, track, layout, shots, out, car, skin, sun=-16, weather=15, delay=8
             game.wait()
         result = app / "result.txt"
         print(result.read_text() if result.exists() else "no result file", "| timed out" if late else "| closed by itself")
-        for f in app.glob("*.jpg"):
+        for f in [*app.glob("*.jpg"), *app.glob("rays.txt")]:
             shutil.copy(f, out / f.name)
     finally:
         race.write_bytes(keep)
+        saved.unlink(missing_ok=True)
         if ideal:
             assists.write_bytes(aids)
         if app.exists():

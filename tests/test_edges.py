@@ -57,6 +57,22 @@ def test_the_real_marks_never_change_the_width_abruptly():
         assert np.abs(np.diff(rows[:, 1]) / np.diff(rows[:, 0])).max() < 0.075
 
 
+def test_measured_pavement_edges_are_used_where_they_are_given():
+    x = np.arange(0, 50, 0.5)
+    lines = {name: np.c_[x, np.full(len(x), y)] for name, y in (("left", 3.0), ("right", -3.0), ("left_edge", 5.0))}
+    left, right = widened(lines)
+    assert np.allclose(left[:, 1], 5.0) and np.allclose(right[:, 1], -3.4)
+
+
+def test_the_surface_crosses_a_bridge_from_bank_to_bank():
+    x = np.arange(0.5, 60, 0.5)
+    z = np.full((80, 280), 10.0)
+    z[:, 100:140] = 4.0
+    road = laid(Raster(z, -5.0, 20.0, 0.25), np.c_[x, np.full(len(x), 13.5)], np.c_[x, np.full(len(x), 6.5)], gaps=[(18, 32)])
+    assert np.allclose(road.heights, 10.0, atol=0.02)
+    assert road.filled[(road.s > 20) & (road.s < 30)].all()
+
+
 def test_the_surface_is_laid_between_the_edges_at_the_measured_height():
     east, north = np.meshgrid(np.arange(0, 100, 0.25) + 0.125, np.arange(20, 0, -0.25) - 0.125)
     dem = Raster((0.05 * east + 0.02 * north).astype(np.float32), 0.0, 20.0, 0.25)

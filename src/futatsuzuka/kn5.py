@@ -1,10 +1,13 @@
 import struct
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 LIMIT = 65535
+SOLID = 65535
+ENDLESS = 100000.0
 
 
 @dataclass
@@ -102,6 +105,18 @@ def _slots(value):
     return [0.0, 0.0, 0.0, *(float(v) for v in value), 0.0, 0.0, 0.0, 0.0]
 
 
+def vertices(mesh):
+    normal = mesh.normals()
+    return np.c_[mesh.points, normal, mesh.uv, mesh.tangents(normal)].astype("<f4")
+
+
+def lean(model):
+    seen = {mesh.material for mesh in model.meshes}
+    materials = [m for m in model.materials if m.name in seen]
+    used = {name for m in materials for name in m.textures.values()}
+    return Kn5({name: data for name, data in model.textures.items() if name in used}, materials, model.meshes, model.nodes)
+
+
 def write_kn5(path, model):
     index = {m.name: i for i, m in enumerate(model.materials)}
     for m in model.materials:
@@ -111,6 +126,8 @@ def write_kn5(path, model):
     for mesh in model.meshes:
         if len(mesh.points) > LIMIT:
             raise ValueError(f"{mesh.name}: {len(mesh.points)} vertices, the limit is {LIMIT}")
+        if mesh.name.startswith("1") and len(mesh.triangles) > SOLID:
+            raise ValueError(f"{mesh.name}: {len(mesh.triangles)} triangles, the game only feels the first {SOLID}")
         if not np.isfinite(mesh.points).all():
             raise ValueError(f"{mesh.name}: coordinates are not finite")
     target = Path(path)
@@ -134,9 +151,9 @@ def write_kn5(path, model):
         for n in model.nodes:
             f.write(struct.pack("<i", 1) + _text(n.name) + struct.pack("<iB", 0, 1))
             f.write(np.asarray(n.matrix, "<f4").tobytes())
-        for m in model.meshes:
-            normal = m.normals()
-            v = np.c_[m.points, normal, m.uv, m.tangents(normal)].astype("<f4")
+        with ThreadPoolExecutor(8) as pool:
+            corners = pool.map(vertices, model.meshes)
+        for m, v in zip(model.meshes, corners, strict=True):
             lo, hi = v[:, :3].min(0), v[:, :3].max(0)
             centre = (lo + hi) / 2
             radius = float(np.linalg.norm(v[:, :3] - centre, axis=1).max())
@@ -145,7 +162,7 @@ def write_kn5(path, model):
             f.write(struct.pack("<i", len(v)) + v.tobytes())
             tri = np.asarray(m.triangles)
             f.write(struct.pack("<i", tri.size) + tri.astype("<u2").tobytes())
-            f.write(struct.pack("<iiff", index[m.material], 0, m.lod_in, m.lod_out))
+            f.write(struct.pack("<iiff", index[m.material], 0, m.lod_in, m.lod_out or (ENDLESS if m.lod_in else 0.0)))
             f.write(struct.pack("<4fB", *centre, radius, int(m.renderable)))
     part.replace(target)
 

@@ -37,6 +37,14 @@ function script.update(dt)
     if not cam then note('camera is busy') finished = true return end
     cam.ownShare = 1
   end
+  if jobs.rays then
+    local found = {}
+    for i, ray in ipairs(jobs.rays) do
+      found[i] = string.format('%.3f', physics.raycastTrack(vec3(ray[1], ray[2], ray[3]), vec3(ray[4], ray[5], ray[6]), ray[7]))
+    end
+    io.save(here .. 'rays.txt', table.concat(found, '\n'))
+    jobs.rays = nil
+  end
   local job = jobs.shots[index]
   if not job then
     telemetry()

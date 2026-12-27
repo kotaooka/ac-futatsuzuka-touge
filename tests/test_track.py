@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from futatsuzuka import track
@@ -111,3 +112,70 @@ def test_walls_are_not_listed_as_a_surface_to_drive_on():
     keys = [line.split("=")[1] for line in track.surfaces_text().splitlines() if line.startswith("KEY=")]
     assert "ROAD" in keys and "GROUND" in keys
     assert not [key for key in keys if "WALL" in key]
+
+
+def test_the_shop_start_puts_the_cars_in_the_bays_and_times_only_the_pass():
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from futatsuzuka import structures
+    from futatsuzuka.mesh import inside_polygon
+
+    shop, down = track.LAYOUTS["kayakubo"], track.LAYOUTS["downhill"]
+    assert (shop["start"], shop["finish"], shop["sign"]) == (down["start"], down["finish"], down["sign"])
+    ground = SimpleNamespace(sample=lambda x, y: np.full(len(x), 191.5))
+    places = track.parked(shop, ground)
+    assert len(places) == 18
+    here = np.array([[p[0], -p[2]] for p, _ in places])
+    assert here == pytest.approx(np.array(shop["spots"])[:, :2], abs=0.01)
+    assert all(p[1] == pytest.approx(192.0) for p, _ in places)
+    store = next(t for t in structures.load(Path(track.__file__).resolve().parents[2] / "data" / "akigawa" / "structures.csv") if t.kind == "store").points[:, :2]
+    ahead = np.array([[way[0], -way[2]] for _, way in places])
+    beside = np.c_[ahead[:, 1], -ahead[:, 0]]
+    cars = [np.array([at + a * u + b * v for a in np.linspace(-2.2, 2.2, 23) for b in np.linspace(-0.9, 0.9, 10)]) for at, u, v in zip(here, ahead, beside)]
+    corners = [np.array([at + a * u + b * v for a, b in ((-2.2, -0.9), (2.2, -0.9), (2.2, 0.9), (-2.2, 0.9))]) for at, u, v in zip(here, ahead, beside)]
+    assert not any(inside_polygon(car, ring).any() for i, car in enumerate(cars) for k, ring in enumerate([store, *corners]) if k != i + 1)
+    assert not any(inside_polygon(at[None] + u * d, ring).any() for at, u in zip(here, ahead) for d in (3.0, 5.0) for ring in corners)
+
+
+def test_every_bay_gives_a_pit_and_a_start_for_the_server():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    layout = track.LAYOUTS["kayakubo"]
+    along = np.arange(0.0, 1400.0, 1.0)
+    line = np.c_[np.zeros(1400), -along]
+    road = SimpleNamespace(s=along, centre=line, left=line + [3.5, 0], right=line - [3.5, 0], heights=np.zeros((1400, 2)), position=lambda f: line[:, None] + (f[None, :, None] - 0.5) * [7.0, 0], surface=lambda f: np.zeros((1400, len(f))))
+    names = [node.name for node in track.layout_nodes(road, None, layout, (0, 0), SimpleNamespace(sample=lambda x, y: np.zeros(len(x))))]
+    assert {f"AC_{kind}_{i}" for kind in ("PIT", "START") for i in range(18)} <= set(names)
+    assert {"AC_HOTLAP_START_0", "AC_AB_START_L", "AC_AB_FINISH_R"} <= set(names)
+
+
+class Strip:
+    def __init__(self, middle):
+        middle = np.asarray(middle, float)
+        self.left, self.right = middle + [-3, 0], middle + [3, 0]
+
+
+def test_the_two_roads_meet_on_the_map_without_a_gap():
+    linked, home = Strip([[-30, 0], [-200, -50], [-400, -300]]), Strip([[0, 5], [0, -500], [0, -900]])
+    lines = track.middles([linked, home], (0, 0))
+    assert lines[0][0] == pytest.approx(lines[1][0])
+
+
+def test_the_course_picture_shows_every_road_and_marks_where_the_car_starts():
+    lines = [np.array([[0.0, 0], [-1400, 1400]]), np.array([[0.0, 0], [0, 900]])]
+    picture = np.asarray(track.card(lines, lines[1], np.array([-1400.0, 1400]))).astype(int)
+    assert picture.shape == (200, 355, 4)
+    orange = np.argwhere((picture[..., 0] > 240) & (picture[..., 2] < 60) & (picture[..., 3] > 200))
+    seen = np.argwhere(picture[..., 3] > 60)
+    assert len(orange) > 60
+    assert orange[:, 0].mean() > 170 and orange[:, 1].mean() < seen[:, 1].mean()
+    assert seen[:, 0].min() < 20 and seen[:, 0].min() >= 5 and seen[:, 0].max() < 195
+
+
+def test_every_start_has_its_own_photo_in_the_menu():
+    assert all((track.PREVIEWS / f"preview_{name}.png").exists() for name in track.LAYOUTS)
