@@ -66,12 +66,19 @@ If `content/tracks/ko_futatsuzuka_pass` already exists, it is replaced.
 <td width="50%"><img src="docs/images/course-sakamoto.jpg" alt="Sakamoto junction on the main road" width="100%"><br>Sakamoto junction on the main road</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="A bend in the woods on the main road" width="100%"><br>A bend in the woods on the main road</td>
-<td width="50%"><img src="docs/images/course-bridge.jpg" alt="The bridge on Nagatabashi-dori" width="100%"><br>The bridge on Nagatabashi-dori</td>
+<td width="50%"><img src="docs/images/course-store.jpg" alt="The convenience store at Kayakubo" width="100%"><br>The convenience store at Kayakubo</td>
+<td width="50%"><img src="docs/images/course-store-night.jpg" alt="The convenience store at night" width="100%"><br>The convenience store at night</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="A bend in the woods on the main road" width="100%"><br>A bend in the woods on the main road</td>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="The drugstore on Nagatabashi-dori" width="100%"><br>The drugstore on Nagatabashi-dori</td>
-<td width="50%"><img src="docs/images/course-bunkanomori.jpg" alt="Bunkanomori junction on Nagatabashi-dori" width="100%"><br>Bunkanomori junction on Nagatabashi-dori</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-bridge.jpg" alt="The bridge on Nagatabashi-dori" width="100%"><br>The bridge on Nagatabashi-dori</td>
+<td width="50%"><img src="docs/images/course-bridge-night.jpg" alt="The bridge at night" width="100%"><br>The bridge at night</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="Bunkanomori junction on Nagatabashi-dori" width="100%"><br>Bunkanomori junction on Nagatabashi-dori</td>
 </tr>
 </table>
 

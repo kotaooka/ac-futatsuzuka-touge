@@ -66,12 +66,19 @@
 <td width="50%"><img src="docs/images/course-sakamoto.jpg" alt="秋川街道の坂本交差点" width="100%"><br>秋川街道の坂本交差点</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="秋川街道、林の中のカーブ" width="100%"><br>秋川街道、林の中のカーブ</td>
-<td width="50%"><img src="docs/images/course-bridge.jpg" alt="永田橋通りの橋" width="100%"><br>永田橋通りの橋</td>
+<td width="50%"><img src="docs/images/course-store.jpg" alt="かやくぼのコンビニ" width="100%"><br>かやくぼのコンビニ</td>
+<td width="50%"><img src="docs/images/course-store-night.jpg" alt="夜のコンビニ" width="100%"><br>夜のコンビニ</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/course-akigawa-bend.jpg" alt="秋川街道、林の中のカーブ" width="100%"><br>秋川街道、林の中のカーブ</td>
 <td width="50%"><img src="docs/images/course-drugstore.jpg" alt="永田橋通りの薬局" width="100%"><br>永田橋通りの薬局</td>
-<td width="50%"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/course-bridge.jpg" alt="永田橋通りの橋" width="100%"><br>永田橋通りの橋</td>
+<td width="50%"><img src="docs/images/course-bridge-night.jpg" alt="夜の橋" width="100%"><br>夜の橋</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/course-bunkanomori.jpg" alt="永田橋通りの文化の森入口交差点" width="100%"><br>永田橋通りの文化の森入口交差点</td>
 </tr>
 </table>
 

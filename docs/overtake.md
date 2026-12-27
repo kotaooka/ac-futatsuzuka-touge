@@ -50,11 +50,17 @@ TRACK
 
 ![Kayakubo junction](images/course-kayakubo.jpg)
 
+![Convenience store](images/course-store.jpg)
+
+![Convenience store at night](images/course-store-night.jpg)
+
 ![Sakamoto junction](images/course-sakamoto.jpg)
 
 ![Bend on the main road](images/course-akigawa-bend.jpg)
 
 ![Bridge on Nagatabashi-dori](images/course-bridge.jpg)
+
+![Bridge at night](images/course-bridge-night.jpg)
 
 ![Drugstore on Nagatabashi-dori](images/course-drugstore.jpg)
 
